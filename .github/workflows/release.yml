@@ -39,7 +39,7 @@ jobs:
           ref: ${{ env.RELEASE_TAG }}
 
       # Native libraries needed by cpal (ALSA), gilrs (udev) and
-      # winit/glutin/rfd (X11/Wayland/xkb).
+      # winit/rfd (X11/Wayland/xkb).
       - name: Install Linux system libraries
         if: runner.os == 'Linux'
         run: |

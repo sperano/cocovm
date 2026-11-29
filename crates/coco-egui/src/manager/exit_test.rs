@@ -84,7 +84,7 @@ fn only_suspended_machines_exit_without_prompt_and_keep_checkpoint() {
     });
     assert!(app.exit.approved);
     assert!(!app.exit.is_pending());
-    eframe::App::on_exit(&mut app, None);
+    eframe::App::on_exit(&mut app);
     assert_eq!(fs::read(checkpoint).unwrap(), bytes);
 }
 
