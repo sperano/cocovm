@@ -126,7 +126,8 @@ impl AssetDialog {
     }
 
     /// Draw the dialog as the window's only content for one frame.
-    fn draw(&mut self, ctx: &egui::Context) -> Verdict {
+    fn draw(&mut self, ui: &mut egui::Ui) -> Verdict {
+        let ctx = &ui.ctx().clone();
         if self.poll() {
             println!(" Assets installed in {}", self.install_dir.display());
             println!(
@@ -138,17 +139,17 @@ impl AssetDialog {
         if self.downloading() {
             ctx.request_repaint_after(PROGRESS_REPAINT_INTERVAL);
         }
-        let verdict = egui::TopBottomPanel::bottom("asset_actions")
+        let verdict = egui::Panel::bottom("asset_actions")
             .frame(
                 egui::Frame::new()
-                    .fill(ctx.style().visuals.panel_fill)
+                    .fill(ui.style().visuals.panel_fill)
                     .inner_margin(egui::Margin::symmetric(CONTENT_MARGIN, FOOTER_MARGIN)),
             )
-            .show(ctx, |ui| self.draw_actions(ui))
+            .show(ui, |ui| self.draw_actions(ui))
             .inner;
         egui::CentralPanel::default()
-            .frame(egui::Frame::central_panel(&ctx.style()).inner_margin(CONTENT_MARGIN))
-            .show(ctx, |ui| {
+            .frame(egui::Frame::central_panel(ui.style()).inner_margin(CONTENT_MARGIN))
+            .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| self.draw_body(ui));
             });
         verdict
@@ -291,11 +292,12 @@ impl ManagerApp {
     /// the manager's size and reseeds the central pane's photo (on a true
     /// first run it was drawn from an empty images directory); Cancel
     /// closes the window, quitting the app.
-    pub(super) fn draw_asset_dialog(&mut self, ctx: &egui::Context) {
+    pub(super) fn draw_asset_dialog(&mut self, ui: &mut egui::Ui) {
         let Some(dialog) = self.asset_dialog.as_mut() else {
             return;
         };
-        match dialog.draw(ctx) {
+        let ctx = &ui.ctx().clone();
+        match dialog.draw(ui) {
             Verdict::Pending => {}
             Verdict::Installed => {
                 self.asset_dialog = None;

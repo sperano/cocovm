@@ -27,6 +27,7 @@ fn help_menu_opens_the_about_window() {
 
     click(&mut harness, "Help");
     click(&mut harness, crate::about::MENU_LABEL);
+    harness.step();
     assert!(harness.state().show_about);
     harness.get_by_label(ABOUT_TEXT);
 
@@ -46,7 +47,7 @@ fn about_request_opens_the_about_window() {
     assert!(harness.query_by_label(ABOUT_TEXT).is_none());
 
     harness.state().about_request.raise();
-    harness.step();
+    show_new_window(&mut harness);
     assert!(harness.state().show_about);
     harness.get_by_label(ABOUT_TEXT);
 
@@ -69,7 +70,7 @@ fn about_window_shows_acknowledgment_links() {
     ] {
         let mut harness = manager_harness(None, Vec::new());
         harness.state().about_request.raise();
-        harness.step();
+        show_new_window(&mut harness);
 
         harness.get_by_label("Acknowledgments");
         let link = harness.get_by_role_and_label(egui::accesskit::Role::Link, label);
@@ -109,6 +110,6 @@ fn about_window_shows_the_asset_and_machine_inventory() {
     harness.step();
 
     harness.state().about_request.raise();
-    harness.step();
+    show_new_window(&mut harness);
     harness.get_by_label("2 ROMs, 1 cartridge and 2 machine configurations found.");
 }

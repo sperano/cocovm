@@ -26,10 +26,10 @@ impl CocoApp {
     /// Under `status_bar_icons_only` (`config.rs`) each iconed entry drops its readout into
     /// hover text ([`readout`], [`menu_entry`]); the icon-less Suspended marker, toast and
     /// runtime readout are unaffected.
-    pub(crate) fn status_bar_ui(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::bottom("status_bar")
-            .exact_height(STATUS_BAR_H)
-            .show(ctx, |ui| {
+    pub(crate) fn status_bar_ui(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::bottom("status_bar")
+            .exact_size(STATUS_BAR_H)
+            .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     if self.suspended {
                         self.suspended_status(ui);
@@ -78,7 +78,7 @@ impl CocoApp {
         ));
         egui::Popup::menu(&entry)
             // Explicit id: the icon's auto id shifts if an earlier entry becomes conditional.
-            .id(ui.id().with("keyboard_menu"))
+            .id(ui.scope_id().with("keyboard_menu"))
             // TOP_START: egui's own flip-to-fit only kicks in after the first (zero-height) frame.
             .align(egui::RectAlign::TOP_START)
             .show(|ui| self.keyboard_menu_ui(ui));
@@ -105,7 +105,7 @@ impl CocoApp {
             self.display.label()
         ));
         egui::Popup::menu(&entry)
-            .id(ui.id().with("display_menu"))
+            .id(ui.scope_id().with("display_menu"))
             .align(egui::RectAlign::TOP_START)
             .show(|ui| self.display_menu_ui(ui));
     }
@@ -123,7 +123,7 @@ impl CocoApp {
         };
         let entry = menu_entry(ui, self.status_bar_icons_only, icon, "Sound").on_hover_text(hover);
         egui::Popup::menu(&entry)
-            .id(ui.id().with("sound_menu"))
+            .id(ui.scope_id().with("sound_menu"))
             .align(egui::RectAlign::TOP_START)
             .show(|ui| self.sound_menu_ui(ui));
     }
@@ -174,7 +174,7 @@ impl CocoApp {
             port_hover(LEFT)
         ));
         egui::Popup::menu(&entry)
-            .id(ui.id().with("joysticks_menu"))
+            .id(ui.scope_id().with("joysticks_menu"))
             .align(egui::RectAlign::TOP_START)
             .show(|ui| self.joysticks.menu_ui(ui));
     }
@@ -244,7 +244,7 @@ impl CocoApp {
         let entry = menu_entry(ui, self.status_bar_icons_only, icon, NO_DISKS_READOUT)
             .on_hover_text(NO_DISKS_HOVER);
         egui::Popup::menu(&entry)
-            .id(ui.id().with("disks_menu"))
+            .id(ui.scope_id().with("disks_menu"))
             .align(egui::RectAlign::TOP_START)
             .show(|ui| self.disks_menu_ui(ui, 0));
     }
@@ -263,7 +263,7 @@ impl CocoApp {
             "Drive {drive} — motor {motor} — click for the disks menu"
         ));
         egui::Popup::menu(&entry)
-            .id(ui.id().with(("drive_menu", drive)))
+            .id(ui.scope_id().with(("drive_menu", drive)))
             .align(egui::RectAlign::TOP_START)
             .show(|ui| self.disks_menu_ui(ui, drive));
     }
@@ -337,7 +337,7 @@ impl CocoApp {
         // CloseOnClickOutside, not the default: the default would close the popup on a
         // seek-field click too.
         egui::Popup::menu(&entry)
-            .id(ui.id().with("tape_menu"))
+            .id(ui.scope_id().with("tape_menu"))
             .align(egui::RectAlign::TOP_START)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| self.tape_menu_ui(ui));
@@ -369,7 +369,7 @@ impl CocoApp {
         let entry = menu_entry(ui, self.status_bar_icons_only, icon, label_text)
             .on_hover_text("Printer — byte sent on the serial port — click for menu");
         egui::Popup::menu(&entry)
-            .id(ui.id().with("printer_menu"))
+            .id(ui.scope_id().with("printer_menu"))
             .align(egui::RectAlign::TOP_START)
             .show(|ui| self.printer_menu_ui(ui));
     }
@@ -434,7 +434,7 @@ fn drivewire_hover(dw: &coco_core::drivewire::DWServer, drive: Option<usize>) ->
 fn name_menu_icon(ui: &egui::Ui, icon: &egui::Response, menu: impl Into<String>) {
     let menu = menu.into();
     icon.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), menu.clone())
+        egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), menu.clone())
     });
 }
 
@@ -451,7 +451,7 @@ fn readout(
         let text = text.into();
         // The bare icon has no accessible name of its own (`status_icons::paint`).
         icon.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Label, ui.is_enabled(), text.clone())
+            egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), text.clone())
         });
         return hover_text_even_disabled(icon, text);
     }

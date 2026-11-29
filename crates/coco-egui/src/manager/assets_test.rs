@@ -10,9 +10,9 @@ use crate::download::Progress;
 fn dialog_harness(dialog: AssetDialog) -> Harness<'static, AssetDialog> {
     let mut harness = Harness::builder()
         .with_size(egui::Vec2::from(DIALOG_WINDOW_SIZE))
-        .build_state(
-            |ctx, dialog: &mut AssetDialog| {
-                dialog.draw(ctx);
+        .build_ui_state(
+            |ui, dialog: &mut AssetDialog| {
+                dialog.draw(ui);
             },
             dialog,
         );

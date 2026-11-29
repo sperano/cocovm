@@ -47,7 +47,7 @@ fn breakpoint_during_step_resets_clock_without_another_paused_frame() {
     app.field_debt = 0.5;
     let ctx = eframe::egui::Context::default();
 
-    let _ = ctx.run(eframe::egui::RawInput::default(), |ctx| {
+    let _ = crate::test_frame::run_pass(&ctx, eframe::egui::RawInput::default(), |ctx| {
         app.step_emulation(ctx, None);
     });
 

@@ -82,12 +82,12 @@ fn known_cartridges_submenu_picks_bundled_image() {
         "combo popup not open"
     );
     assert_eq!(
-        harness.query_all_by_label("Known Cartridges ⏵").count(),
+        harness.query_all_by_label("Known Cartridges").count(),
         1,
         "submenu entry missing"
     );
 
-    click(&mut harness, "Known Cartridges ⏵");
+    click(&mut harness, "Known Cartridges");
     harness.step();
     assert!(
         label_exists(&harness, "Androne"),
@@ -97,7 +97,7 @@ fn known_cartridges_submenu_picks_bundled_image() {
     click(&mut harness, "Androne");
     harness.step();
     assert_eq!(
-        harness.query_all_by_label("Known Cartridges ⏵").count(),
+        harness.query_all_by_label("Known Cartridges").count(),
         0,
         "combo popup should have closed after the pick"
     );

@@ -48,7 +48,7 @@ pub(crate) mod restore;
 
 pub use codec::{load, save};
 pub use error::SnapshotError;
-pub use hash::{MediaCheck, sha256_file, sha256_hex};
+pub use hash::{MediaCheck, hex_lower, sha256_file, sha256_hex};
 pub use payload::{
     CartROMRole, CartROMSource, MediaRef, MediaRefs, MediaSources, RestoreNote, RestoredMachine,
     SlotROMRef, SnapshotPayload,

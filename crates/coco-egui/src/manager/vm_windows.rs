@@ -5,8 +5,8 @@ use eframe::egui;
 
 use super::ManagerApp;
 
-/// Default size of the `ViewportClass::Embedded` fallback's `egui::Window`
-/// (`draw_running_vms`) — deliberately much smaller than
+/// Default size of the embedded fallback's `egui::Window`
+/// ([`embedded_vm_window`]) — deliberately much smaller than
 /// [`vm_window_inner_size`]'s full native-window formula. That size (which
 /// includes room for a toolbar/status bar this fallback never
 /// draws) is often close to or larger than the *entire* embedded canvas, so
@@ -25,6 +25,52 @@ fn vm_window_inner_size(icons_only: bool) -> egui::Vec2 {
     egui::vec2(win_w, win_h)
 }
 
+/// The VM's own native OS window, full chrome included. A suspended window
+/// (`vm.suspended`) shows the frozen frame under read-only chrome: nothing in
+/// it may diverge the machine from the on-disk state. Returns whether the OS
+/// close button was pressed.
+fn native_vm_window(
+    ctx: &egui::Context,
+    vm: &mut crate::CocoApp,
+    viewport_id: egui::ViewportId,
+    builder: egui::ViewportBuilder,
+) -> bool {
+    ctx.show_viewport_immediate(viewport_id, builder, |ui, _class| {
+        let repaint_delay = crate::app::scheduling::background_delay(ui.ctx());
+        vm.window_ui(ui, repaint_delay);
+        ui.ctx().input(|i| i.viewport().close_requested())
+    })
+}
+
+/// Fallback for backends without native multi-window support (embedded
+/// viewports): only the VM's display, in a small `egui::Window` over the
+/// manager, never the chrome. Returns whether its close box was pressed.
+fn embedded_vm_window(
+    ctx: &egui::Context,
+    vm: &mut crate::CocoApp,
+    name: &str,
+    window_session: u64,
+    suspended: bool,
+) -> bool {
+    let repaint_delay = crate::app::scheduling::background_delay(ctx);
+    if suspended {
+        vm.upload_framebuffer_texture(ctx);
+    } else {
+        vm.step_emulation(ctx, repaint_delay);
+    }
+    let mut open = true;
+    // Capped at EMBEDDED_FALLBACK_SIZE, not the native window's full size,
+    // which would eat clicks meant for the manager's panels.
+    egui::Window::new(crate::window_title(ctx, name))
+        .id(egui::Id::unique(("vm-window-embedded", window_session)))
+        .open(&mut open)
+        .resizable(false)
+        .default_size(EMBEDDED_FALLBACK_SIZE)
+        .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-8.0, -8.0))
+        .show(ctx, |ui| vm.draw_display(ui));
+    !open
+}
+
 #[cfg(test)]
 #[path = "vm_windows_test.rs"]
 mod tests;
@@ -32,7 +78,7 @@ mod tests;
 impl ManagerApp {
     /// One native OS window per running VM: an immediate viewport per
     /// entry, keyed by a runtime session id so egui reuses the same OS
-    /// window across frames and machine renames. Called once per `ManagerApp::update`, after
+    /// window across frames and machine renames. Called once per `ManagerApp::ui`, after
     /// the manager's own panels.
     pub(super) fn draw_running_vms(&mut self, ctx: &egui::Context) {
         // Indices suspended or resumed this frame, for `focus_first_failed_row`
@@ -55,44 +101,11 @@ impl ManagerApp {
             vm.toolbar_icons_only = self.toolbar_icons_only;
             vm.status_bar_icons_only = self.status_bar_icons_only;
             vm.hotkeys = self.hotkeys;
-            let mut close_requested = false;
-            ctx.show_viewport_immediate(viewport_id, builder, |child_ctx, class| {
-                let repaint_delay = crate::app::scheduling::background_delay(child_ctx);
-                if class == egui::ViewportClass::Embedded {
-                    // Embedded fallback: draws only the VM's display in a
-                    // plain `egui::Window`, never the full chrome, to avoid
-                    // interleaving two panel sets into one window.
-                    if suspended {
-                        vm.upload_framebuffer_texture(child_ctx);
-                    } else {
-                        vm.step_emulation(child_ctx, repaint_delay);
-                    }
-                    let mut open = true;
-                    // Capped at EMBEDDED_FALLBACK_SIZE, not the native
-                    // window's full size, which would eat clicks meant for
-                    // the manager's panels.
-                    egui::Window::new(crate::window_title(child_ctx, &name))
-                        .id(egui::Id::new(("vm-window-embedded", window_session)))
-                        .open(&mut open)
-                        .resizable(false)
-                        .default_size(EMBEDDED_FALLBACK_SIZE)
-                        .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-8.0, -8.0))
-                        .show(child_ctx, |ui| {
-                            vm.draw_display(ui);
-                        });
-                    if !open {
-                        close_requested = true;
-                    }
-                } else {
-                    // A suspended window (`vm.suspended`, set above) shows the
-                    // frozen frame under read-only chrome: nothing in it may
-                    // diverge the machine from the on-disk state.
-                    vm.window_ui(child_ctx, repaint_delay);
-                    if child_ctx.input(|i| i.viewport().close_requested()) {
-                        close_requested = true;
-                    }
-                }
-            });
+            let close_requested = if ctx.embed_viewports() {
+                embedded_vm_window(ctx, &mut vm, &name, window_session, suspended)
+            } else {
+                native_vm_window(ctx, &mut vm, viewport_id, builder)
+            };
 
             // Reads the requests here rather than threading them out of the
             // branch that can set them, so these `take`s are correct

@@ -67,7 +67,7 @@ impl CocoApp {
 
         // A focused text widget (or Tab-focused button) must own the keyboard; releasing
         // the matrix also unsticks any key that was held when it grabbed focus.
-        if ctx.wants_keyboard_input() {
+        if ctx.egui_wants_keyboard_input() {
             self.release_keyboard_state();
             return;
         }

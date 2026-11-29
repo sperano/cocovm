@@ -54,7 +54,7 @@ pub(crate) struct SettingsDialog {
     error: Option<String>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum SettingsTab {
     General,
     Hotkeys,
@@ -199,7 +199,7 @@ impl ManagerApp {
             return;
         }
         let mut action = SettingsAction::None;
-        let modal = egui::Modal::new(egui::Id::new("settings_dialog"))
+        let modal = egui::Modal::new(egui::Id::unique("settings_dialog"))
             .frame(layout::dialog_frame(ctx))
             .show(ctx, |ui| {
                 if let Some(dialog) = &mut self.settings {

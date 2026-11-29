@@ -148,7 +148,7 @@ fn disk_row(ui: &mut egui::Ui, drive: usize, path: &mut Option<String>) {
         let browse = ui.add_sized([BROWSE_BUTTON_WIDTH, height], egui::Button::new("Browse…"));
         browse.widget_info(|| {
             egui::WidgetInfo::labeled(
-                egui::WidgetType::Button,
+                egui::Role::Button,
                 ui.is_enabled(),
                 format!("Browse DW{drive}…"),
             )
@@ -184,13 +184,14 @@ fn disk_path_input(ui: &mut egui::Ui, drive: usize, path: &mut Option<String>, s
         let mut clear_rect = response.rect.shrink(CLEAR_BUTTON_INSET);
         clear_rect.min.x = clear_rect.max.x - CLEAR_BUTTON_WIDTH;
         let clear = ui
-            .place(clear_rect, egui::Button::new("×").frame(false))
+            // `small` drops the interact-height minimum, which would overflow the field.
+            .place(clear_rect, egui::Button::new("×").frame(false).small())
             // Placed over the text field, whose I-beam would otherwise win.
             .on_hover_cursor(egui::CursorIcon::Default)
             .on_hover_text(format!("Clear DW{drive}"));
         clear.widget_info(|| {
             egui::WidgetInfo::labeled(
-                egui::WidgetType::Button,
+                egui::Role::Button,
                 ui.is_enabled(),
                 format!("Clear DW{drive}"),
             )

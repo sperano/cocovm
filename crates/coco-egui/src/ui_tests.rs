@@ -1,5 +1,5 @@
 //! Headless end-to-end drive of the full app through `egui_kittest`: real
-//! `eframe::App::update` frames, with clicks and key presses dispatched
+//! `eframe::App::ui` frames, with clicks and key presses dispatched
 //! through the AccessKit tree — the closest a test gets to a user at the real
 //! window. Like `coco-core`'s boot tests, these need the git-ignored ROM assets
 //! installed on the test machine.
@@ -10,8 +10,8 @@
 //!   prior hover misses windows that were (re)anchored this frame.
 //! - Menus close on *any* item click (egui's default menu close behavior),
 //!   so every menu interaction reopens the menu from its button.
-//! - Submenu buttons expose their label with a trailing "⏵" arrow — match
-//!   them with `_contains`, not exactly.
+//! - A newly shown window or modal is absent from the AccessKit tree for
+//!   its first frame (egui's invisible sizing pass); see `show_new_window`.
 //!
 //! Split by topic: [`harness`] holds the shared harness-construction and
 //! click/hover/combo-select interaction helpers every other module builds

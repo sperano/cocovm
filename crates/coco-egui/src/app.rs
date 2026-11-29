@@ -499,9 +499,9 @@ impl eframe::App for CocoApp {
         }
     }
 
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let delay = scheduling::background_delay(ctx);
-        self.window_ui(ctx, delay);
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let delay = scheduling::background_delay(ui.ctx());
+        self.window_ui(ui, delay);
     }
 }
 

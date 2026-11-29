@@ -164,24 +164,23 @@ fn presentation_deadline_ignores_early_repaints_and_skips_stale_ticks() {
 }
 
 #[test]
-fn repaint_request_compensates_for_egui_predicted_frame_time() {
+fn repaint_request_waits_until_the_deadline_regardless_of_predicted_frame_time() {
     const DEADLINE_DELAY: Duration = Duration::from_secs(1);
     const PREDICTED_DT: f32 = 0.25;
     const CLOCK_TOLERANCE: Duration = Duration::from_millis(100);
     let ctx = egui::Context::default();
-    let _ = ctx.run(egui::RawInput::default(), |_| {});
+    crate::test_frame::settle(&ctx);
     let input = egui::RawInput {
         predicted_dt: PREDICTED_DT,
         ..Default::default()
     };
-    let output = ctx.run(input, |ctx| {
+    let output = crate::test_frame::run_pass(&ctx, input, |ctx| {
         request_repaint_at(ctx, Instant::now() + DEADLINE_DELAY);
     });
 
-    assert!(
-        output.viewport_output[&egui::ViewportId::ROOT].repaint_delay
-            >= DEADLINE_DELAY - CLOCK_TOLERANCE
-    );
+    let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+    assert!(delay >= DEADLINE_DELAY - CLOCK_TOLERANCE);
+    assert!(delay <= DEADLINE_DELAY);
 }
 
 #[test]

@@ -43,7 +43,7 @@ pub(super) fn named_object_row(ui: &mut egui::Ui, drivewire: &mut DriveWireDTO) 
                 }
             });
         combo.response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, ui.is_enabled(), COMBO_LABEL)
+            egui::WidgetInfo::labeled(egui::Role::ComboBox, ui.is_enabled(), COMBO_LABEL)
         });
     });
     let defined = |name: &str| {

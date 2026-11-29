@@ -29,7 +29,23 @@ base64 = "0.23"
 # startup.rs).
 dotenvy = "0.15"
 mc6809 = { path = "../mc6809" }
-eframe = "0.37"
+# eframe 0.37 defaults to wgpu; the app ships on glow, so pick the
+# features explicitly (0.37's defaults with glow in place of wgpu; the
+# `winit/default` part is restored by the Linux-only `winit` entry below).
+eframe = { version = "0.37", default-features = false, features = [
+    "accesskit",
+    "clipboard",
+    "default_fonts",
+    "glow",
+    "links",
+    "system_fonts",
+    "wayland",
+    "web_screen_reader",
+    "x11",
+] }
+# MIT OR Apache-2.0. Not used directly (eframe re-exports it): egui 0.37
+# moved the bundled emoji fonts the UI glyphs come from behind this feature.
+egui = { version = "0.37", default-features = false, features = ["monochrome_emoji_fonts"] }
 # MIT. Opts legacy Windows conhost into VT escape processing (no-op
 # elsewhere); called once at the top of main().
 enable-ansi-support = "0.3.1"
@@ -90,6 +106,12 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 sha2 = "0.11"
 
 # All MIT. Retarget the application menu's About item (`macos_menu.rs`).
+[target.'cfg(target_os = "linux")'.dependencies]
+# Apache-2.0. Not used directly: restores winit's default features
+# (wayland-dlopen, Adwaita client-side decorations) that eframe's default
+# feature set enabled before glow had to be selected by hand.
+winit = "0.30"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSMenu", "NSMenuItem", "NSResponder"] }

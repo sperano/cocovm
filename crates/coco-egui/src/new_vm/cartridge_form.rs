@@ -209,7 +209,7 @@ fn cartridge_hardware_label(hardware: CartridgeHardware) -> &'static str {
 
 fn cartridge_hardware_combo(
     ui: &mut egui::Ui,
-    id_salt: impl std::hash::Hash,
+    id_salt: impl egui::AsIdSalt,
     hardware: &mut CartridgeHardware,
 ) {
     egui::ComboBox::from_id_salt(id_salt)
@@ -236,7 +236,7 @@ fn cartridge_hardware_combo(
 /// Shows detected hardware as read-only. Unknown ROMs get a fallback selector.
 fn cartridge_image_sub_form(
     ui: &mut egui::Ui,
-    id_salt: impl std::hash::Hash,
+    id_salt: impl egui::AsIdSalt,
     font: f32,
     image: &mut CartridgeImageChoice,
 ) {
