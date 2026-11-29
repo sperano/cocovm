@@ -173,7 +173,7 @@ fn a_state_file_from_another_machine_type_asks_first() {
     harness
         .state_mut()
         .request_load(LoadSource::File(path.clone()), &path, &ctx);
-    harness.step();
+    show_new_window(&mut harness);
     harness.get_by_label_contains("coco2.ccstate was saved on a CoCo 2");
     click(&mut harness, LOAD_ANYWAY);
 

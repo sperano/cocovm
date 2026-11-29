@@ -113,7 +113,7 @@ fn detail_tab(ui: &mut egui::Ui, tab: &mut DetailTab, choice: DetailTab) -> egui
     let active = *tab == choice;
     response.widget_info(|| {
         egui::WidgetInfo::selected(
-            egui::WidgetType::RadioButton,
+            egui::Role::RadioButton,
             ui.is_enabled(),
             active,
             choice.label(),
@@ -140,7 +140,7 @@ fn draw_tab_bar(ui: &mut egui::Ui, tab: &mut DetailTab) {
     });
     bar.response.widget_info(|| {
         egui::WidgetInfo::labeled(
-            egui::WidgetType::RadioGroup,
+            egui::Role::RadioGroup,
             ui.is_enabled(),
             "Machine properties",
         )

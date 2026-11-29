@@ -804,6 +804,7 @@ dependencies = [
  "cpal",
  "dotenvy",
  "eframe",
+ "egui",
  "egui_kittest",
  "enable-ansi-support",
  "etcetera",
@@ -831,6 +832,7 @@ dependencies = [
  "tracing-subscriber",
  "unicode-width",
  "ureq",
+ "winit",
  "winresource",
  "zip",
 ]
@@ -1140,6 +1142,7 @@ dependencies = [
  "egui-winit",
  "egui_glow",
  "egui_system_font_provider",
+ "glow",
  "glutin",
  "glutin-winit",
  "image",

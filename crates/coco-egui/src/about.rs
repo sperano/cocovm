@@ -115,7 +115,7 @@ fn update_line(ui: &mut egui::Ui, update: &UpdateCheck) {
 }
 
 fn icon_texture(ctx: &egui::Context) -> egui::TextureHandle {
-    let id = egui::Id::new(ICON_CACHE_ID);
+    let id = egui::Id::unique(ICON_CACHE_ID);
     if let Some(icon) = ctx.data(|data| data.get_temp::<egui::TextureHandle>(id)) {
         return icon;
     }

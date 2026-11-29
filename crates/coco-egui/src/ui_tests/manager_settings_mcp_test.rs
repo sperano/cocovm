@@ -103,16 +103,17 @@ fn assert_port_enabled(harness: &ManagerHarness, enabled: bool) {
 }
 
 fn set_port(harness: &mut ManagerHarness, port: u16) {
-    let target = harness
+    let (target_node, target_tree) = harness
         .get_by_role_and_label(egui::accesskit::Role::SpinButton, "Port")
         .accesskit_node()
-        .id();
+        .locate();
     harness
         .input_mut()
         .events
         .push(egui::Event::AccessKitActionRequest(
             egui::accesskit::ActionRequest {
-                target,
+                target_tree,
+                target_node,
                 action: egui::accesskit::Action::SetValue,
                 data: Some(egui::accesskit::ActionData::NumericValue(f64::from(port))),
             },

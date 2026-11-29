@@ -6,8 +6,8 @@
 //! can be moved, resized, and monitored independently of the emulator
 //! screen. Immediate (not deferred) because all paper state lives on the
 //! main thread behind `Rc<RefCell<...>>` handles; on backends without
-//! multi-window support egui reports `ViewportClass::Embedded` and the view
-//! falls back to an in-viewport `egui::Window`.
+//! multi-window support (`Context::embed_viewports`) the view falls back to
+//! an in-viewport `egui::Window`.
 //!
 //! Sink ownership: [`PaperWindow`] never attaches its own [`DmpHandle`] —
 //! that handshake (which touches [`crate::CocoApp::print_capture_path`] and
@@ -187,50 +187,72 @@ impl PaperWindow {
             total_pages - 1
         };
 
+        let fill = egui::Color32::from_rgba_unmultiplied(
+            paper_render::WINDOW_BG_COLOR[0],
+            paper_render::WINDOW_BG_COLOR[1],
+            paper_render::WINDOW_BG_COLOR[2],
+            paper_render::WINDOW_BG_COLOR[3],
+        );
+        let pages = (total_pages, printed_pages);
+        if ctx.embed_viewports() {
+            self.embedded_window(ctx, &handle, fill, pages, &mut error);
+        } else {
+            self.native_window(ctx, &handle, fill, pages, &mut error);
+        }
+        if self.pending_tear_off {
+            self.tear_off_dialog(ctx, printed_pages);
+        }
+        error
+    }
+
+    /// The paper in its own native OS window; the OS close button closes it.
+    fn native_window(
+        &mut self,
+        ctx: &egui::Context,
+        handle: &DmpHandle,
+        fill: egui::Color32,
+        (total_pages, printed_pages): (u32, u32),
+        error: &mut Option<String>,
+    ) {
         // One stable ID so egui reuses the same native OS window across frames.
         let viewport_id = egui::ViewportId::from_hash_of("printer-paper");
         let builder = crate::window_builder("Printer Paper")
             .with_inner_size([520.0, 700.0])
             .with_min_inner_size([280.0, 220.0]);
-        ctx.show_viewport_immediate(viewport_id, builder, |ctx, class| {
-            let fill = egui::Color32::from_rgba_unmultiplied(
-                paper_render::WINDOW_BG_COLOR[0],
-                paper_render::WINDOW_BG_COLOR[1],
-                paper_render::WINDOW_BG_COLOR[2],
-                paper_render::WINDOW_BG_COLOR[3],
-            );
-            if class == egui::ViewportClass::Embedded {
-                // Backend without native multi-window support: fall back to the embedded
-                // in-viewport window.
-                let mut open = self.open;
-                egui::Window::new(crate::window_title(ctx, "Printer Paper"))
-                    .open(&mut open)
-                    .default_width(520.0)
-                    .default_height(700.0)
-                    .resizable(true)
-                    .frame(egui::Frame::window(&ctx.style()).fill(fill))
-                    .show(ctx, |ui| {
-                        self.contents(ui, &handle, total_pages, printed_pages, &mut error);
-                    });
-                self.open = open;
-            } else {
-                egui::CentralPanel::default()
-                    .frame(egui::Frame::default().fill(fill).inner_margin(6))
-                    .show(ctx, |ui| {
-                        self.contents(ui, &handle, total_pages, printed_pages, &mut error);
-                    });
-                // The OS close button: accept the close by not showing the viewport next frame.
-                if ctx.input(|i| i.viewport().close_requested()) {
-                    self.open = false;
-                }
-            }
-
-            if self.pending_tear_off {
-                self.tear_off_dialog(ctx, printed_pages);
+        ctx.show_viewport_immediate(viewport_id, builder, |ui, _class| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::default().fill(fill).inner_margin(6))
+                .show(ui, |ui| {
+                    self.contents(ui, handle, total_pages, printed_pages, error);
+                });
+            // Accept the close by not showing the viewport next frame.
+            if ui.ctx().input(|i| i.viewport().close_requested()) {
+                self.open = false;
             }
         });
+    }
 
-        error
+    /// Fallback for backends without native multi-window support: an
+    /// in-viewport `egui::Window`.
+    fn embedded_window(
+        &mut self,
+        ctx: &egui::Context,
+        handle: &DmpHandle,
+        fill: egui::Color32,
+        (total_pages, printed_pages): (u32, u32),
+        error: &mut Option<String>,
+    ) {
+        let mut open = self.open;
+        egui::Window::new(crate::window_title(ctx, "Printer Paper"))
+            .open(&mut open)
+            .default_width(520.0)
+            .default_height(700.0)
+            .resizable(true)
+            .frame(egui::Frame::window(&ctx.global_style()).fill(fill))
+            .show(ctx, |ui| {
+                self.contents(ui, handle, total_pages, printed_pages, error);
+            });
+        self.open = open;
     }
 
     /// Drop every cached page whose range intersects what changed since the
@@ -260,7 +282,7 @@ impl PaperWindow {
 
     /// Confirm/cancel modal for "Tear Off", shown when [`Self::pending_tear_off`] is set.
     fn tear_off_dialog(&mut self, ctx: &egui::Context, printed_pages: u32) {
-        let font = ctx.style().text_styles[&egui::TextStyle::Button].size;
+        let font = ctx.global_style().text_styles[&egui::TextStyle::Button].size;
         const DIALOG_MARGIN: i8 = 16;
         egui::Window::new(crate::window_title(ctx, "Tear off paper?"))
             .collapsible(false)

@@ -49,7 +49,7 @@ fn harness(variant: MachineVariant, symbolic: bool) -> Harness<'static, Keyboard
                     );
                 }
             });
-            state.wants_keyboard = ui.ctx().wants_keyboard_input();
+            state.wants_keyboard = ui.ctx().egui_wants_keyboard_input();
         },
         KeyboardState::new(variant, symbolic),
     );
@@ -187,10 +187,10 @@ fn closing_window_clears_latched_modifiers() {
             alt: true,
         },
     );
-    let mut harness = Harness::new_state(
-        |ctx, (open, modifiers)| {
+    let mut harness = Harness::new_ui_state(
+        |ui, (open, modifiers)| {
             window(
-                ctx,
+                ui.ctx(),
                 open,
                 false,
                 MachineVariant::Coco3,
@@ -212,11 +212,11 @@ fn footer_names_the_configured_hotkeys() {
     let mut hotkeys = crate::hotkeys::DEFAULT_HOTKEYS;
     hotkeys.key_layout = "F9".parse().expect("valid hotkey");
     hotkeys.keyboard_mode = "Shift+F11".parse().expect("valid hotkey");
-    let mut harness = Harness::new_state(
-        move |ctx, modifiers: &mut KeyModifiers| {
+    let mut harness = Harness::new_ui_state(
+        move |ui, modifiers: &mut KeyModifiers| {
             let mut open = true;
             window(
-                ctx,
+                ui.ctx(),
                 &mut open,
                 false,
                 MachineVariant::Coco3,

@@ -194,7 +194,7 @@ fn access_combo(ui: &mut egui::Ui, number: usize, access: &mut ShareAccessDTO) {
         });
     combo.response.widget_info(|| {
         egui::WidgetInfo::labeled(
-            egui::WidgetType::ComboBox,
+            egui::Role::ComboBox,
             ui.is_enabled(),
             format!("Share {number} access"),
         )
@@ -211,7 +211,7 @@ fn label_text_edit(ui: &egui::Ui, response: &egui::Response, text: &str, label: 
 
 fn label_button(ui: &egui::Ui, response: &egui::Response, label: String) {
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label.clone())
+        egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label.clone())
     });
 }
 

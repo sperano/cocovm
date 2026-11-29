@@ -209,4 +209,6 @@ fn main() -> eframe::Result<()> {
 }
 
 #[cfg(test)]
+mod test_frame;
+#[cfg(test)]
 mod ui_tests;

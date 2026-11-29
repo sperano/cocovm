@@ -39,7 +39,7 @@ impl ManagerApp {
         let any_running = self.bulk_flags(&indices).any_running;
         let any_suspended = indices.iter().any(|&i| self.entries[i].suspended);
         let mut dismissed = false;
-        let modal = egui::Modal::new(egui::Id::new("confirm_delete_machine")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("confirm_delete_machine")).show(ctx, |ui| {
             dismissed = self.draw_delete_confirmation_body(ui, &names, any_running, any_suspended);
         });
         if dismissed || modal.should_close() {

@@ -293,15 +293,15 @@ impl CocoApp {
     /// The full app window for one frame: emulation step, every menu/toolbar/
     /// dialog, then the display. `pub(crate)` so the manager can call it
     /// directly on a VM it owns.
-    pub(crate) fn window_ui(&mut self, ctx: &egui::Context, repaint_delay: Option<Duration>) {
+    pub(crate) fn window_ui(&mut self, ui: &mut egui::Ui, repaint_delay: Option<Duration>) {
         let _perf = crate::perf::span(crate::perf::Stage::VmUiUpdate);
         if self.suspended {
-            self.suspended_window_ui(ctx);
+            self.suspended_window_ui(ui);
         } else {
             self.drew_suspended = false;
-            self.step_emulation(ctx, repaint_delay);
-            self.draw_chrome(ctx);
-            self.display_panel(ctx);
+            self.step_emulation(&ui.ctx().clone(), repaint_delay);
+            self.draw_chrome(ui);
+            self.display_panel(ui);
         }
     }
 
@@ -311,21 +311,21 @@ impl CocoApp {
     /// the running window is closed — only then, since immediate viewports
     /// share popup memory with the manager window — and so is the
     /// machine-type prompt, dropping its state unloaded.
-    fn suspended_window_ui(&mut self, ctx: &egui::Context) {
+    fn suspended_window_ui(&mut self, ui: &mut egui::Ui) {
         if !self.drew_suspended {
-            egui::Popup::close_all(ctx);
+            egui::Popup::close_all(ui.ctx());
             self.pending_load = None;
             self.drew_suspended = true;
         }
-        self.upload_framebuffer_texture(ctx);
-        self.draw_chrome(ctx);
-        self.display_panel(ctx);
+        self.upload_framebuffer_texture(ui.ctx());
+        self.draw_chrome(ui);
+        self.display_panel(ui);
     }
 
-    fn display_panel(&mut self, ctx: &egui::Context) {
+    fn display_panel(&mut self, ui: &mut egui::Ui) {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
-            .show(ctx, |ui| self.draw_display(ui));
+            .show(ui, |ui| self.draw_display(ui));
     }
 }
 
@@ -355,7 +355,7 @@ fn suspended_overlay(ui: &mut egui::Ui, rect: egui::Rect) -> bool {
     }
     ui.interact(
         rect,
-        ui.id().with("suspended_overlay"),
+        ui.scope_id().with("suspended_overlay"),
         egui::Sense::click(),
     )
     .on_hover_cursor(egui::CursorIcon::PointingHand)

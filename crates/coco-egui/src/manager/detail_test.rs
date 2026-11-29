@@ -52,7 +52,7 @@ fn tab_bar_moves_the_active_tab() {
 fn active_tab_adds_an_accent_rule_to_the_strip() {
     let harness = tab_bar_harness(600.0);
     let active_rect = harness.get_by_label("General").rect();
-    let style = harness.ctx.style();
+    let style = harness.ctx.global_style();
     let baseline = style.visuals.widgets.noninteractive.bg_stroke;
     let accent = style.visuals.selection.stroke.color;
     let at_active_bottom = |points: &[egui::Pos2; 2]| {

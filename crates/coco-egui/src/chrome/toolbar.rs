@@ -38,17 +38,18 @@ impl CocoApp {
     /// controls live in menus, so aren't duplicated here.
     /// Start is only live while suspended (it resumes); Suspend, Reset and Debug only while
     /// running; Stop always.
-    pub(crate) fn toolbar_ui(&mut self, ctx: &egui::Context) {
+    pub(crate) fn toolbar_ui(&mut self, ui: &mut egui::Ui) {
         let controllable = !self.suspended;
         // Explicit margin, kept in sync with `crate::toolbar_height`'s
         // window-sizing math.
-        let frame = egui::Frame::side_top_panel(&ctx.style()).inner_margin(
-            egui::Margin::symmetric(TOOLBAR_PANEL_MARGIN_X, TOOLBAR_PANEL_MARGIN_Y),
-        );
-        egui::TopBottomPanel::top("toolbar")
+        let frame = egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(
+            TOOLBAR_PANEL_MARGIN_X,
+            TOOLBAR_PANEL_MARGIN_Y,
+        ));
+        egui::Panel::top("toolbar")
             .frame(frame)
-            .exact_height(toolbar_height(self.toolbar_icons_only))
-            .show(ctx, |ui| {
+            .exact_size(toolbar_height(self.toolbar_icons_only))
+            .show(ui, |ui| {
                 let icons_only = self.toolbar_icons_only;
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = BUTTON_GAP;
@@ -80,7 +81,7 @@ impl CocoApp {
                         .on_hover_text(stop_hover)
                         .clicked()
                     {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     }
 
                     if toolbar_button(ui, RESET_GLYPH, RESET_LABEL, controllable, icons_only)

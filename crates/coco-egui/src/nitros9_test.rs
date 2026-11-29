@@ -3,7 +3,6 @@ use std::io::{Cursor, Write};
 use std::thread;
 use std::time::Duration;
 
-use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
 
 use super::*;
@@ -48,7 +47,7 @@ fn eou_zip() -> Vec<u8> {
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    coco_core::snapshot::sha256_hex(bytes)
 }
 
 /// Every file `dir` holds, by name, sorted.

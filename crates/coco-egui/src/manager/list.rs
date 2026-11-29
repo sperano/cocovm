@@ -111,14 +111,16 @@ impl ManagerApp {
         let mut key = order.key();
         ui.add_space(SORT_CONTROLS_TOP_INSET);
         ui.horizontal(|ui| {
-            ui.label("Sort by");
+            let label = ui.label("Sort by");
             egui::ComboBox::from_id_salt("manager_sort_key")
                 .selected_text(key.label())
                 .show_ui(ui, |ui| {
                     for candidate in SortKey::ALL {
                         ui.selectable_value(&mut key, candidate, candidate.label());
                     }
-                });
+                })
+                .response
+                .labelled_by(label.id);
             order = order.with_key(key);
             if sort_direction_button(ui, order.is_ascending()).clicked() {
                 order = order.toggled();
@@ -166,7 +168,7 @@ impl ManagerApp {
             .response
             .rect;
 
-        let click_id = ui.id().with(("machine_row", i));
+        let click_id = ui.scope_id().with(("machine_row", i));
         let response = ui.interact(frame_rect, click_id, egui::Sense::click());
         if response.clicked() {
             self.apply_row_click(ui, i);
@@ -401,9 +403,7 @@ fn sort_direction_button(ui: &mut egui::Ui, ascending: bool) -> egui::Response {
     };
     let side = ui.spacing().interact_size.y;
     let response = ui.add_sized(egui::Vec2::splat(side), egui::Button::new(""));
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), action)
-    });
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), action));
     paint_sort_direction_arrow(ui, &response, ascending);
     response.on_hover_text(action)
 }
@@ -432,7 +432,7 @@ fn paint_sort_direction_arrow(ui: &egui::Ui, response: &egui::Response, ascendin
 /// The machine list has the keyboard when nothing else claims it: no
 /// focused widget, no modal dialog, no open popup or context menu.
 fn list_has_keyboard(ctx: &egui::Context) -> bool {
-    !ctx.wants_keyboard_input()
+    !ctx.egui_wants_keyboard_input()
         && ctx.memory(|memory| memory.top_modal_layer().is_none())
         && !egui::Popup::is_any_open(ctx)
 }

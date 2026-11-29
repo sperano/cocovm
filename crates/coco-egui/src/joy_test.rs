@@ -75,7 +75,7 @@ fn axis_from_keys_centers_on_conflict_or_no_input() {
 
 fn key_state_frame(ctx: &egui::Context, raw: egui::RawInput) -> KeyState {
     let mut state = KeyState::default();
-    let _ = ctx.run(raw, |ctx| state = JoystickInputs::key_state(ctx));
+    let _ = crate::test_frame::run_pass(ctx, raw, |ctx| state = JoystickInputs::key_state(ctx));
     state
 }
 
@@ -169,7 +169,7 @@ fn press_began_on_display_gates_on_position() {
 #[test]
 fn press_began_on_display_respects_overlays() {
     let inside = egui::pos2(60.0, 50.0);
-    let overlay = egui::LayerId::new(egui::Order::Middle, egui::Id::new("menu-popup"));
+    let overlay = egui::LayerId::new(egui::Order::Middle, egui::Id::unique("menu-popup"));
     // Inside the display geometrically, but under a floating popup — must not fire.
     assert!(!press_began_on_display(
         inside,
@@ -211,7 +211,7 @@ fn mouse_fire_frame(
         ..Default::default()
     };
     // The pass's `FullOutput` (shapes, platform commands) is irrelevant here.
-    let _ = ctx.run(raw, |ctx| {
+    let _ = crate::test_frame::run_pass(ctx, raw, |ctx| {
         inputs.update_mouse_fire(
             ctx,
             DISPLAY,

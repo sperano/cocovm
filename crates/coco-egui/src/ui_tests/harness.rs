@@ -88,6 +88,13 @@ pub(super) fn harness_with_fd502() -> AppHarness {
     harness
 }
 
+/// Two frames, for a window or modal opened outside a click: egui lays a new
+/// one out in an invisible sizing pass first, absent from the AccessKit tree.
+pub(super) fn show_new_window<S: 'static>(harness: &mut egui_kittest::Harness<'static, S>) {
+    harness.step();
+    harness.step();
+}
+
 /// Click the widget labelled exactly `label`: hover one frame, then press and
 /// release across the next two — egui fires `clicked` on the release.
 pub(super) fn click<S: 'static>(harness: &mut egui_kittest::Harness<'static, S>, label: &str) {

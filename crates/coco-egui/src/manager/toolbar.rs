@@ -120,7 +120,7 @@ impl ManagerApp {
                 toolbar_separator(ui);
                 let help = toolbar_button(ui, HELP_ICON, "Help", true, icons_only);
                 egui::Popup::menu(&help)
-                    .id(ui.id().with("help_menu"))
+                    .id(ui.scope_id().with("help_menu"))
                     .show(|ui| self.help_menu_ui(ui));
             }
         });

@@ -16,7 +16,7 @@ const CONFLICT_ERROR: &str =
 const STARTUP_PATHS: [&str; DRIVE_COUNT] = [
     "/images/Boot Disk.dsk",
     "relative.os9",
-    "disks/日本語.img",
+    "disks/Été à Montréal.img",
     " disk.vhd ",
 ];
 

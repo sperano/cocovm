@@ -28,6 +28,7 @@ fn context_menu_saves_a_machine_as_a_template() {
 
     right_click(&mut harness, "Alpha CoCo 3");
     click(&mut harness, SAVE_TEMPLATE_LABEL);
+    harness.step();
     harness.get_by_label("Save “Alpha CoCo 3” as a Template");
     click(&mut harness, SAVE_LABEL);
 

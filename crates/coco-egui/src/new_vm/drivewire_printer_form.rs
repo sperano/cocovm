@@ -92,11 +92,7 @@ fn output_row(ui: &mut egui::Ui, printer: &mut DriveWirePrinterDTO) {
                 }
             });
         combo.response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::WidgetType::ComboBox,
-                ui.is_enabled(),
-                OUTPUT_COMBO_LABEL,
-            )
+            egui::WidgetInfo::labeled(egui::Role::ComboBox, ui.is_enabled(), OUTPUT_COMBO_LABEL)
         });
     });
 }
@@ -136,7 +132,7 @@ fn folder_rows(ui: &mut egui::Ui, slug: &str, printer: &mut DriveWirePrinterDTO)
         let browse = ui.add_sized([BROWSE_BUTTON_WIDTH, height], egui::Button::new("Browse…"));
         browse.widget_info(|| {
             egui::WidgetInfo::labeled(
-                egui::WidgetType::Button,
+                egui::Role::Button,
                 ui.is_enabled(),
                 "Browse printer output folder…",
             )
@@ -168,11 +164,7 @@ fn format_row(ui: &mut egui::Ui, format: &mut PrintFormatDTO) {
                 }
             });
         combo.response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::WidgetType::ComboBox,
-                ui.is_enabled(),
-                FORMAT_COMBO_LABEL,
-            )
+            egui::WidgetInfo::labeled(egui::Role::ComboBox, ui.is_enabled(), FORMAT_COMBO_LABEL)
         });
     });
 }

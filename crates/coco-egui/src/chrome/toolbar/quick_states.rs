@@ -25,6 +25,8 @@ const LOAD_LABEL: &str = "Load";
 /// Caption and accessible name of the collapsed group's tile.
 pub(crate) const STATES_LABEL: &str = "States";
 /// Hover text of [`STATES_LABEL`]'s tile.
+/// Accessible name of the "State N ▾" selector, which has no visible label.
+const SELECTOR_NAME: &str = "Quick state";
 const STATES_HOVER: &str = "Save or load a quick state";
 /// Footnote under the state list: the states belong to the app, not to this
 /// machine.
@@ -143,7 +145,9 @@ impl CocoApp {
             // Tall enough for all five rows, the note, and the file items without a scroll bar.
             .height(ui.ctx().content_rect().height())
             .wrap_mode(egui::TextWrapMode::Extend)
-            .show_ui(ui, |ui| self.quick_state_rows(ui));
+            .show_ui(ui, |ui| self.quick_state_rows(ui))
+            .response
+            .accessible_name(SELECTOR_NAME);
     }
 
     /// Every state's row (selectable even when empty, so Save can target

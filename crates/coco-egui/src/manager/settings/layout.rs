@@ -35,7 +35,7 @@ const EOU_URL_HOVER: &str = "Download source for the NitrOS-9 Ease of Use disk i
     mirror must serve the same archive. Leave empty to use the default.";
 
 pub(super) fn dialog_frame(ctx: &egui::Context) -> egui::Frame {
-    egui::Frame::popup(&ctx.style()).inner_margin(DIALOG_INNER_MARGIN)
+    egui::Frame::popup(&ctx.global_style()).inner_margin(DIALOG_INNER_MARGIN)
 }
 
 impl SettingsDialog {
@@ -247,7 +247,7 @@ fn download_source(ui: &mut egui::Ui, title: &str, draft: &mut String, default: 
                 let reset = ui.add_enabled(has_override, egui::Button::new("Use default"));
                 reset.widget_info(|| {
                     egui::WidgetInfo::labeled(
-                        egui::WidgetType::Button,
+                        egui::Role::Button,
                         reset.enabled(),
                         format!("Use default {title}"),
                     )

@@ -45,14 +45,10 @@ pub(super) fn service_interval(field_rate: f64, background: Option<Duration>) ->
     })
 }
 
-/// egui 0.33 subtracts predicted_dt internally. Compensate so deadlines shorter
-/// than one host frame don't become immediate repaint loops. Events can still
-/// wake earlier; the native backend's render/swap can make delivery later.
+/// Repaint at `deadline`. Events can still wake earlier; the native backend's
+/// render/swap can make delivery later.
 pub(crate) fn request_repaint_at(ctx: &egui::Context, deadline: Instant) {
-    let predicted =
-        ctx.input(|input| Duration::try_from_secs_f32(input.predicted_dt).unwrap_or_default());
-    let remaining = deadline.saturating_duration_since(Instant::now());
-    ctx.request_repaint_after(remaining.saturating_add(predicted));
+    ctx.request_repaint_after(deadline.saturating_duration_since(Instant::now()));
 }
 
 pub(crate) struct Schedule {

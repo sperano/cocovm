@@ -132,7 +132,7 @@ fn small_window_save_error_stays_visible_with_the_actions() {
 fn assert_actions_visible(harness: &ManagerHarness) {
     let dialog = harness
         .ctx
-        .memory(|memory| memory.area_rect(egui::Id::new("settings_dialog")))
+        .memory(|memory| memory.area_rect(egui::Id::unique("settings_dialog")))
         .expect("settings dialog area");
     let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, SMALL_VIEWPORT);
     assert!(
@@ -158,6 +158,8 @@ fn scroll_over(harness: &mut ManagerHarness, label: &str) {
     harness.input_mut().events.push(egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Point,
         delta: egui::vec2(0.0, SCROLL_TO_END),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
         modifiers: egui::Modifiers::NONE,
     });
     for _ in 0..SETTLE_FRAMES {

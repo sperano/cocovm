@@ -239,25 +239,27 @@ impl DebuggerPanel {
         if !self.open {
             return;
         }
+        if ctx.embed_viewports() {
+            self.panel_windows(ctx, machine, running);
+            return;
+        }
         // Stable ID so egui reuses the same native OS window instead of spawning a new one.
         let viewport_id = egui::ViewportId::from_hash_of("debugger");
         let builder = crate::window_builder("Debugger")
             .with_inner_size([1140.0, 780.0])
             .with_min_inner_size([480.0, 320.0]);
-        ctx.show_viewport_immediate(viewport_id, builder, |ctx, class| {
-            if class != egui::ViewportClass::Embedded {
-                // Backdrop for the panel cluster to float over; without it the viewport is
-                // unpainted.
-                egui::CentralPanel::default().show(ctx, |_ui| {});
-                if ctx.input(|i| i.viewport().close_requested()) {
+        ctx.show_viewport_immediate(viewport_id, builder, |ui, _class| {
+            // Backdrop for the panel cluster to float over; without it the viewport is
+            // unpainted.
+            egui::CentralPanel::default().show(ui, |_ui| {});
+            if ctx.input(|i| i.viewport().close_requested()) {
+                self.open = false;
+            }
+            #[cfg(feature = "debug-ui")]
+            {
+                // This viewport has its own InputState, invisible to consume_app_shortcuts.
+                if ctx.input_mut(|i| toggle.consume(i)) {
                     self.open = false;
-                }
-                #[cfg(feature = "debug-ui")]
-                {
-                    // This viewport has its own InputState, invisible to consume_app_shortcuts.
-                    if ctx.input_mut(|i| toggle.consume(i)) {
-                        self.open = false;
-                    }
                 }
             }
             self.panel_windows(ctx, machine, running);
