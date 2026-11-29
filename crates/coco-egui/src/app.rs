@@ -492,7 +492,7 @@ impl CocoApp {
 impl eframe::App for CocoApp {
     /// Write modified floppies and tape back to their files on quit. Failures
     /// are only logged — the app is going away, so there's no dialog to show them in.
-    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+    fn on_exit(&mut self) {
         self.stop_drivewire_host();
         if let Err(e) = self.flush_media() {
             tracing::warn!("could not flush media on exit: {e}");

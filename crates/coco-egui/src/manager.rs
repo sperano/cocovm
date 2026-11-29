@@ -509,7 +509,7 @@ impl eframe::App for ManagerApp {
     /// Flushes every running VM's dirty disks/tape on quit and folds each
     /// live VM's runtime into its persisted total, same as Stop. A flush
     /// failure is only logged — there's no dialog left to show it in.
-    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+    fn on_exit(&mut self) {
         self.finish_template_installs();
         self.finish_template_save();
         self.apply_pending_rename();
