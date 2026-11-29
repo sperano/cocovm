@@ -249,7 +249,6 @@ impl DebuggerPanel {
             .with_inner_size([1140.0, 780.0])
             .with_min_inner_size([480.0, 320.0]);
         ctx.show_viewport_immediate(viewport_id, builder, |ui, _class| {
-            let ctx = &ui.ctx().clone();
             // Backdrop for the panel cluster to float over; without it the viewport is
             // unpainted.
             egui::CentralPanel::default().show(ui, |_ui| {});

@@ -105,13 +105,13 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 # already in Cargo.lock through coco-core.
 sha2 = "0.11"
 
-# All MIT. Retarget the application menu's About item (`macos_menu.rs`).
 [target.'cfg(target_os = "linux")'.dependencies]
 # Apache-2.0. Not used directly: restores winit's default features
 # (wayland-dlopen, Adwaita client-side decorations) that eframe's default
 # feature set enabled before glow had to be selected by hand.
 winit = "0.30"
 
+# All MIT. Retarget the application menu's About item (`macos_menu.rs`).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSMenu", "NSMenuItem", "NSResponder"] }
