@@ -233,3 +233,28 @@ fn a_repeated_refusal_is_listed_once() {
 
     assert_eq!(manager.view_3d_errors.len(), 1);
 }
+
+/// A machine refused again for another reason is listed once, with the
+/// latest refusal.
+#[test]
+fn a_later_refusal_replaces_the_listed_one() {
+    let machines = TempDir::new("gate-replace-machines");
+    let mut manager = manager(machines.path(), def(MonitorType::RGB, true), None);
+    assert!(manager.start_entry(0).is_err());
+    assert!(matches!(
+        manager.view_3d_errors[..],
+        [View3DError {
+            error: LaunchError::MissingAssets { .. },
+            ..
+        }]
+    ));
+
+    manager.entries[0].def = def(MonitorType::Composite, true);
+
+    assert_refused(
+        &mut manager,
+        LaunchError::Unsupported(Unsupported {
+            components: vec![Component::CompositeMonitor],
+        }),
+    );
+}
