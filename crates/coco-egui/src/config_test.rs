@@ -338,6 +338,7 @@ fn default_template_uncommented_resolves_to_true_defaults() {
         hotkey_save_state_4: _,
         hotkey_save_state_5: _,
         manager_sort,
+        room_style,
     } = &file;
     assert!(
         log_level.is_some(),
@@ -390,6 +391,12 @@ fn default_template_uncommented_resolves_to_true_defaults() {
     assert!(
         manager_sort.is_some(),
         "every FileConfig parameter needs a commented line in the template"
+    );
+    // `Config` has no room style yet, so the resolve check below cannot pin it.
+    assert_eq!(
+        *room_style,
+        Some(DEFAULT_ROOM_STYLE),
+        "every FileConfig parameter needs a commented line in the template, showing its default"
     );
 
     let config = resolve(bare_cli(), file);
@@ -458,6 +465,7 @@ fn a_valid_full_config_file_loads() {
         hotkey_load_state_5 = "Cmd+Alt+5"
         hotkey_save_state_1 = "Cmd+Alt+Shift+1"
         manager_sort = "name-desc"
+        room_style = "sunset-grid"
         "#,
     )
     .unwrap();
@@ -482,6 +490,7 @@ fn a_valid_full_config_file_loads() {
             hotkey_load_state_5: hotkey("Cmd+Alt+5"),
             hotkey_save_state_1: hotkey("Cmd+Alt+Shift+1"),
             manager_sort: Some(ManagerSort::NameDesc),
+            room_style: Some(RoomStyle::SunsetGrid),
             ..FileConfig::default()
         }
     );
@@ -585,6 +594,7 @@ fn save_file_round_trips_through_load() {
         hotkey_load_state_3: hotkey("Cmd+Alt+3"),
         hotkey_save_state_3: hotkey("Cmd+Alt+Shift+3"),
         manager_sort: Some(ManagerSort::CreatedAsc),
+        room_style: Some(RoomStyle::VectorRoom),
         ..FileConfig::default()
     };
     save_file(&path, &file).expect("save must succeed");
@@ -687,5 +697,40 @@ fn save_file_with_no_existing_file_starts_from_the_template() {
             .lines()
             .any(|l| l.trim_start().starts_with("control_port")),
         "untouched field must stay unset: {saved}"
+    );
+}
+
+#[test]
+fn an_invalid_room_style_is_a_load_error() {
+    let dir = TempDir::new("config-invalid-room-style");
+    let path = dir.path().join("config.toml");
+    std::fs::write(&path, "room_style = \"disco\"\n").unwrap();
+    let error = load(Some(&path)).expect_err("an unknown room style must not load");
+    assert!(
+        error.contains("room_style") && error.contains("disco"),
+        "error must name the key and the value: {error}"
+    );
+}
+
+#[test]
+fn save_file_writes_and_removes_the_room_style() {
+    let dir = TempDir::new("config-save-room-style");
+    let path = dir.path().join("config.toml");
+    let style = |room_style| FileConfig {
+        room_style,
+        ..FileConfig::default()
+    };
+    save_file(&path, &style(Some(RoomStyle::SunsetGrid))).expect("first save must succeed");
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        saved.lines().any(|l| l == "room_style = \"sunset-grid\""),
+        "{saved}"
+    );
+
+    save_file(&path, &style(None)).expect("second save must succeed");
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        !saved.lines().any(|l| l.starts_with("room_style")),
+        "room_style key must be removed: {saved}"
     );
 }

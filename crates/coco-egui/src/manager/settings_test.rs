@@ -22,6 +22,7 @@ use crate::machine_def;
 use crate::machine_def::tests::TempDir;
 use crate::manager::ManagerApp;
 use crate::manager::templates::tests::TemplateFixture;
+use crate::scene3d::{DEFAULT_ROOM_STYLE, RoomStyle};
 
 #[test]
 fn defaults_collapse_to_an_empty_file_config() {
@@ -49,6 +50,7 @@ fn non_default_values_round_trip() {
         hotkey_load_state_2: hotkey("Cmd+Alt+2"),
         hotkey_save_state_5: hotkey("Cmd+Alt+Shift+5"),
         manager_sort: Some(ManagerSort::NameDesc),
+        room_style: Some(RoomStyle::VectorRoom),
         ..FileConfig::default()
     };
     let dialog = SettingsDialog::from_file(
@@ -70,11 +72,26 @@ fn non_default_values_round_trip() {
             hotkey_load_state_2: file.hotkey_load_state_2,
             hotkey_save_state_5: file.hotkey_save_state_5,
             manager_sort: file.manager_sort,
+            room_style: file.room_style,
             ..FileConfig::default()
         },
         None,
     );
     assert_eq!(dialog.to_file_config(), file);
+}
+
+#[test]
+fn an_absent_room_style_opens_as_the_default_and_a_picked_default_collapses_to_none() {
+    let mut dialog = SettingsDialog::from_file(FileConfig::default(), None);
+    assert_eq!(dialog.room_style, DEFAULT_ROOM_STYLE);
+
+    dialog.room_style = RoomStyle::SunsetGrid;
+    assert_eq!(
+        dialog.to_file_config().room_style,
+        Some(RoomStyle::SunsetGrid)
+    );
+    dialog.room_style = DEFAULT_ROOM_STYLE;
+    assert_eq!(dialog.to_file_config().room_style, None);
 }
 
 fn hotkey(text: &str) -> Option<Hotkey> {

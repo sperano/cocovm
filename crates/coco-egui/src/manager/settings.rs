@@ -13,6 +13,7 @@ use crate::cli::LogLevel;
 use crate::config::{self, FileConfig, ManagerSort};
 use crate::control::DEFAULT_PORT;
 use crate::hotkeys::{DEFAULT_HOTKEYS, Hotkey, HotkeyAction, Hotkeys};
+use crate::scene3d::{DEFAULT_ROOM_STYLE, RoomStyle};
 
 use super::{ManagerApp, NO_CONFIG_DIR};
 
@@ -45,6 +46,8 @@ pub(crate) struct SettingsDialog {
     welcome_image_shuffle: bool,
     /// Saved only; the check reads it at the next launch.
     check_for_updates: bool,
+    /// Saved only; nothing draws the 3D room yet.
+    room_style: RoomStyle,
     hotkey_editor: HotkeyEditor,
     /// The Templates tab's renames and deletes, applied on Save.
     templates: TemplatesDraft,
@@ -119,6 +122,7 @@ impl SettingsDialog {
             check_for_updates: file
                 .check_for_updates
                 .unwrap_or(config::DEFAULT_CHECK_FOR_UPDATES),
+            room_style: file.room_style.unwrap_or(DEFAULT_ROOM_STYLE),
             hotkey_editor: HotkeyEditor::new(hotkeys),
             templates: TemplatesDraft::default(),
             tab: SettingsTab::General,
@@ -169,6 +173,7 @@ impl SettingsDialog {
             check_for_updates: (self.check_for_updates != config::DEFAULT_CHECK_FOR_UPDATES)
                 .then_some(self.check_for_updates),
             manager_sort: self.manager_sort,
+            room_style: (self.room_style != DEFAULT_ROOM_STYLE).then_some(self.room_style),
             ..FileConfig::default()
         };
         for action in HotkeyAction::all() {

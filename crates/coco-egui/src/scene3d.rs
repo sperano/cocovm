@@ -18,9 +18,11 @@ use crate::machine_def::{
 };
 
 mod launch_check;
+mod room_style;
 mod unsupported;
 
 pub use launch_check::{ASSETS_DIR_ENV, LaunchError, assets_root, check_launch};
+pub(crate) use room_style::{DEFAULT_ROOM_STYLE, RoomStyle};
 pub use unsupported::{CartridgeKind, Component, Printer, Side, Unsupported};
 
 /// A device model in the 3D asset bundle.
