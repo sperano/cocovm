@@ -100,12 +100,11 @@ impl ManagerApp {
             return;
         }
         if on {
-            let mut def = self.entries[index].def.clone();
-            def.ui.view_3d = true;
-            if let Err(error) = check_launch(&def, self.assets_3d_dir.as_deref()) {
+            let entry = &self.entries[index];
+            if let Err(error) = check_launch(&entry.def, self.assets_3d_dir.as_deref()) {
                 self.list_view_3d_error(View3DError {
-                    slug: self.entries[index].slug.clone(),
-                    name: def.name,
+                    slug: entry.slug.clone(),
+                    name: entry.def.name.clone(),
                     error,
                     attempt: View3DAttempt::Switch,
                 });
