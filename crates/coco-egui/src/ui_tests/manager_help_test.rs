@@ -83,6 +83,16 @@ fn about_window_shows_acknowledgment_links() {
     }
 }
 
+/// CC BY 4.0 requires the credit to say the CoCo 2 model was modified.
+#[test]
+fn about_window_says_the_credited_model_was_modified() {
+    let mut harness = manager_harness(None, Vec::new());
+    harness.state().about_request.raise();
+    show_new_window(&mut harness);
+
+    harness.get_by_label("Modified for CoCoVM's 3D view");
+}
+
 /// The About window repeats the startup banner's inventory line, counted
 /// from the manager's own ROM and cartridge directories and machine list.
 /// Opened through the request, the one entry point present on every platform;
