@@ -155,6 +155,9 @@ impl ManagerApp {
                 ..machine_def::DriveWireDTO::default()
             };
         }
+        if !self.pass_view_3d_gate(index, &def) {
+            return false;
+        }
         match crate::launch_machine_with_gamepad(
             &def,
             &self.entries[index].slug,
