@@ -8,6 +8,7 @@ use crate::cli::LogLevel;
 use crate::config;
 use crate::control::{DEFAULT_PORT, MCP_PATH};
 use crate::manager::DETAIL_SECTION_GAP;
+use crate::scene3d::RoomStyle;
 
 const DIALOG_WIDTH: f32 = 560.0;
 const VIEWPORT_MARGIN: f32 = 24.0;
@@ -26,6 +27,9 @@ const WELCOME_IMAGE_CYCLE_SECS_RANGE: std::ops::RangeInclusive<u32> = 1..=u32::M
 const CHECK_FOR_UPDATES_LABEL: &str = "Check for updates at startup";
 const CHECK_FOR_UPDATES_HOVER: &str =
     "Ask GitHub for the latest release when CoCoVM starts. Takes effect at the next launch.";
+
+const ROOM_STYLE_LABEL: &str = "Room style";
+const ROOM_STYLE_HOVER: &str = "The room the 3D view draws around the devices.";
 
 const ASSETS_URL_HOVER: &str =
     "Download source for emulator assets. Leave empty to use the default.";
@@ -110,6 +114,7 @@ impl SettingsDialog {
                     ui.checkbox(&mut self.check_for_updates, CHECK_FOR_UPDATES_LABEL)
                         .on_hover_text(CHECK_FOR_UPDATES_HOVER);
                 });
+                section(ui, "3D view", |ui| self.draw_room_style(ui));
             }
             SettingsTab::Hotkeys => self.hotkey_editor.draw(ui),
             SettingsTab::McpServer => self.draw_mcp_server(ui),
@@ -165,6 +170,23 @@ impl SettingsDialog {
             self.welcome_image_cycle,
             egui::Checkbox::new(&mut self.welcome_image_shuffle, "Shuffle welcome images"),
         );
+    }
+
+    fn draw_room_style(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            let label = ui.label(ROOM_STYLE_LABEL);
+            egui::ComboBox::from_id_salt("settings_room_style")
+                .width(FIELD_WIDTH)
+                .selected_text(self.room_style.label())
+                .show_ui(ui, |ui| {
+                    for style in RoomStyle::ALL {
+                        ui.selectable_value(&mut self.room_style, style, style.label());
+                    }
+                })
+                .response
+                .labelled_by(label.id)
+                .on_hover_text(ROOM_STYLE_HOVER);
+        });
     }
 
     fn draw_advanced(&mut self, ui: &mut egui::Ui) {

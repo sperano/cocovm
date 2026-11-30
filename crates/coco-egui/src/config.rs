@@ -14,6 +14,7 @@ use clap::ValueEnum;
 use crate::cli::{Cli, LogLevel};
 use crate::hotkeys::{DEFAULT_HOTKEYS, Hotkey, HotkeyAction, Hotkeys};
 use crate::save_state::QUICK_SLOTS;
+use crate::scene3d::{DEFAULT_ROOM_STYLE, RoomStyle};
 
 /// Global config file's name under [`crate::paths::config_dir`].
 pub(crate) const CONFIG_FILE_NAME: &str = "config.toml";
@@ -92,6 +93,9 @@ pub(crate) struct FileConfig {
     pub(crate) hotkey_save_state_4: Option<Hotkey>,
     pub(crate) hotkey_save_state_5: Option<Hotkey>,
     pub(crate) manager_sort: Option<ManagerSort>,
+    /// The 3D view's room look. Settings-dialog and file only, like the
+    /// hotkeys.
+    pub(crate) room_style: Option<RoomStyle>,
 }
 
 impl FileConfig {
@@ -378,6 +382,9 @@ fn default_config_template() -> String {
 {hotkeys}
 # created-desc | created-asc | name-asc | name-desc
 # manager_sort = \"{manager_sort}\"
+
+# the 3D view's room: {room_style_choices}
+# room_style = \"{room_style}\"
 ",
         control_port = crate::control::DEFAULT_PORT,
         assets_url = crate::startup::DEFAULT_ASSETS_URL,
@@ -390,6 +397,8 @@ fn default_config_template() -> String {
         check_for_updates = DEFAULT_CHECK_FOR_UPDATES,
         hotkeys = hotkey_template_lines(),
         manager_sort = manager_sort_name(DEFAULT_MANAGER_SORT),
+        room_style = DEFAULT_ROOM_STYLE.config_name(),
+        room_style_choices = RoomStyle::ALL.map(RoomStyle::config_name).join(" | "),
     )
 }
 
@@ -483,6 +492,11 @@ pub(crate) fn save_file(path: &Path, file: &FileConfig) -> Result<(), String> {
         &mut doc,
         "manager_sort",
         file.manager_sort.map(manager_sort_name),
+    );
+    set_or_remove(
+        &mut doc,
+        "room_style",
+        file.room_style.map(RoomStyle::config_name),
     );
 
     if let Some(parent) = path.parent() {

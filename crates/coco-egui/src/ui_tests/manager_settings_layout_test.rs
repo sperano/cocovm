@@ -148,7 +148,8 @@ fn assert_actions_visible(harness: &ManagerHarness) {
     }
 }
 
-fn scroll_to_end(harness: &mut ManagerHarness) {
+/// Scroll the General tab to its last section.
+pub(super) fn scroll_to_end(harness: &mut ManagerHarness) {
     scroll_over(harness, "Toolbar icons only");
 }
 
