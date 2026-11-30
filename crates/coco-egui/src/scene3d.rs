@@ -17,6 +17,8 @@ use crate::machine_def::{
     SlotDTO,
 };
 
+#[cfg(test)]
+mod asset_contract;
 mod launch_check;
 mod room_style;
 mod unsupported;

@@ -105,6 +105,10 @@ perf = []
 debug-ui = []
 
 [dev-dependencies]
+# MIT OR Apache-2.0. Parses the 3D asset bundle's GLBs in the asset contract
+# test (`scene3d/asset_contract.rs`). No `import`: the test reads the GLB's own
+# binary chunk and never decodes textures.
+gltf = { version = "1.4", default-features = false, features = ["extras", "names", "utils"] }
 egui_kittest = { version = "0.37", features = ["eframe"] }
 test-assets = { package = "cocovm-test-assets", path = "../test-assets" }
 tms7000 = { path = "../tms7000" }
