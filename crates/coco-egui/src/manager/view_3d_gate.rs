@@ -1,6 +1,7 @@
 //! The 3D launch gate's manager side: a machine set to launch in 3D
 //! (`[ui].view_3d`) whose configuration [`crate::scene3d::check_launch`]
-//! rejects does not launch, and an error dialog names what is missing.
+//! rejects does not launch, and an error dialog names what is missing for
+//! each refused machine.
 //! There is no fallback to the flat view while the 3D view is in
 //! development. A configuration that passes still launches flat until the
 //! 3D renderer exists.
@@ -21,7 +22,7 @@ pub(super) const DIALOG_HINT: &str =
 pub(super) const DIALOG_OK: &str = "OK";
 const DIALOG_WIDTH: f32 = 420.0;
 
-/// A refused 3D launch, shown by [`ManagerApp::draw_view_3d_error`].
+/// A refused 3D launch, shown by [`ManagerApp::draw_view_3d_errors`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct View3DError {
     /// The machine's display name.
@@ -52,30 +53,37 @@ impl ManagerApp {
             error,
         };
         self.entries[index].launch_error = Some(refused.launch_error());
-        self.view_3d_error = Some(refused);
+        // A bulk Start refuses one machine after another before the dialog
+        // draws: each is listed, and the same refusal only once.
+        if !self.view_3d_errors.contains(&refused) {
+            self.view_3d_errors.push(refused);
+        }
         false
     }
 
-    /// The modal for [`Self::view_3d_error`], while it is set. OK, Esc and a
-    /// click outside dismiss it.
-    pub(super) fn draw_view_3d_error(&mut self, ctx: &egui::Context) {
-        let Some(refused) = &self.view_3d_error else {
+    /// The modal for [`Self::view_3d_errors`], while any is recorded: one
+    /// paragraph per refused machine. OK, Esc and a click outside dismiss it
+    /// and clear them all.
+    pub(super) fn draw_view_3d_errors(&mut self, ctx: &egui::Context) {
+        if self.view_3d_errors.is_empty() {
             return;
-        };
+        }
         let mut ok = false;
         let modal = egui::Modal::new(egui::Id::unique("view_3d_launch_error")).show(ctx, |ui| {
             ui.set_width(DIALOG_WIDTH);
             ui.heading(DIALOG_TITLE);
-            ui.label(format!(
-                "\"{}\" is set to launch in the 3D view, which cannot show it yet.",
-                refused.name
-            ));
-            ui.colored_label(ui.visuals().error_fg_color, refused.error.to_string());
+            for refused in &self.view_3d_errors {
+                ui.label(format!(
+                    "\"{}\" is set to launch in the 3D view, which cannot show it yet.",
+                    refused.name
+                ));
+                ui.colored_label(ui.visuals().error_fg_color, refused.error.to_string());
+            }
             ui.label(DIALOG_HINT);
             ok = ui.button(DIALOG_OK).clicked();
         });
         if ok || modal.should_close() {
-            self.view_3d_error = None;
+            self.view_3d_errors.clear();
         }
     }
 }

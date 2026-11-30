@@ -10,6 +10,7 @@ use coco_core::{MachineConfig, MonitorType};
 use super::*;
 use crate::machine_def::tests::TempDir;
 use crate::manager::MachineEntry;
+use crate::manager::bulk::BulkAction;
 use crate::scene3d::{Asset, Component, Unsupported};
 
 const SLUG: &str = "gate";
@@ -27,11 +28,25 @@ fn def(monitor: MonitorType, view_3d: bool) -> MachineDef {
 }
 
 fn manager(machines_dir: &Path, def: MachineDef, assets_3d_dir: Option<&Path>) -> ManagerApp {
+    manager_with(
+        machines_dir,
+        None,
+        vec![MachineEntry::new(SLUG.to_string(), def)],
+        assets_3d_dir,
+    )
+}
+
+fn manager_with(
+    machines_dir: &Path,
+    artifacts_root: Option<&Path>,
+    entries: Vec<MachineEntry>,
+    assets_3d_dir: Option<&Path>,
+) -> ManagerApp {
     let mut manager = ManagerApp::new(
         None,
         Some(machines_dir.to_path_buf()),
-        None,
-        vec![MachineEntry::new(SLUG.to_string(), def)],
+        artifacts_root.map(Path::to_path_buf),
+        entries,
         None,
     );
     manager.assets_3d_dir = assets_3d_dir.map(Path::to_path_buf);
@@ -44,16 +59,18 @@ fn install(root: &Path, asset: Asset) {
     fs::write(dir.join("model.glb"), b"glTF").unwrap();
 }
 
-/// Asserts the start was refused with `error` and nothing launched.
+/// Asserts the start was refused with `error`, nothing launched and the
+/// start count did not move.
 fn assert_refused(manager: &mut ManagerApp, error: LaunchError) {
     let refused = View3DError {
         name: NAME.to_string(),
         error,
     };
+    let starts = manager.entries[0].def.stats.starts;
     assert_eq!(manager.start_entry(0), Err(refused.launch_error()));
     assert!(manager.entries[0].vm.is_none());
-    assert_eq!(manager.entries[0].def.stats.starts, 0);
-    assert_eq!(manager.view_3d_error, Some(refused));
+    assert_eq!(manager.entries[0].def.stats.starts, starts);
+    assert_eq!(manager.view_3d_errors, vec![refused]);
 }
 
 #[test]
@@ -73,7 +90,7 @@ fn an_unsupported_component_refuses_the_launch() {
         }),
     );
     assert_eq!(
-        manager.view_3d_error.unwrap().launch_error(),
+        manager.view_3d_errors[0].launch_error(),
         "Cannot launch in 3D: the 3D view has no model for: composite monitor"
     );
 }
@@ -107,7 +124,7 @@ fn installed_assets_let_the_launch_through() {
     assert_eq!(manager.start_entry(0), Ok(()));
     assert!(manager.entries[0].vm.is_some());
     assert_eq!(manager.entries[0].def.stats.starts, 1);
-    assert_eq!(manager.view_3d_error, None);
+    assert!(manager.view_3d_errors.is_empty());
 }
 
 #[test]
@@ -117,5 +134,80 @@ fn the_flat_view_skips_the_gate() {
 
     assert_eq!(manager.start_entry(0), Ok(()));
     assert!(manager.entries[0].vm.is_some());
-    assert_eq!(manager.view_3d_error, None);
+    assert!(manager.view_3d_errors.is_empty());
+}
+
+/// Resume resets the DriveWire section before launching; the gate must still
+/// see the saved `[drivewire].enabled` and refuse.
+#[test]
+fn resuming_a_suspended_3d_machine_with_drivewire_is_refused() {
+    let machines = TempDir::new("gate-resume-machines");
+    let artifacts = TempDir::new("gate-resume-artifacts");
+    let assets = TempDir::new("gate-resume-assets");
+    install(assets.path(), Asset::CoCo3);
+    install(assets.path(), Asset::CM8);
+    let mut manager = manager_with(
+        machines.path(),
+        Some(artifacts.path()),
+        vec![MachineEntry::new(
+            SLUG.to_string(),
+            def(MonitorType::RGB, false),
+        )],
+        Some(assets.path()),
+    );
+    manager.start_vm(0);
+    manager.suspend_vm(0);
+    assert!(
+        manager.entries[0].suspended,
+        "{:?}",
+        manager.entries[0].launch_error
+    );
+    manager.entries[0].vm = None; // window closed while suspended
+    manager.entries[0].def.ui.view_3d = true;
+    manager.entries[0].def.drivewire.enabled = true;
+
+    assert_refused(
+        &mut manager,
+        LaunchError::Unsupported(Unsupported {
+            components: vec![Component::DriveWire],
+        }),
+    );
+    assert!(manager.entries[0].suspended);
+}
+
+/// A bulk Start that refuses several machines lists each of them.
+#[test]
+fn a_bulk_start_lists_every_refused_machine() {
+    const OTHER_NAME: &str = "Other Gate Test";
+    let machines = TempDir::new("gate-bulk-machines");
+    let mut other = def(MonitorType::RGB, true);
+    other.name = OTHER_NAME.to_string();
+    let entries = vec![
+        MachineEntry::new(SLUG.to_string(), def(MonitorType::Composite, true)),
+        MachineEntry::new("other".to_string(), other),
+    ];
+    let mut manager = manager_with(machines.path(), None, entries, None);
+
+    manager.apply_bulk(BulkAction::Play, &[0, 1]);
+
+    let names: Vec<&str> = manager
+        .view_3d_errors
+        .iter()
+        .map(|refused| refused.name.as_str())
+        .collect();
+    assert_eq!(names, [NAME, OTHER_NAME]);
+}
+
+/// The same refusal twice (a second Start before the dialog is dismissed)
+/// is listed once.
+#[test]
+fn a_repeated_refusal_is_listed_once() {
+    let machines = TempDir::new("gate-repeat-machines");
+    let mut manager = manager(machines.path(), def(MonitorType::Composite, true), None);
+
+    let first = manager.start_entry(0);
+    assert_eq!(manager.start_entry(0), first);
+    assert!(first.is_err());
+
+    assert_eq!(manager.view_3d_errors.len(), 1);
 }

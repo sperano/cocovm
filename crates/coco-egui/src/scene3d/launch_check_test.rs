@@ -129,3 +129,12 @@ fn an_empty_or_absent_override_uses_the_bundle_directory() {
 fn no_override_and_no_assets_directory_has_no_root() {
     assert_eq!(assets_root(None, None), None);
 }
+
+#[test]
+fn an_upper_case_model_extension_counts_as_installed() {
+    let root = TempDir::new("launch-3d-upper-case");
+    install(root.path(), Asset::CoCo3, "COCO3.GLB");
+    install(root.path(), Asset::CM8, "cm8.Glb");
+
+    assert!(check_launch(&coco3_rgb(), Some(root.path())).is_ok());
+}

@@ -33,7 +33,7 @@ fn starting_an_unsupported_3d_machine_shows_the_error_dialog() {
 
     click(&mut harness, "OK");
 
-    assert_eq!(harness.state().view_3d_error, None);
+    assert!(harness.state().view_3d_errors.is_empty());
     assert!(harness.state().entries[0].vm.is_none());
     assert!(label_exists(
         &harness,
