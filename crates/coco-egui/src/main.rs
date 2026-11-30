@@ -54,6 +54,9 @@ mod rom_load;
 mod rs232;
 mod runtime_fmt;
 mod save_state;
+// Composed only by its tests until the 3D launch path calls it.
+#[cfg_attr(not(test), allow(dead_code))]
+mod scene3d;
 mod startup;
 mod status_icons;
 mod typeahead;
