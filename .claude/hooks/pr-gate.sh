@@ -5,6 +5,10 @@
 # unable to run the check at all.
 set -euo pipefail
 
+# Local sessions only: Kelos agent pods (which always set KELOS_AGENT_TYPE)
+# run their own pre-PR review and can't log in a nested headless Claude.
+[ -n "${KELOS_AGENT_TYPE:-}" ] && exit 0
+
 MAX_DIFF_BYTES=200000
 MODEL="${PR_GATE_MODEL:-claude-sonnet-5}"
 
