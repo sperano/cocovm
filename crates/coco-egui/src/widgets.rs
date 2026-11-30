@@ -4,7 +4,7 @@ use crate::*;
 /// and strong. Can't resize `TextStyle::Heading` globally — content
 /// `ui.heading()` calls share that style.
 pub(crate) fn window_title(ctx: &egui::Context, text: &str) -> egui::RichText {
-    let size = ctx.style().text_styles[&egui::TextStyle::Button].size;
+    let size = ctx.global_style().text_styles[&egui::TextStyle::Button].size;
     egui::RichText::new(text).size(size).strong()
 }
 
@@ -223,9 +223,8 @@ pub(crate) fn toolbar_tile(
         // enabledness.
         let effective_enabled = ui.is_enabled();
         let (rect, response) = ui.allocate_exact_size(tile_size(icons_only), egui::Sense::click());
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, effective_enabled, name)
-        });
+        response
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, effective_enabled, name));
 
         let visuals = if effective_enabled {
             ui.style().interact(&response)

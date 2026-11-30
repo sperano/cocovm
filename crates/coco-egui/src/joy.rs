@@ -247,7 +247,7 @@ impl JoystickInputs {
     fn key_state(ctx: &egui::Context) -> KeyState {
         // A focused widget owns typed arrows/Z/X. An unfocused viewport cannot reliably
         // deliver releases, so it must not retain or apply key-driven joystick state.
-        if ctx.wants_keyboard_input() || !crate::app::has_keyboard_focus(ctx) {
+        if ctx.egui_wants_keyboard_input() || !crate::app::has_keyboard_focus(ctx) {
             return KeyState::default();
         }
         ctx.input(|i| KeyState {

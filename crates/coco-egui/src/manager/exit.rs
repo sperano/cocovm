@@ -107,7 +107,7 @@ impl ManagerApp {
         let can_confirm = self.exit.choices_changed_frame != Some(frame);
         let mut cancel = false;
         let mut confirm = false;
-        let modal = egui::Modal::new(egui::Id::new("confirm_app_exit")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("confirm_app_exit")).show(ctx, |ui| {
             ui.set_width(DIALOG_WIDTH);
             ui.heading("Quit CoCoVM?");
             ui.label("Choose what happens to each running machine.");

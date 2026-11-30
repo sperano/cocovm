@@ -63,7 +63,7 @@ fn close_with_no_running_machines_exits_immediately() {
     let root = TempDir::new("exit-empty");
     let mut app = manager(&root, &[]);
     let ctx = egui::Context::default();
-    let output = ctx.run(close_input(), |ctx| {
+    let output = crate::test_frame::run_pass(&ctx, close_input(), |ctx| {
         assert!(app.handle_exit_request(ctx));
     });
     assert!(app.exit.approved);
@@ -79,12 +79,12 @@ fn only_suspended_machines_exit_without_prompt_and_keep_checkpoint() {
     let checkpoint = suspend_state_path(app.artifacts_root.as_ref().unwrap(), "saved");
     let bytes = fs::read(&checkpoint).unwrap();
     let ctx = egui::Context::default();
-    let _ = ctx.run(close_input(), |ctx| {
+    let _ = crate::test_frame::run_pass(&ctx, close_input(), |ctx| {
         assert!(app.handle_exit_request(ctx));
     });
     assert!(app.exit.approved);
     assert!(!app.exit.is_pending());
-    eframe::App::on_exit(&mut app, None);
+    eframe::App::on_exit(&mut app);
     assert_eq!(fs::read(checkpoint).unwrap(), bytes);
 }
 
@@ -95,7 +95,7 @@ fn paused_vm_intercepts_close_and_repeated_requests_preserve_choices() {
     app.entries[0].vm.as_mut().unwrap().set_running(false);
     let ctx = egui::Context::default();
     for action in [ExitAction::Suspend, ExitAction::ShutDown] {
-        let output = ctx.run(close_input(), |ctx| {
+        let output = crate::test_frame::run_pass(&ctx, close_input(), |ctx| {
             assert!(!app.handle_exit_request(ctx));
             app.draw_exit_confirmation(ctx);
         });
@@ -369,13 +369,13 @@ fn same_frame_native_close_and_confirmation_close_again_next_frame() {
     let mut app = manager(&root, &["running"]);
     open_dialog(&mut app);
     let ctx = egui::Context::default();
-    let output = ctx.run(close_input(), |ctx| {
+    let output = crate::test_frame::run_pass(&ctx, close_input(), |ctx| {
         assert!(!app.handle_exit_request(ctx));
         app.commit_exit(ctx);
     });
     assert!(root_commands(&output).contains(&egui::ViewportCommand::CancelClose));
     assert!(root_commands(&output).contains(&egui::ViewportCommand::Close));
-    let output = ctx.run(egui::RawInput::default(), |ctx| {
+    let output = crate::test_frame::run_pass(&ctx, egui::RawInput::default(), |ctx| {
         assert!(app.handle_exit_request(ctx));
     });
     assert_eq!(root_commands(&output), &[egui::ViewportCommand::Close]);

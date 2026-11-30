@@ -1,6 +1,6 @@
 //! The bulk detail pane: shown in [`super::ManagerApp`]'s central panel in
 //! place of a single machine's edit form whenever more than one row is
-//! selected (`manager.rs`'s `update`) — only a summary line and a pointer to
+//! selected (`manager.rs`'s `ui`) — only a summary line and a pointer to
 //! the toolbar. There is no bulk edit form: `EditState` describes one machine
 //! only (`manager.rs`'s doc on the `edit` field), so a multi-selection can only
 //! run transport actions, not edit definitions.

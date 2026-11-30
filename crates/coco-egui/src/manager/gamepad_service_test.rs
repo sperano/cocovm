@@ -6,9 +6,10 @@ fn services_gamepad_without_live_vms_and_schedules_next_drain() {
     manager.gamepad = crate::joy::SharedGamepad::service_test_backend();
     let gamepad = manager.gamepad.clone();
     let ctx = egui::Context::default();
-    let _ = ctx.run(Default::default(), |_| {});
+    crate::test_frame::settle(&ctx);
 
-    let output = ctx.run(Default::default(), |ctx| manager.service_gamepad(ctx));
+    let output =
+        crate::test_frame::run_pass(&ctx, Default::default(), |ctx| manager.service_gamepad(ctx));
 
     assert_eq!(gamepad.service_count(), 1);
     let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;

@@ -206,12 +206,7 @@ fn draw_cap(
         }
     }
     response.widget_info(|| {
-        egui::WidgetInfo::selected(
-            egui::WidgetType::Button,
-            ui.is_enabled(),
-            selected,
-            cap.label(),
-        )
+        egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, cap.label())
     });
     let visuals = ui.style().interact_selectable(&response, selected);
     ui.painter().rect_filled(rect, CAP_RADIUS, visuals.bg_fill);

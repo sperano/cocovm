@@ -205,7 +205,7 @@ impl<R> HashingReader<R> {
 
     /// Lowercase hex SHA-256 of everything read.
     fn into_hex_digest(self) -> String {
-        format!("{:x}", self.hasher.finalize())
+        coco_core::snapshot::hex_lower(&self.hasher.finalize())
     }
 }
 

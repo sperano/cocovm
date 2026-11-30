@@ -40,8 +40,8 @@ fn action_names_identify_the_action_and_the_state() {
 #[test]
 fn group_glyphs_are_in_the_bundled_fonts() {
     let ctx = egui::Context::default();
-    let _ = ctx.run(egui::RawInput::default(), |_| {});
-    let font = egui::FontId::proportional(egui::TextStyle::Body.resolve(&ctx.style()).size);
+    let _ = crate::test_frame::run_pass(&ctx, egui::RawInput::default(), |_| {});
+    let font = egui::FontId::proportional(egui::TextStyle::Body.resolve(&ctx.global_style()).size);
     for glyph in [SAVE_GLYPH, LOAD_GLYPH, STATES_GLYPH] {
         assert!(
             ctx.fonts_mut(|f| f.has_glyphs(&font, glyph)),

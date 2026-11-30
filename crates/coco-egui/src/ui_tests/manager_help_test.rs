@@ -27,6 +27,7 @@ fn help_menu_opens_the_about_window() {
 
     click(&mut harness, "Help");
     click(&mut harness, crate::about::MENU_LABEL);
+    harness.step();
     assert!(harness.state().show_about);
     harness.get_by_label(ABOUT_TEXT);
 
@@ -46,13 +47,40 @@ fn about_request_opens_the_about_window() {
     assert!(harness.query_by_label(ABOUT_TEXT).is_none());
 
     harness.state().about_request.raise();
-    harness.step();
+    show_new_window(&mut harness);
     assert!(harness.state().show_about);
     harness.get_by_label(ABOUT_TEXT);
 
     click(&mut harness, "Close window");
     assert!(!harness.state().show_about);
     assert!(harness.query_by_label(ABOUT_TEXT).is_none());
+}
+
+/// The About window links to the credited emulators, CoCo 2 model, and license.
+#[test]
+fn about_window_shows_acknowledgment_links() {
+    for (label, url) in [
+        ("MAME", "https://www.mamedev.org/"),
+        ("XRoar", "https://www.6809.org.uk/xroar/"),
+        (
+            "TRS-80 Color Computer 2 by ericomont",
+            "https://skfb.ly/6V6IL",
+        ),
+        ("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"),
+    ] {
+        let mut harness = manager_harness(None, Vec::new());
+        harness.state().about_request.raise();
+        show_new_window(&mut harness);
+
+        harness.get_by_label("Acknowledgments");
+        let link = harness.get_by_role_and_label(egui::accesskit::Role::Link, label);
+        link.click_accesskit();
+        harness.step();
+        assert_eq!(
+            harness.output().platform_output.commands,
+            [egui::OutputCommand::OpenUrl(egui::OpenUrl::same_tab(url))]
+        );
+    }
 }
 
 /// The About window repeats the startup banner's inventory line, counted
@@ -82,6 +110,6 @@ fn about_window_shows_the_asset_and_machine_inventory() {
     harness.step();
 
     harness.state().about_request.raise();
-    harness.step();
+    show_new_window(&mut harness);
     harness.get_by_label("2 ROMs, 1 cartridge and 2 machine configurations found.");
 }

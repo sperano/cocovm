@@ -197,7 +197,7 @@ fn asset_dialog_cancel_quits_without_downloading() {
 }
 
 /// The divider between the machine list and the photo pane must be
-/// draggable — a `SidePanel` whose ui claims no space silently loses its resize drag.
+/// draggable — a side `Panel` whose ui claims no space silently loses its resize drag.
 #[test]
 fn manager_list_divider_is_draggable() {
     let mut harness = egui_kittest::Harness::new_eframe(|_cc| {
@@ -206,11 +206,13 @@ fn manager_list_divider_is_draggable() {
     harness.set_size(egui::vec2(1080.0, 720.0));
     harness.step();
 
-    let panel_id = egui::Id::new("manager_machine_list");
+    let panel_id = egui::ViewportId::ROOT
+        .root_ui_id()
+        .with("manager_machine_list");
     let width = |harness: &egui_kittest::Harness<'_, manager::ManagerApp>| {
         egui::containers::panel::PanelState::load(&harness.ctx, panel_id)
             .expect("machine-list panel state exists")
-            .rect
+            .outer_rect
             .width()
     };
     let before = width(&harness);
@@ -290,7 +292,7 @@ fn manager_detail_shows_slug_id() {
     harness.get_by_label("alpha-coco");
     assert_eq!(
         painted_text_color(&harness, "alpha-coco"),
-        Some(harness.ctx.style().visuals.weak_text_color()),
+        Some(harness.ctx.global_style().visuals.weak_text_color()),
         "the slug ID must use the theme's dimmed text color"
     );
 }

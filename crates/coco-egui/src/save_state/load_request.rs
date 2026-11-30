@@ -110,7 +110,7 @@ impl CocoApp {
         let here = machine_label(self.machine.config.variant);
         let name = pending.source.name();
         let mut choice = None;
-        let modal = egui::Modal::new(egui::Id::new("confirm_state_variant")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("confirm_state_variant")).show(ctx, |ui| {
             choice = variant_prompt(ui, &name, from, here);
         });
         match choice {

@@ -88,7 +88,7 @@ fn on_exit_folds_live_runtime_into_the_persisted_total() {
     );
     manager.entries[0].vm.as_mut().unwrap().total_runtime = std::time::Duration::from_secs(77);
 
-    manager.on_exit(None);
+    manager.on_exit();
 
     assert_eq!(manager.entries[0].def.stats.runtime_secs, 77);
     let loaded = machine_def::load_all(machines_dir.path()).expect("reload should succeed");
@@ -126,7 +126,7 @@ fn on_exit_applies_a_queued_running_rename() {
     assert!(manager.entries[0].vm.is_some(), "VM should launch");
     manager.queue_rename(OLD_SLUG.to_string(), "After Rename".to_string());
 
-    manager.on_exit(None);
+    manager.on_exit();
 
     assert_eq!(manager.entries[0].slug, NEW_SLUG);
     assert!(manager.entries[0].vm.is_none());

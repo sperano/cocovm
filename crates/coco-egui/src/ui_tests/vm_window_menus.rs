@@ -411,7 +411,7 @@ fn load_state_drops_queued_audio_from_before_the_load() {
 fn cartridge_error_dialog_dismisses_with_ok() {
     let mut harness = boot_harness();
     harness.state_mut().cart_error = Some("could not read pak".to_string());
-    harness.step();
+    show_new_window(&mut harness);
 
     harness.get_by_label("could not read pak");
     click(&mut harness, "OK");

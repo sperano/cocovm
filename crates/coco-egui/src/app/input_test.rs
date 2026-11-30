@@ -89,7 +89,7 @@ fn test_app() -> CocoApp {
 }
 
 fn run_input_frame(ctx: &egui::Context, app: &mut CocoApp, raw: egui::RawInput) {
-    let _ = ctx.run(raw, |ctx| app.handle_input(ctx));
+    let _ = crate::test_frame::run_pass(ctx, raw, |ctx| app.handle_input(ctx));
 }
 
 fn key_event(key: egui::Key, pressed: bool) -> egui::Event {
@@ -128,8 +128,10 @@ fn focus_loss_releases_keyboard_state_without_key_up() {
     };
     let lost_focus = egui::RawInput {
         focused: false,
-        modifiers: stale_modifiers,
-        events: vec![egui::Event::WindowFocused(false)],
+        events: vec![
+            egui::Event::WindowFocused(false),
+            egui::Event::ModifiersChanged(stale_modifiers),
+        ],
         ..Default::default()
     };
     run_input_frame(&ctx, &mut app, lost_focus);
@@ -141,7 +143,7 @@ fn focus_loss_releases_keyboard_state_without_key_up() {
 
     let still_unfocused = egui::RawInput {
         focused: false,
-        modifiers: stale_modifiers,
+        events: vec![egui::Event::ModifiersChanged(stale_modifiers)],
         ..Default::default()
     };
     run_input_frame(&ctx, &mut app, still_unfocused);
@@ -196,7 +198,9 @@ fn remote_joystick_override_wins_over_the_host_source() {
         false,
     );
 
-    let _ = ctx.run(egui::RawInput::default(), |ctx| app.drive_joysticks(ctx));
+    let _ = crate::test_frame::run_pass(&ctx, egui::RawInput::default(), |ctx| {
+        app.drive_joysticks(ctx)
+    });
 
     let joy = &app.machine.bus.joysticks;
     assert!(

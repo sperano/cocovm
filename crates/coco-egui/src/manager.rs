@@ -5,7 +5,7 @@
 //! selected, welcome instructions above a random photo (`manager/welcome.rs`).
 //!
 //! The detail pane's Start button calls `crate::launch_machine_with_gamepad`. Once a
-//! `MachineEntry` holds a running `CocoApp`, `ManagerApp::update` opens it in
+//! `MachineEntry` holds a running `CocoApp`, `ManagerApp::ui` opens it in
 //! its own native OS window every frame—an *immediate viewport*, like the
 //! printer-paper window in `paper_view::PaperWindow`. All VM state stays on
 //! the main thread. Each viewport's child `egui::Context` delivers keyboard
@@ -509,7 +509,7 @@ impl eframe::App for ManagerApp {
     /// Flushes every running VM's dirty disks/tape on quit and folds each
     /// live VM's runtime into its persisted total, same as Stop. A flush
     /// failure is only logged — there's no dialog left to show it in.
-    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+    fn on_exit(&mut self) {
         self.finish_template_installs();
         self.finish_template_save();
         self.apply_pending_rename();
@@ -527,7 +527,8 @@ impl eframe::App for ManagerApp {
         }
     }
 
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = &ui.ctx().clone();
         if self.handle_exit_request(ctx) {
             return;
         }
@@ -543,7 +544,7 @@ impl eframe::App for ManagerApp {
             // The dialog-sized window has no room for About; drop the requests.
             self.about_request.take();
             self.update_request.take();
-            self.draw_asset_dialog(ctx);
+            self.draw_asset_dialog(ui);
             self.draw_exit_confirmation(ctx);
             return;
         }
@@ -569,27 +570,27 @@ impl eframe::App for ManagerApp {
             self.handle_list_shortcuts(ctx);
         }
 
-        let toolbar_frame = egui::Frame::side_top_panel(&ctx.style()).inner_margin(
+        let toolbar_frame = egui::Frame::side_top_panel(ui.style()).inner_margin(
             egui::Margin::symmetric(crate::TOOLBAR_PANEL_MARGIN_X, crate::TOOLBAR_PANEL_MARGIN_Y),
         );
-        egui::TopBottomPanel::top("manager_toolbar")
+        egui::Panel::top("manager_toolbar")
             .frame(toolbar_frame)
-            .exact_height(crate::toolbar_height(self.toolbar_icons_only))
-            .show(ctx, |ui| {
+            .exact_size(crate::toolbar_height(self.toolbar_icons_only))
+            .show(ui, |ui| {
                 self.draw_toolbar(ui);
             });
 
-        egui::SidePanel::left("manager_machine_list")
+        egui::Panel::left("manager_machine_list")
             .resizable(true)
-            .default_width(LIST_DEFAULT_WIDTH)
-            .width_range(LIST_MIN_WIDTH..=LIST_MAX_WIDTH)
-            .show(ctx, |ui| {
+            .default_size(LIST_DEFAULT_WIDTH)
+            .size_range(LIST_MIN_WIDTH..=LIST_MAX_WIDTH)
+            .show(ui, |ui| {
                 self.draw_machine_list(ui);
             });
 
         // Detail form for a single selection, bulk pane for many, or the
         // welcome instructions and image when nothing's selected.
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             if self.selection.is_empty() {
                 welcome::draw(
                     ui,

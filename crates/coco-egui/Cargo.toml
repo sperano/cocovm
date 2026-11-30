@@ -23,13 +23,18 @@ clap = { version = "4.6.1", features = ["derive", "env"] }
 coco-core = { path = "../coco-core" }
 cpal = "0.18.1"
 # MIT OR Apache-2.0. Encodes `screenshot` replies as base64 PNG data.
-base64 = "0.22"
+base64 = "0.23"
 # MIT. Seeds the environment from a `.env` file at startup, so `RUST_LOG` and
 # friends can be set per-checkout instead of per-shell (`load_dotenv` in
 # startup.rs).
 dotenvy = "0.15"
 mc6809 = { path = "../mc6809" }
-eframe = "0.33"
+# Default features: the wgpu backend (Metal, Vulkan, DX12, with a GLES
+# fallback inside wgpu) and winit's defaults.
+eframe = "0.37"
+# MIT OR Apache-2.0. Not used directly (eframe re-exports it): egui 0.37
+# moved the bundled emoji fonts the UI glyphs come from behind this feature.
+egui = { version = "0.37", default-features = false, features = ["monochrome_emoji_fonts"] }
 # MIT. Opts legacy Windows conhost into VT escape processing (no-op
 # elsewhere); called once at the top of main().
 enable-ansi-support = "0.3.1"
@@ -56,7 +61,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # MIT OR Apache-2.0. Streams long printer-roll PNGs one page at a time.
 png = "0.18.0"
 owo-colors = {version="4.3.0",  features = ["supports-colors"]}
-rfd = "0.17.2"
+rfd = "0.18.0"
 # MIT OR Apache-2.0, no dependencies. Compares the latest GitHub release's
 # tag with the built version (`update.rs`). Cargo.lock already pins it for
 # winit's Android build tooling.
@@ -70,24 +75,24 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # MIT OR Apache-2.0. Human-editable machine-definition file format
 # (`machine_def.rs`), read/written under `config_dir()/machines/<slug>.toml`.
-toml = "0.9"
+toml = "1.0"
 # MIT OR Apache-2.0. Comment-preserving TOML editing for the Settings dialog's
 # write-back into `config.toml` (`config.rs::save_file`).
 toml_edit = "0.25"
 # MIT OR Apache-2.0. Blocking HTTP client for the first-run assets download
 # (`download_and_unpack_assets` in main.rs) and the update check (`update.rs`).
 ureq = "3.3.0"
-pluralizer = "0.5.0"
+pluralizer = "0.6.0"
 # MIT OR Apache-2.0. Terminal column widths for wrapping the startup banner
 # (`banner` in startup.rs). Small, no dependencies, and already in Cargo.lock
-# through the `wgpu` feature (naga -> codespan-reporting).
+# through eframe's wgpu backend (naga -> codespan-reporting).
 unicode-width = "0.2"
 # MIT. Streams the NitrOS-9 EOU release archive (`nitros9.rs`); deflate only,
 # through the `flate2` above. Adds `typed-path` (MIT OR Apache-2.0).
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 # MIT OR Apache-2.0. Checks the NitrOS-9 EOU archive's digest (`nitros9.rs`);
 # already in Cargo.lock through coco-core.
-sha2 = "0.10"
+sha2 = "0.11"
 
 # All MIT. Retarget the application menu's About item (`macos_menu.rs`).
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -98,13 +103,9 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["NSA
 [features]
 perf = []
 debug-ui = []
-# Off by default (the app ships on eframe's glow/OpenGL backend). Enabling
-# this compiles eframe's wgpu backend in; `renderer_info` already has
-# the matching arm reporting the wgpu adapter (backend/GPU name).
-wgpu = ["eframe/wgpu"]
 
 [dev-dependencies]
-egui_kittest = { version = "0.33", features = ["eframe"] }
+egui_kittest = { version = "0.37", features = ["eframe"] }
 test-assets = { package = "cocovm-test-assets", path = "../test-assets" }
 tms7000 = { path = "../tms7000" }
 

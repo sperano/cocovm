@@ -408,37 +408,17 @@ fn display_paths(dir: &Path, names: Vec<&'static str>) -> Vec<String> {
         .collect()
 }
 
-/// Describe which graphics backend eframe actually created, and on what
-/// GPU, as one line (the banner wraps it). eframe has no backend-name
-/// API, so this matches on which `CreationContext` handle is present and
-/// uses that backend's own introspection.
+/// Describe the wgpu adapter eframe created (backend and GPU) as one line;
+/// the banner wraps it.
 pub(crate) fn renderer_info(cc: &eframe::CreationContext<'_>) -> String {
-    #[cfg(feature = "wgpu")]
-    if let Some(render_state) = cc.wgpu_render_state.as_ref() {
-        let info = render_state.adapter.get_info();
-        return format!(
-            "Renderer: {:?} on {} ({:?}).",
-            info.backend, info.name, info.device_type
-        );
-    }
-    if let Some(gl) = cc.gl.as_ref() {
-        use eframe::glow::HasContext as _;
-        let api = if gl.version().is_embedded {
-            "OpenGL ES"
-        } else {
-            "OpenGL"
-        };
-        // Safety: eframe made this context current for the creation closure; VERSION/RENDERER
-        // are valid glGetString enums.
-        let (version, renderer) = unsafe {
-            (
-                gl.get_parameter_string(eframe::glow::VERSION),
-                gl.get_parameter_string(eframe::glow::RENDERER),
-            )
-        };
-        return format!("{api} version: {version} ({renderer}).");
-    }
-    "Renderer: unknown backend.".to_string()
+    let Some(render_state) = cc.wgpu_render_state.as_ref() else {
+        return "Renderer: unknown backend.".to_string();
+    };
+    let info = render_state.adapter.get_info();
+    format!(
+        "Renderer: {:?} on {} ({:?}).",
+        info.backend, info.name, info.device_type
+    )
 }
 
 #[cfg(test)]

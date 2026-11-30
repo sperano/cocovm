@@ -170,8 +170,8 @@ impl ManagerApp {
             return;
         }
         let mut action = DialogAction::Idle;
-        let modal = egui::Modal::new(egui::Id::new("save_template_dialog"))
-            .frame(egui::Frame::popup(&ctx.style()).inner_margin(DIALOG_INNER_MARGIN))
+        let modal = egui::Modal::new(egui::Id::unique("save_template_dialog"))
+            .frame(egui::Frame::popup(&ctx.global_style()).inner_margin(DIALOG_INNER_MARGIN))
             .show(ctx, |ui| {
                 action = self.save_template_body(ui, &mut dialog);
             });

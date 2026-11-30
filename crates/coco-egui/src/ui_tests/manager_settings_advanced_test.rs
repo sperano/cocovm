@@ -141,7 +141,7 @@ fn long_urls_stay_inside_the_dialog_in_light_and_dark_themes() {
         open_advanced(&mut harness);
         let dialog = harness
             .ctx
-            .memory(|memory| memory.area_rect(egui::Id::new("settings_dialog")))
+            .memory(|memory| memory.area_rect(egui::Id::unique("settings_dialog")))
             .expect("dialog area");
         for label in [ASSETS_LABEL, EOU_LABEL] {
             assert_url(&harness, label, &long_url);

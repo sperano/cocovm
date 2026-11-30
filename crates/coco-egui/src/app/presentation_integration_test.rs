@@ -28,20 +28,24 @@ fn app() -> CocoApp {
 }
 
 fn present(app: &mut CocoApp, ctx: &egui::Context, now: Instant) -> Vec<egui::epaint::ImageDelta> {
-    let output = ctx.run(egui::RawInput::default(), |ctx| {
+    let output = ctx.run_pass(egui::RawInput::default(), |ctx| {
         app.present_framebuffer(ctx, now)
     });
     framebuffer_deltas(app, output)
 }
 
-fn framebuffer_deltas(app: &CocoApp, output: egui::FullOutput) -> Vec<egui::epaint::ImageDelta> {
+fn framebuffer_deltas(
+    app: &CocoApp,
+    mut output: egui::FullOutput,
+) -> Vec<egui::epaint::ImageDelta> {
     let id = app.texture.as_ref().expect("framebuffer texture").id();
-    output
-        .textures_delta
-        .set
+    let deltas = std::mem::take(&mut output.textures_delta.set)
         .into_iter()
-        .filter_map(|(texture, delta)| (texture == id).then_some(delta))
-        .collect()
+        .filter(|(texture, _)| *texture == id)
+        .flat_map(|(_, deltas)| deltas)
+        .collect();
+    output.textures_delta.clear();
+    deltas
 }
 
 fn assert_upload_once(app: &mut CocoApp, ctx: &egui::Context, now: Instant) {
@@ -87,17 +91,17 @@ fn check_idle_presentations(display: Display) {
     let now = Instant::now();
     assert_upload_once(&mut app, &ctx, now);
     app.running = false;
-    let paused = ctx.run(egui::RawInput::default(), |ctx| {
+    let paused = ctx.run_pass(egui::RawInput::default(), |ctx| {
         app.step_emulation(ctx, None)
     });
     assert!(framebuffer_deltas(&app, paused).is_empty());
     app.suspended = true;
-    let suspended = ctx.run(egui::RawInput::default(), |ctx| app.window_ui(ctx, None));
+    let suspended = ctx.run_ui(egui::RawInput::default(), |ui| app.window_ui(ui, None));
     assert!(framebuffer_deltas(&app, suspended).is_empty());
     app.suspended = false;
     app.running = true;
     app.last_update = None;
-    let resumed = ctx.run(egui::RawInput::default(), |ctx| {
+    let resumed = ctx.run_pass(egui::RawInput::default(), |ctx| {
         app.step_emulation(ctx, None)
     });
     assert_eq!(framebuffer_deltas(&app, resumed).len(), 1);
@@ -154,11 +158,11 @@ fn incidental_paused_repaints_do_not_upload_background_snow_early() {
 
     use crate::app::presentation::NOISE_INTERVAL;
     let now = Instant::now();
-    let initial = ctx.run(input.clone(), |ctx| {
+    let initial = ctx.run_pass(input.clone(), |ctx| {
         app.upload_framebuffer_texture_at(ctx, now)
     });
     assert_eq!(framebuffer_deltas(&app, initial).len(), 1);
-    let incidental = ctx.run(input, |ctx| {
+    let incidental = ctx.run_pass(input, |ctx| {
         app.upload_framebuffer_texture_at(ctx, now + NOISE_INTERVAL / 2)
     });
     assert!(framebuffer_deltas(&app, incidental).is_empty());
@@ -327,9 +331,9 @@ fn window_resize_and_overscan_reuse_texture() {
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, WINDOW_SIZE)),
         ..Default::default()
     };
-    let output = ctx.run(input, |ctx| {
-        app.present_framebuffer(ctx, now);
-        egui::CentralPanel::default().show(ctx, |ui| app.draw_display(ui));
+    let output = ctx.run_ui(input, |ui| {
+        app.present_framebuffer(ui.ctx(), now);
+        egui::CentralPanel::default().show(ui, |ui| app.draw_display(ui));
     });
     assert!(framebuffer_deltas(&app, output).is_empty());
 }
@@ -385,9 +389,9 @@ fn display_geometry_stays_four_three_for_every_display() {
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window_size)),
                     ..Default::default()
                 };
-                let _ = ctx.run(input, |ctx| {
-                    app.present_framebuffer(ctx, now);
-                    egui::CentralPanel::default().show(ctx, |ui| {
+                let _ = crate::test_frame::run_ui(&ctx, input, |ui| {
+                    app.present_framebuffer(ui.ctx(), now);
+                    egui::CentralPanel::default().show(ui, |ui| {
                         let available = ui.available_rect_before_wrap();
                         app.draw_display(ui);
                         let rect = app.display_rect;

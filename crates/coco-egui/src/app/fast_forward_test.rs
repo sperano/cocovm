@@ -174,7 +174,7 @@ fn step_emulation_drops_the_audio_of_a_fast_forward_slice() {
     app.start_fast_forward(target, None).expect("run starts");
     let ctx = eframe::egui::Context::default();
 
-    let _ = ctx.run(eframe::egui::RawInput::default(), |ctx| {
+    let _ = crate::test_frame::run_pass(&ctx, eframe::egui::RawInput::default(), |ctx| {
         app.step_emulation(ctx, None);
     });
 
@@ -197,7 +197,7 @@ fn step_emulation_asks_for_the_next_slice_right_away() {
         let _ = repaint_tx.send(info.delay);
     });
 
-    let _ = ctx.run(eframe::egui::RawInput::default(), |ctx| {
+    let _ = crate::test_frame::run_pass(&ctx, eframe::egui::RawInput::default(), |ctx| {
         app.step_emulation(ctx, None);
     });
 

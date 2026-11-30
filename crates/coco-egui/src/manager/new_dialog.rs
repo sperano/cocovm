@@ -90,8 +90,8 @@ impl ManagerApp {
             return;
         };
         let mut action = NewAction::Idle;
-        let modal = egui::Modal::new(egui::Id::new("new_machine_dialog"))
-            .frame(egui::Frame::popup(&ctx.style()).inner_margin(DIALOG_INNER_MARGIN))
+        let modal = egui::Modal::new(egui::Id::unique("new_machine_dialog"))
+            .frame(egui::Frame::popup(&ctx.global_style()).inner_margin(DIALOG_INNER_MARGIN))
             .show(ctx, |ui| {
                 action = self.new_dialog_body(ui, &mut dialog);
             });
