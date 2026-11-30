@@ -56,6 +56,7 @@ pub(crate) mod template_install;
 pub(crate) mod templates;
 mod thumbnails;
 mod toolbar;
+mod view_3d_gate;
 mod vm_windows;
 pub(crate) mod welcome;
 mod welcome_image;
@@ -413,6 +414,12 @@ pub struct ManagerApp {
     thumbnail_loads_remaining: usize,
     /// Row the machine list scrolls into view on its next draw (arrow keys).
     scroll_to_row: Option<usize>,
+    /// The 3D model directory (`scene3d::assets_root`) the 3D launch gate
+    /// checks; `None` when there is none, and in tests unless seeded.
+    pub(crate) assets_3d_dir: Option<PathBuf>,
+    /// The refused 3D launches since the dialog was last dismissed, oldest
+    /// first, shown as a modal while non-empty (`manager/view_3d_gate.rs`).
+    pub(crate) view_3d_errors: Vec<view_3d_gate::View3DError>,
 }
 
 impl ManagerApp {
@@ -501,6 +508,8 @@ impl ManagerApp {
             thumbnail_use_clock: 0,
             thumbnail_loads_remaining: thumbnails::THUMBNAIL_LOADS_PER_UPDATE,
             scroll_to_row: None,
+            assets_3d_dir: None,
+            view_3d_errors: Vec::new(),
         }
     }
 }
@@ -616,6 +625,7 @@ impl eframe::App for ManagerApp {
             self.draw_new_dialog(ctx);
             self.draw_save_template_dialog(ctx);
             self.draw_settings_dialog(ctx);
+            self.draw_view_3d_errors(ctx);
             if self.show_about {
                 crate::about::window(
                     ctx,

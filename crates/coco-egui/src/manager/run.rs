@@ -144,6 +144,10 @@ pub fn run(
             }
             app.roms_dir = crate::paths::roms_dir();
             app.cartridges_dir = crate::paths::cartridges_dir();
+            app.assets_3d_dir = crate::scene3d::assets_root(
+                std::env::var_os(crate::scene3d::ASSETS_DIR_ENV),
+                crate::paths::assets_dir(),
+            );
             app.templates = TemplateState::new(template_dirs);
             app.eou_url = eou_url;
             app.eou_url_overridden = eou_url_overridden;

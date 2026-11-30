@@ -143,6 +143,11 @@ impl ManagerApp {
     fn launch_vm(&mut self, index: usize) -> bool {
         self.entries[index].launch_error = None;
         let mut def = self.entries[index].def.clone();
+        // The gate checks the saved definition: the resume reset below
+        // clears `drivewire.enabled`, which the 3D scene must still refuse.
+        if !self.pass_view_3d_gate(index, &def) {
+            return false;
+        }
         if self.entries[index].suspended {
             // Resume restores DriveWire from the snapshot. Startup images may
             // have changed or disappeared since suspension and must not block it.

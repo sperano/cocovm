@@ -17,8 +17,10 @@ use crate::machine_def::{
     SlotDTO,
 };
 
+mod launch_check;
 mod unsupported;
 
+pub use launch_check::{ASSETS_DIR_ENV, LaunchError, assets_root, check_launch};
 pub use unsupported::{CartridgeKind, Component, Printer, Side, Unsupported};
 
 /// A device model in the 3D asset bundle.

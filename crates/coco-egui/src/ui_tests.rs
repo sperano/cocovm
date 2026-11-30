@@ -38,6 +38,7 @@ mod manager_settings_mcp_test;
 mod manager_sort;
 mod manager_templates_test;
 mod manager_update_test;
+mod manager_view_3d_test;
 mod manager_window;
 mod quick_states_test;
 mod state_files_test;
