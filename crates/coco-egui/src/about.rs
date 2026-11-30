@@ -28,6 +28,9 @@ pub(crate) const CHECKING_TEXT: &str = "Checking for updates…";
 pub(crate) const UP_TO_DATE_TEXT: &str = "CoCoVM is up to date.";
 /// The update line after a requested check failed; the error is its hover text.
 pub(crate) const CHECK_FAILED_TEXT: &str = "Could not check for updates.";
+/// CC BY 4.0 asks the credit to say the licensed model was changed: the
+/// 3D view's CoCo models are modified versions of ericomont's CoCo 2 model.
+pub(crate) const MODEL_MODIFIED_TEXT: &str = "Modified for CoCoVM's 3D view";
 
 /// Draw the About window. `open` is toggled by the window's close box;
 /// `inventory` is the installed-asset and machine count line
@@ -82,6 +85,7 @@ fn acknowledgments(ui: &mut egui::Ui) {
     detail_link(ui, "XRoar", XROAR_URL);
     detail_link(ui, "TRS-80 Color Computer 2 by ericomont", COCO2_MODEL_URL);
     detail_link(ui, "CC BY 4.0", CC_BY_4_URL);
+    ui.label(egui::RichText::new(MODEL_MODIFIED_TEXT).size(DETAIL_SIZE));
 }
 
 fn detail_link(ui: &mut egui::Ui, label: &str, url: &str) {

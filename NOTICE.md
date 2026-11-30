@@ -103,9 +103,11 @@ also reproduced in `crates/tms7000/NOTICE`, which ships with the crate.
 
 - "TRS-80 Color Computer 2" (https://skfb.ly/6V6IL) by **ericomont**,
   licensed under Creative Commons Attribution 4.0
-  (http://creativecommons.org/licenses/by/4.0/). Not yet committed to the
-  repo or the assets tarball; whenever it ships or is rendered in-app,
-  this credit must also be shown to the user (e.g. the About window).
+  (http://creativecommons.org/licenses/by/4.0/). The model was
+  modified: CoCoVM's 3D view uses modified versions of it, including a
+  CoCo 3 model derived from it. It isn't in this repository; it ships in
+  the separately downloaded 3D asset bundle. The
+  About window repeats this credit and says the model was modified.
 
 ## Local assets (not distributed with the repository)
 
