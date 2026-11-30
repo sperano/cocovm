@@ -27,7 +27,8 @@ pub(super) const DIALOG_HINT: &str =
 pub(super) const DIALOG_OK: &str = "OK";
 const DIALOG_WIDTH: f32 = 420.0;
 
-/// A refused 3D launch, shown by [`ManagerApp::draw_view_3d_errors`].
+/// A refused 3D launch or switch, shown by
+/// [`ManagerApp::draw_view_3d_errors`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct View3DError {
     /// The refused entry's slug: two machines can share a display name.

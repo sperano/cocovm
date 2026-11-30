@@ -417,8 +417,9 @@ pub struct ManagerApp {
     /// The 3D model directory (`scene3d::assets_root`) the 3D launch gate
     /// checks; `None` when there is none, and in tests unless seeded.
     pub(crate) assets_3d_dir: Option<PathBuf>,
-    /// The refused 3D launches since the dialog was last dismissed, oldest
-    /// first, shown as a modal while non-empty (`manager/view_3d_gate.rs`).
+    /// The refused 3D launches and switches since the dialog was last
+    /// dismissed, oldest first, shown as a modal while non-empty
+    /// (`manager/view_3d_gate.rs`).
     pub(crate) view_3d_errors: Vec<view_3d_gate::View3DError>,
 }
 

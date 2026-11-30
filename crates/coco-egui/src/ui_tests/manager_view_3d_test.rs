@@ -122,3 +122,35 @@ fn a_refused_switch_to_3d_shows_the_switch_dialog() {
             .is_none()
     );
 }
+
+/// The window's Display-menu checkbox (`vm.view_3d`) follows the saved
+/// definition: on after a passing switch to 3D, off after the switch back.
+#[test]
+fn the_window_checkbox_follows_a_switch() {
+    let assets = machine_def::tests::TempDir::new("ui-switch-assets");
+    for asset in [scene3d::Asset::CoCo3, scene3d::Asset::CM8] {
+        let dir = assets.path().join(asset.id());
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("model.glb"), b"glTF").unwrap();
+    }
+    let mut harness = manager_harness(None, vec![sample_entry("rgb-3d", "RGB 3D")]);
+    harness.state_mut().assets_3d_dir = Some(assets.path().to_path_buf());
+    click(&mut harness, "RGB 3D");
+    click(&mut harness, "Start");
+
+    for on in [true, false] {
+        harness.state_mut().entries[0]
+            .vm
+            .as_mut()
+            .unwrap()
+            .pending_view_3d = Some(on);
+        // The first frame runs the switch after the mirror; the second
+        // mirrors the saved definition into the window.
+        harness.step();
+        harness.step();
+
+        let entry = &harness.state().entries[0];
+        assert_eq!(entry.def.ui.view_3d, on);
+        assert_eq!(entry.vm.as_ref().unwrap().view_3d, on);
+    }
+}
