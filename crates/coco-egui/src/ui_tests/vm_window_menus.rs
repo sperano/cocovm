@@ -216,6 +216,34 @@ fn status_bar_display_entry_switches_display() {
     assert_eq!(harness.state().machine.bus.gime.monitor, MonitorType::RGB);
 }
 
+/// The Display menu's 3D view checkbox.
+const DISPLAY_MENU_3D_VIEW: &str = "3D view";
+
+/// The Display menu's "3D view" checkbox shows the saved view and asks the
+/// manager for the other one; it does not switch by itself.
+#[test]
+fn display_menu_3d_view_checkbox_requests_a_switch() {
+    let mut harness = boot_harness();
+    click(&mut harness, "Display menu");
+    click(&mut harness, DISPLAY_MENU_3D_VIEW);
+    assert_eq!(harness.state().pending_view_3d, Some(true));
+    assert!(
+        !harness.state().view_3d,
+        "only the manager records the switch"
+    );
+
+    harness.state_mut().pending_view_3d = None;
+    harness.state_mut().view_3d = true;
+    harness.step();
+    assert!(
+        harness.query_by_label(DISPLAY_MENU_3D_VIEW).is_none(),
+        "a click closes the menu"
+    );
+    click(&mut harness, "Display menu");
+    click(&mut harness, DISPLAY_MENU_3D_VIEW);
+    assert_eq!(harness.state().pending_view_3d, Some(false));
+}
+
 /// The status bar's sound entry replaces the menu-bar item and exposes the
 /// existing mute and volume controls.
 #[test]

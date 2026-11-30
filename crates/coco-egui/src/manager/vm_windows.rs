@@ -101,6 +101,7 @@ impl ManagerApp {
             vm.toolbar_icons_only = self.toolbar_icons_only;
             vm.status_bar_icons_only = self.status_bar_icons_only;
             vm.hotkeys = self.hotkeys;
+            vm.view_3d = self.entries[i].def.ui.view_3d;
             let close_requested = if ctx.embed_viewports() {
                 embedded_vm_window(ctx, &mut vm, &name, window_session, suspended)
             } else {
@@ -112,7 +113,13 @@ impl ManagerApp {
             // regardless of which branch ran.
             let suspend_requested = std::mem::take(&mut vm.pending_suspend);
             let resume_requested = std::mem::take(&mut vm.pending_resume);
+            let view_3d_requested = vm.pending_view_3d.take();
             self.entries[i].vm = Some(vm);
+            if let Some(on) = view_3d_requested
+                && !close_requested
+            {
+                self.switch_view_3d(i, on);
+            }
             if close_requested {
                 // Close wins over suspend — closing already tears the VM
                 // down, discarding whatever suspend would have frozen

@@ -187,7 +187,7 @@ impl ManagerApp {
     /// clearing or recording [`ManagerApp::save_error`]. On success, also
     /// resyncs a live edit session's auto-save baseline for this entry, if
     /// one is open, so the next keystroke's repack doesn't redundantly re-save.
-    fn save_entry_def(&mut self, index: usize) {
+    pub(super) fn save_entry_def(&mut self, index: usize) {
         let Some(dir) = self.machines_dir.clone() else {
             self.save_error = Some(NO_CONFIG_DIR.to_string());
             return;
