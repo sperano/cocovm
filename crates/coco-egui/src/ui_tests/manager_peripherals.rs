@@ -396,6 +396,26 @@ fn manager_edit_with_joy_sources_records_them() {
     );
 }
 
+/// Ticking the Display tab's "3D view" box auto-saves `[ui].view_3d` into the
+/// definition file.
+#[test]
+fn manager_edit_with_view_3d_records_it() {
+    let dir = TempDir::new("create-view-3d");
+    let mut harness = manager_harness(Some(dir.path().to_path_buf()), Vec::new());
+
+    create_empty_machine(&mut harness);
+    click(&mut harness, "Display");
+    click(&mut harness, "3D view");
+
+    assert!(harness.state().entries[0].def.ui.view_3d);
+    let file = dir.path().join("coco-3.toml");
+    let contents = fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    assert!(
+        contents.contains("view_3d = true"),
+        "the TOML must record the 3D view:\n{contents}"
+    );
+}
+
 /// Disk 0 = Blank: a 0-byte blank image lands in the machine's artifact dir
 /// the moment it's picked, and `[media].disk0` records it by relative path.
 #[test]

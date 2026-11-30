@@ -17,6 +17,9 @@ use super::{
 };
 use super::{cartridge_form, config_form};
 
+/// The Display tab's checkbox label for [`MachineForm::view_3d`].
+const VIEW_3D_LABEL: &str = "3D view";
+
 impl MachineForm {
     /// An all-defaults form. `salt` is a per-host constant — see the
     /// field doc.
@@ -28,6 +31,7 @@ impl MachineForm {
             // is a CoCo 3).
             display: Display::from_config(&config),
             tv: crate::display::TVSettings::default(),
+            view_3d: false,
             config,
             drivewire: crate::machine_def::DriveWireDTO::default(),
             share_roots: Default::default(),
@@ -105,6 +109,10 @@ impl MachineForm {
             )
             .suffix("%"),
         );
+        ui.end_row();
+
+        ui.label(egui::RichText::new("View").size(font));
+        ui.checkbox(&mut self.view_3d, VIEW_3D_LABEL);
         ui.end_row();
     }
 

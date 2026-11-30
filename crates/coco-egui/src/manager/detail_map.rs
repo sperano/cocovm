@@ -74,6 +74,7 @@ pub(super) fn seed_form(def: &machine_def::MachineDef) -> new_vm::MachineForm {
         overscan_pct: def.ui.tv_overscan,
     }
     .clamped();
+    form.view_3d = def.ui.view_3d;
     form.serial = def.ports.serial.into();
     // Indexed by `coco_core::joystick::{RIGHT, LEFT}`, like `new_vm::MachineForm::joy_sources`.
     form.joy_sources[coco_core::joystick::RIGHT] = def.ui.joy_right.into();
@@ -172,12 +173,13 @@ impl ManagerApp {
     }
 }
 
-/// Pack the form's remaining `[ui]` picks: TV settings, per-port joystick
+/// Pack the form's remaining `[ui]` picks: TV settings, 3D view, per-port joystick
 /// source and hi-res interface, and keyboard mode.
 fn pack_ui(form: &new_vm::MachineForm, def: &mut machine_def::MachineDef) {
     def.ui.tv_scanline = form.tv.scanline_pct;
     def.ui.tv_noise = form.tv.noise_pct;
     def.ui.tv_overscan = form.tv.overscan_pct;
+    def.ui.view_3d = form.view_3d;
     def.ui.joy_right = form.joy_sources[coco_core::joystick::RIGHT].into();
     def.ui.joy_left = form.joy_sources[coco_core::joystick::LEFT].into();
     def.ui.hires_right = form.hires[coco_core::joystick::RIGHT].into();

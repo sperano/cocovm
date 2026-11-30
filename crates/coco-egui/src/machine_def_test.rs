@@ -114,6 +114,8 @@ pub(crate) fn full_def() -> MachineDef {
             tv_scanline: 60,
             tv_noise: 20,
             tv_overscan: 7,
+            // Away from the `false` default so the round trip exercises it.
+            view_3d: true,
         },
         // Away from the defaults (0/0) so the round trip exercises non-default stats.
         stats: StatsDTO {
@@ -280,6 +282,7 @@ monitor = "rgb"
         TVSettings::default().overscan_pct,
         "an absent tv_overscan key uses the CRT-like default"
     );
+    assert!(!def.ui.view_3d, "an absent view_3d key launches flat");
 
     // Default VDG is per-variant: a CoCo 3 has none at all.
     let config = def.to_machine_config().expect("should validate");
@@ -662,4 +665,40 @@ fn missing_dir_returns_empty_list() {
             .expect("a missing dir is the first-run case")
             .is_empty()
     );
+}
+
+/// `view_3d` is a known `[ui]` key: a saved `true` loads into the typed field
+/// rather than the unknown-key table, so turning it off sticks across a save.
+#[test]
+fn view_3d_is_a_known_ui_key() {
+    let dir = TempDir::new("view-3d-known");
+    fs::write(
+        dir.path().join("three-d.toml"),
+        r#"
+schema = 1
+name = "Three D"
+
+[hardware]
+variant = "coco3"
+ram = "512k"
+video = "ntsc"
+monitor = "rgb"
+
+[ui]
+view_3d = true
+"#,
+    )
+    .unwrap();
+    let mut def = load_all(dir.path()).expect("should parse")[0].1.clone();
+    assert!(def.ui.view_3d);
+    assert!(
+        def.unknown.get("ui").is_none(),
+        "view_3d must not be kept as an unknown key: {:?}",
+        def.unknown
+    );
+
+    def.ui.view_3d = false;
+    save(dir.path(), "three-d", &def).expect("save should succeed");
+    let reloaded = load_all(dir.path()).expect("should parse")[0].1.clone();
+    assert!(!reloaded.ui.view_3d, "turning 3D off must survive a save");
 }
