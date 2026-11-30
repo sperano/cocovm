@@ -34,6 +34,14 @@ fn millimeter_arrays_become_meters() {
 }
 
 #[test]
+fn an_existing_meter_extra_is_not_overwritten() {
+    let original = json!({ "insert_depth_m": 0.05, "insert_depth_mm": 64 });
+    let mut map = extras(original.clone());
+    convert_extras(&mut map);
+    assert_eq!(map, extras(original));
+}
+
+#[test]
 fn other_extras_are_left_alone() {
     let original = json!({
         "travel_m": 0.004,

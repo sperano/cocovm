@@ -22,19 +22,23 @@ const MM_PER_M: f64 = 1000.0;
 /// Replaces every `<name>_mm` extra holding a number, or an array of
 /// numbers, by `<name>_m` in meters. Other extras stay as they are; an
 /// `_mm` extra holding anything else is kept unconverted, since no length
-/// can be read from it.
+/// can be read from it, and so is one whose `<name>_m` the modeler also
+/// wrote, which is never overwritten.
 pub fn convert_extras(extras: &mut Map<String, Value>) {
-    let lengths: Vec<String> = extras
+    let lengths: Vec<(String, String, Value)> = extras
         .iter()
-        .filter(|(key, value)| key.ends_with(MM_SUFFIX) && to_meters(value).is_some())
-        .map(|(key, _)| key.clone())
+        .filter_map(|(key, value)| {
+            let stem = key.strip_suffix(MM_SUFFIX)?;
+            let meters_key = format!("{stem}{M_SUFFIX}");
+            if extras.contains_key(&meters_key) {
+                return None;
+            }
+            Some((key.clone(), meters_key, to_meters(value)?))
+        })
         .collect();
-    for key in lengths {
-        let Some(value) = extras.remove(&key).as_ref().and_then(to_meters) else {
-            continue;
-        };
-        let stem = &key[..key.len() - MM_SUFFIX.len()];
-        extras.insert(format!("{stem}{M_SUFFIX}"), value);
+    for (key, meters_key, meters) in lengths {
+        extras.remove(&key);
+        extras.insert(meters_key, meters);
     }
 }
 

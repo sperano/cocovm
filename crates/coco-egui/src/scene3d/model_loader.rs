@@ -1,9 +1,11 @@
-//! Loads a scene's models off the UI thread. [`SceneModels::spawn`] decodes
-//! every GLB on a worker thread (one per model); the paint callback then
-//! calls [`SceneModels::poll`] on each paint. Until decoding finishes it
-//! gets [`Stage::Placeholder`] and draws the placeholder; the first poll
-//! after that uploads the models to the GPU, once, and every later one gets
-//! [`Stage::Ready`].
+//! Loads a scene's models off the UI thread. [`SceneModels::spawn`] starts
+//! one worker thread, which decodes each GLB on a scoped thread of its own;
+//! the paint callback then calls [`SceneModels::poll`] on each paint. Until
+//! decoding finishes it gets [`Stage::Placeholder`] and draws the
+//! placeholder; the first poll after that uploads the models to the GPU,
+//! once, and every later one gets [`Stage::Ready`]. If a model failed to
+//! decode or a decoder panicked, nothing is uploaded and every poll from
+//! then on gets [`Stage::Failed`].
 
 use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
@@ -148,7 +150,10 @@ impl<G> SceneModels<G> {
 }
 
 /// Decodes every request, each on its own scoped thread, and returns the
-/// models in request order or the first failure in that order.
+/// models in request order or the first failure in that order. Every
+/// thread is joined before any result is read: a scoped thread that
+/// panicked and was left unjoined would make the scope itself panic,
+/// hiding an earlier model's error behind [`SceneLoadError::Worker`].
 fn decode_all(
     requests: &[(Asset, PathBuf)],
     decode: &(impl Fn(&Path) -> Result<Model, LoadError> + Sync),
@@ -158,11 +163,12 @@ fn decode_all(
             .iter()
             .map(|(_, path)| scope.spawn(|| decode(path)))
             .collect();
+        let joined: Vec<_> = workers.into_iter().map(|worker| worker.join()).collect();
         requests
             .iter()
-            .zip(workers)
-            .map(|((asset, path), worker)| {
-                let model = worker.join().map_err(|_| SceneLoadError::Worker)?;
+            .zip(joined)
+            .map(|((asset, path), joined)| {
+                let model = joined.map_err(|_| SceneLoadError::Worker)?;
                 model
                     .map(|model| LoadedModel {
                         asset: *asset,

@@ -85,7 +85,7 @@ fn images_upload_once_with_their_mip_chain_in_srgb() {
     let image = &gpu.images[0];
     assert_eq!((image.width(), image.height()), (4, 2));
     assert_eq!(image.mip_level_count(), 3);
-    assert_eq!(image.format(), TEXTURE_FORMAT);
+    assert_eq!(image.format(), wgpu::TextureFormat::Rgba8UnormSrgb);
     for texture in &gpu.textures {
         assert_eq!(texture.view.texture(), image);
     }

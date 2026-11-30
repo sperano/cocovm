@@ -91,7 +91,7 @@ fn textured() -> Vec<u8> {
 
 /// One node with one mesh of `primitive` (its `attributes` and other
 /// fields), the accessors in `bin`.
-fn single(bin: Bin, primitive: Value) -> Vec<u8> {
+pub(super) fn single(bin: Bin, primitive: Value) -> Vec<u8> {
     bin.finish(json!({
         "asset": { "version": "2.0" },
         "scenes": [{ "nodes": [0] }],
@@ -202,8 +202,8 @@ fn a_mip_chain_halves_each_side_down_to_one() {
 #[test]
 fn missing_attributes_take_the_gltf_defaults() {
     let mut bin = Bin::default();
-    // Counter-clockwise seen from +Y: its normal is +Y.
-    let triangle = [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]];
+    // Counter-clockwise seen from +Z: its normal is +Z, not the fallback.
+    let triangle = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
     let position = bin.floats("VEC3", &triangle);
     let model = decode(&single(
         bin,
@@ -217,7 +217,7 @@ fn missing_attributes_take_the_gltf_defaults() {
     for (vertex, position) in primitive.vertices.iter().zip(triangle) {
         let expected = Vertex {
             position,
-            normal: [0.0, 1.0, 0.0],
+            normal: [0.0, 0.0, 1.0],
             uv: [0.0, 0.0],
             color: [1.0; 4],
         };
@@ -249,13 +249,14 @@ fn strips_and_fans_become_triangle_lists() {
     assert_eq!(list, [0, 1, 2]);
 }
 
-/// A primitive of `mode` over four points, without indices.
+/// A primitive of `mode` over four points with normals, without indices.
 fn with_mode(mode: u32) -> Result<Model, LoadError> {
     let mut bin = Bin::default();
     let position = bin.floats("VEC3", &POSITIONS);
+    let normal = bin.floats("VEC3", &NORMALS);
     decode(&single(
         bin,
-        json!({ "attributes": { "POSITION": position }, "mode": mode }),
+        json!({ "attributes": { "POSITION": position, "NORMAL": normal }, "mode": mode }),
     ))
 }
 
@@ -339,7 +340,7 @@ fn data_outside_the_glb_is_refused() {
 }
 
 #[test]
-fn an_image_view_past_the_binary_chunk_is_truncated() {
+fn an_image_view_without_a_binary_chunk_is_truncated() {
     let glb = Bin::default().finish(json!({
         "asset": { "version": "2.0" },
         "buffers": [{ "byteLength": 64 }],

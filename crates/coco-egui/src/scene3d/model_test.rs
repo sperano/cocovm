@@ -33,13 +33,14 @@ fn vertex(position: [f32; 3]) -> Vertex {
 }
 
 /// A root moved +X, turned a quarter around +Y under it, and a child of
-/// that moved +X again holding a one-triangle mesh.
+/// that moved +Z holding a one-triangle mesh. Each step moves along a
+/// different axis, so composing in the wrong order lands elsewhere.
 fn chain() -> Model {
     let turned = Transform {
         rotation: Quat::from_rotation_y(FRAC_PI_2),
         ..Transform::IDENTITY
     };
-    let mut leaf = node("leaf", Some(1), moved(Vec3::X));
+    let mut leaf = node("leaf", Some(1), moved(Vec3::Z));
     leaf.mesh = Some(0);
     Model {
         nodes: vec![
@@ -65,10 +66,12 @@ const EPSILON: f32 = 1e-6;
 #[test]
 fn world_transforms_compose_from_the_root_down() {
     let model = chain();
-    // The leaf's +X turns into −Z under the quarter turn.
+    // The leaf's +Z turns into +X under the quarter turn, then the root
+    // adds its +X. Applied leaf-first instead, the root's +X would turn
+    // into −Z and the leaf's +Z cancel it, landing at the origin.
     let origin = model.world(2).transform_point3(Vec3::ZERO);
     assert!(
-        origin.abs_diff_eq(Vec3::new(1.0, 0.0, -1.0), EPSILON),
+        origin.abs_diff_eq(Vec3::new(2.0, 0.0, 0.0), EPSILON),
         "{origin}"
     );
     assert!(
@@ -82,8 +85,8 @@ fn world_transforms_compose_from_the_root_down() {
 #[test]
 fn bounds_cover_every_vertex_in_root_space() {
     let (min, max) = chain().bounds().unwrap();
-    assert!(min.abs_diff_eq(Vec3::new(1.0, 0.0, -1.0), EPSILON), "{min}");
-    assert!(max.abs_diff_eq(Vec3::new(1.0, 2.0, -1.0), EPSILON), "{max}");
+    assert!(min.abs_diff_eq(Vec3::new(2.0, 0.0, 0.0), EPSILON), "{min}");
+    assert!(max.abs_diff_eq(Vec3::new(2.0, 2.0, 0.0), EPSILON), "{max}");
 }
 
 #[test]

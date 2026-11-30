@@ -8,6 +8,7 @@ use std::path::Path;
 
 use glam::{Quat, Vec3};
 use gltf::Gltf;
+use gltf::Semantic;
 use gltf::buffer::Source as BufferSource;
 use gltf::image::Source as ImageSource;
 use gltf::mesh::Mode;
@@ -26,7 +27,7 @@ pub const PNG_MIME: &str = "image/png";
 /// glTF's `alphaCutoff` default.
 const DEFAULT_ALPHA_CUTOFF: f32 = 0.5;
 const OPAQUE_WHITE: [f32; 4] = [1.0; 4];
-/// The normal of a vertex no triangle with an area touches.
+/// The normal of a triangle without an area.
 const FALLBACK_NORMAL: [f32; 3] = [0.0, 1.0, 0.0];
 
 /// Why a GLB could not be decoded.
@@ -39,7 +40,8 @@ pub enum LoadError {
     /// A buffer or image outside the file (a URI); only self-contained GLBs
     /// are read.
     External,
-    /// A buffer view past the end of the GLB's binary chunk.
+    /// A buffer view past the end of the GLB's binary chunk, or data a
+    /// primitive declares that cannot be read.
     Truncated,
     /// An image type other than [`PNG_MIME`].
     ImageType(String),
@@ -47,10 +49,14 @@ pub enum LoadError {
     Image(String, String),
     /// A primitive that is not a triangle list, strip or fan.
     Mode(String),
-    /// A primitive without positions.
-    NoPositions,
     /// An index past the primitive's vertices.
     Index(u32),
+    /// The `TEXCOORD_<n>` set a primitive's base-color texture reads,
+    /// absent from the primitive.
+    NoUvSet(u32),
+    /// A node listed as a child twice, or its own ancestor: the nodes do
+    /// not form a tree.
+    NodeGraph(usize),
 }
 
 impl fmt::Display for LoadError {
@@ -63,8 +69,11 @@ impl fmt::Display for LoadError {
             LoadError::ImageType(mime) => write!(f, "unsupported texture type {mime}"),
             LoadError::Image(name, error) => write!(f, "texture {name:?} does not decode: {error}"),
             LoadError::Mode(mode) => write!(f, "unsupported primitive mode {mode}"),
-            LoadError::NoPositions => f.write_str("a mesh primitive has no positions"),
             LoadError::Index(index) => write!(f, "vertex index {index} is out of range"),
+            LoadError::NoUvSet(set) => {
+                write!(f, "a textured mesh primitive has no TEXCOORD_{set}")
+            }
+            LoadError::NodeGraph(node) => write!(f, "node {node} is not part of a node tree"),
         }
     }
 }
@@ -99,7 +108,7 @@ pub fn decode(glb: &[u8]) -> Result<Model, LoadError> {
         .default_scene()
         .or_else(|| document.scenes().next());
     Ok(Model {
-        nodes: decode_nodes(document),
+        nodes: decode_nodes(document)?,
         roots: scene.map_or_else(Vec::new, |scene| scene.nodes().map(|n| n.index()).collect()),
         meshes,
         materials: document.materials().map(|m| decode_material(&m)).collect(),
@@ -108,14 +117,32 @@ pub fn decode(glb: &[u8]) -> Result<Model, LoadError> {
     })
 }
 
-fn decode_nodes(document: &gltf::Document) -> Vec<Node> {
+/// The nodes with their parents. glTF's nodes form disjoint trees: a node
+/// with two parents, or its own ancestor, is refused, so that walking up
+/// from any node ends at a root.
+fn decode_nodes(document: &gltf::Document) -> Result<Vec<Node>, LoadError> {
     let mut nodes: Vec<Node> = document.nodes().map(|node| decode_node(&node)).collect();
     for node in document.nodes() {
         for child in node.children() {
-            nodes[child.index()].parent = Some(node.index());
+            let parent = &mut nodes[child.index()].parent;
+            if parent.is_some() {
+                return Err(LoadError::NodeGraph(child.index()));
+            }
+            *parent = Some(node.index());
         }
     }
-    nodes
+    for start in 0..nodes.len() {
+        // With one parent each, a walk longer than the node count loops.
+        let mut parent = nodes[start].parent;
+        for _ in 0..nodes.len() {
+            let Some(index) = parent else { break };
+            parent = nodes[index].parent;
+        }
+        if parent.is_some() {
+            return Err(LoadError::NodeGraph(start));
+        }
+    }
+    Ok(nodes)
 }
 
 fn decode_node(node: &gltf::Node) -> Node {
@@ -264,53 +291,99 @@ fn decode_primitive(
         BufferSource::Bin => blob,
         BufferSource::Uri(_) => None,
     });
+    let declares = |semantic| primitive.get(&semantic).is_some();
+    // Validation already refused a primitive without POSITION.
     let positions: Vec<[f32; 3]> = reader
         .read_positions()
-        .ok_or(LoadError::NoPositions)?
+        .ok_or(LoadError::Truncated)?
         .collect();
-    let count = positions.len();
-    let indices: Vec<u32> = match reader.read_indices() {
-        Some(indices) => indices.into_u32().collect(),
-        None => (0..count as u32).collect(),
-    };
-    if let Some(&bad) = indices.iter().find(|&&index| index as usize >= count) {
-        return Err(LoadError::Index(bad));
-    }
-    let indices = triangle_list(primitive.mode(), indices)?;
-    let normals: Vec<[f32; 3]> = match reader.read_normals() {
-        Some(normals) => normals.collect(),
-        None => smooth_normals(&positions, &indices),
-    };
+    let indices = readable(primitive.indices().is_some(), reader.read_indices())?
+        .map(|indices| indices.into_u32().collect());
+    let indices = triangles(primitive.mode(), indices, positions.len())?;
+    let normals: Option<Vec<[f32; 3]>> =
+        readable(declares(Semantic::Normals), reader.read_normals())?.map(Iterator::collect);
     let material = primitive.material();
     let uv_set = material
         .pbr_metallic_roughness()
         .base_color_texture()
-        .map_or(0, |info| info.tex_coord());
-    let uvs: Option<Vec<[f32; 2]>> = reader
-        .read_tex_coords(uv_set)
-        .map(|coords| coords.into_f32().collect());
-    let colors: Option<Vec<[f32; 4]>> = reader
-        .read_colors(0)
-        .map(|colors| colors.into_rgba_f32().collect());
-    let vertices = (0..count)
-        .map(|i| Vertex {
-            position: positions[i],
-            normal: normals.get(i).copied().unwrap_or(FALLBACK_NORMAL),
-            uv: uvs
-                .as_ref()
-                .and_then(|uvs| uvs.get(i).copied())
-                .unwrap_or_default(),
-            color: colors
-                .as_ref()
-                .and_then(|c| c.get(i).copied())
-                .unwrap_or(OPAQUE_WHITE),
-        })
-        .collect();
+        .map(|info| info.tex_coord());
+    let uvs: Option<Vec<[f32; 2]>> = match uv_set {
+        Some(set) => {
+            let coords = readable(
+                declares(Semantic::TexCoords(set)),
+                reader.read_tex_coords(set),
+            )?;
+            Some(coords.ok_or(LoadError::NoUvSet(set))?.into_f32().collect())
+        }
+        None => None,
+    };
+    let colors: Option<Vec<[f32; 4]>> =
+        readable(declares(Semantic::Colors(0)), reader.read_colors(0))?
+            .map(|colors| colors.into_rgba_f32().collect());
+    let attributes = Attributes {
+        normals: normals.as_deref(),
+        uvs: uvs.as_deref(),
+        colors: colors.as_deref(),
+    };
+    let vertices = attributes.vertices(&positions);
+    let (vertices, indices) = match normals {
+        Some(_) => (vertices, indices),
+        None => flat_shaded(&vertices, &indices),
+    };
     Ok(Primitive {
         vertices,
         indices,
         material: material.index(),
     })
+}
+
+/// A primitive's optional vertex attributes, as read.
+struct Attributes<'a> {
+    normals: Option<&'a [[f32; 3]]>,
+    uvs: Option<&'a [[f32; 2]]>,
+    colors: Option<&'a [[f32; 4]]>,
+}
+
+impl Attributes<'_> {
+    /// One vertex per position; an attribute the primitive lacks takes its
+    /// glTF default.
+    fn vertices(&self, positions: &[[f32; 3]]) -> Vec<Vertex> {
+        positions
+            .iter()
+            .enumerate()
+            .map(|(i, &position)| Vertex {
+                position,
+                normal: at(self.normals, i).unwrap_or(FALLBACK_NORMAL),
+                uv: at(self.uvs, i).unwrap_or_default(),
+                color: at(self.colors, i).unwrap_or(OPAQUE_WHITE),
+            })
+            .collect()
+    }
+}
+
+/// Item `i` of `values`, if there are any.
+fn at<T: Copy>(values: Option<&[T]>, i: usize) -> Option<T> {
+    values.and_then(|values| values.get(i).copied())
+}
+
+/// `read`, an attribute or the indices of a primitive, which `declared`
+/// says the primitive has: declared data the reader cannot reach (a view
+/// past the binary chunk) is truncated, not absent.
+fn readable<T>(declared: bool, read: Option<T>) -> Result<Option<T>, LoadError> {
+    match read {
+        None if declared => Err(LoadError::Truncated),
+        read => Ok(read),
+    }
+}
+
+/// A primitive's `indices` (sequential when it has none) over `count`
+/// vertices, checked and as a triangle list.
+fn triangles(mode: Mode, indices: Option<Vec<u32>>, count: usize) -> Result<Vec<u32>, LoadError> {
+    let indices = indices.unwrap_or_else(|| (0..count as u32).collect());
+    if let Some(&bad) = indices.iter().find(|&&index| index as usize >= count) {
+        return Err(LoadError::Index(bad));
+    }
+    triangle_list(mode, indices)
 }
 
 /// `indices` as a triangle list. Strips and fans are unrolled; a trailing
@@ -337,25 +410,31 @@ fn triangle_list(mode: Mode, indices: Vec<u32>) -> Result<Vec<u32>, LoadError> {
     }
 }
 
-/// Area-weighted vertex normals, for a primitive that has none.
-fn smooth_normals(positions: &[[f32; 3]], indices: &[u32]) -> Vec<[f32; 3]> {
-    let mut sums = vec![Vec3::ZERO; positions.len()];
+/// glTF's flat normals, for a primitive that has none: each triangle gets
+/// its own three vertices (copies of the shared ones), all with the
+/// triangle's normal.
+fn flat_shaded(vertices: &[Vertex], indices: &[u32]) -> (Vec<Vertex>, Vec<u32>) {
     let (faces, _) = indices.as_chunks::<3>();
-    for face in faces {
-        let [a, b, c] = face.map(|index| Vec3::from(positions[index as usize]));
-        let normal = (b - a).cross(c - a);
-        for &index in face {
-            sums[index as usize] += normal;
-        }
-    }
-    sums.into_iter()
-        .map(|sum| {
-            sum.try_normalize()
-                .map_or(FALLBACK_NORMAL, |n| n.to_array())
+    let flat: Vec<Vertex> = faces
+        .iter()
+        .flat_map(|face| {
+            let corners = face.map(|index| vertices[index as usize]);
+            let [a, b, c] = corners.map(|vertex| Vec3::from(vertex.position));
+            let normal = (b - a)
+                .cross(c - a)
+                .try_normalize()
+                .map_or(FALLBACK_NORMAL, |n| n.to_array());
+            corners.map(|vertex| Vertex { normal, ..vertex })
         })
-        .collect()
+        .collect();
+    let indices = (0..flat.len() as u32).collect();
+    (flat, indices)
 }
 
 #[cfg(test)]
 #[path = "gltf_decode_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "gltf_decode_checks_test.rs"]
+mod checks_tests;

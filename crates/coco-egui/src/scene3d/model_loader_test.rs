@@ -108,18 +108,35 @@ fn the_first_poll_after_decoding_uploads_once_in_request_order() {
 #[test]
 fn the_first_failure_in_request_order_is_reported_without_upload() {
     let mut models = decoded(|path| match path.to_str() {
-        Some("coco3.glb") => Err(LoadError::NoPositions),
+        Some("coco3.glb") => Err(LoadError::Truncated),
         _ => Err(LoadError::External),
     });
     let expected = SceneLoadError::Model {
         asset: Asset::CoCo3,
         path: PathBuf::from("coco3.glb"),
-        error: LoadError::NoPositions,
+        error: LoadError::Truncated,
     };
     assert_eq!(
         models.poll(|_| panic!("uploaded")),
         Stage::Failed(&expected)
     );
+    assert_eq!(
+        models.poll(|_| panic!("uploaded")),
+        Stage::Failed(&expected)
+    );
+}
+
+#[test]
+fn a_later_panicking_decoder_does_not_hide_an_earlier_models_error() {
+    let mut models = decoded(|path| match path.to_str() {
+        Some("coco3.glb") => Err(LoadError::Truncated),
+        _ => panic!("decoder bug"),
+    });
+    let expected = SceneLoadError::Model {
+        asset: Asset::CoCo3,
+        path: PathBuf::from("coco3.glb"),
+        error: LoadError::Truncated,
+    };
     assert_eq!(
         models.poll(|_| panic!("uploaded")),
         Stage::Failed(&expected)
