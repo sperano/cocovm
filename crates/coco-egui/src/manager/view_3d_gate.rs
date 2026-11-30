@@ -25,6 +25,8 @@ const DIALOG_WIDTH: f32 = 420.0;
 /// A refused 3D launch, shown by [`ManagerApp::draw_view_3d_errors`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct View3DError {
+    /// The refused entry's slug: two machines can share a display name.
+    pub(crate) slug: String,
     /// The machine's display name.
     pub(crate) name: String,
     pub(crate) error: LaunchError,
@@ -49,14 +51,20 @@ impl ManagerApp {
             return true;
         };
         let refused = View3DError {
+            slug: self.entries[index].slug.clone(),
             name: def.name.clone(),
             error,
         };
         self.entries[index].launch_error = Some(refused.launch_error());
         // A bulk Start refuses one machine after another before the dialog
-        // draws: each is listed, and the same refusal only once.
-        if !self.view_3d_errors.contains(&refused) {
-            self.view_3d_errors.push(refused);
+        // draws: each machine is listed once, with its latest refusal.
+        match self
+            .view_3d_errors
+            .iter_mut()
+            .find(|listed| listed.slug == refused.slug)
+        {
+            Some(listed) => *listed = refused,
+            None => self.view_3d_errors.push(refused),
         }
         false
     }

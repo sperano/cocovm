@@ -63,6 +63,7 @@ fn install(root: &Path, asset: Asset) {
 /// start count did not move.
 fn assert_refused(manager: &mut ManagerApp, error: LaunchError) {
     let refused = View3DError {
+        slug: SLUG.to_string(),
         name: NAME.to_string(),
         error,
     };
@@ -198,8 +199,29 @@ fn a_bulk_start_lists_every_refused_machine() {
     assert_eq!(names, [NAME, OTHER_NAME]);
 }
 
-/// The same refusal twice (a second Start before the dialog is dismissed)
-/// is listed once.
+/// Two machines that share a display name and a refusal are both listed.
+#[test]
+fn same_named_machines_refused_alike_are_each_listed() {
+    let machines = TempDir::new("gate-same-name-machines");
+    let entries = vec![
+        MachineEntry::new(SLUG.to_string(), def(MonitorType::Composite, true)),
+        MachineEntry::new("copy".to_string(), def(MonitorType::Composite, true)),
+    ];
+    let mut manager = manager_with(machines.path(), None, entries, None);
+
+    manager.apply_bulk(BulkAction::Play, &[0, 1]);
+
+    let mut slugs: Vec<&str> = manager
+        .view_3d_errors
+        .iter()
+        .map(|refused| refused.slug.as_str())
+        .collect();
+    slugs.sort_unstable();
+    assert_eq!(slugs, ["copy", SLUG]);
+}
+
+/// The same machine refused twice (a second Start before the dialog is
+/// dismissed) is listed once.
 #[test]
 fn a_repeated_refusal_is_listed_once() {
     let machines = TempDir::new("gate-repeat-machines");
