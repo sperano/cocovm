@@ -200,8 +200,8 @@ pub(crate) struct Config {
     /// dialog then leaves the live listener alone on save.
     pub(crate) control_port_overridden: bool,
     pub(crate) assets_url: String,
-    /// The 3D model bundle's URL: `--assets-3d-url` only, not a
-    /// `config.toml` key.
+    /// The 3D model bundle's URL: `--assets-3d-url` or
+    /// `COCOVM_3D_ASSETS_URL`, not a `config.toml` key.
     pub(crate) assets_3d_url: String,
     pub(crate) eou_url: String,
     /// True when a CLI flag or env var supplied `eou_url`; the Settings

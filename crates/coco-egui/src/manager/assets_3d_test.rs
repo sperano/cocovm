@@ -4,26 +4,22 @@
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
-use std::sync::{Arc, mpsc};
 
 use coco_core::{MachineConfig, MonitorType};
-use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
 
 use super::*;
-use crate::download::Progress;
 use crate::machine_def::MachineDef;
 use crate::machine_def::tests::TempDir;
 use crate::manager::MachineEntry;
 use crate::manager::view_3d_gate::View3DError;
 use crate::scene3d::{ASSETS_SUBDIR, Asset, LaunchError};
 
-const URL: &str = "http://unused.invalid/3d.tgz";
-const SLUG: &str = "three-d";
-const NAME: &str = "Three D";
+pub(super) const URL: &str = "http://unused.invalid/3d.tgz";
+pub(super) const SLUG: &str = "three-d";
+pub(super) const NAME: &str = "Three D";
 /// The refusal `pass_view_3d_gate` records for [`NAME`] with no models
 /// under `install_dir`.
-fn refused(install_dir: &Path) -> String {
+pub(super) fn refused(install_dir: &Path) -> String {
     format!(
         "Cannot launch in 3D: the 3D assets are not installed: trs80-coco3, tandy-cm8 \
          (looked in {})",
@@ -31,7 +27,7 @@ fn refused(install_dir: &Path) -> String {
     )
 }
 
-fn bundle(install_dir: &Path) -> Bundle3D {
+pub(super) fn bundle(install_dir: &Path) -> Bundle3D {
     Bundle3D {
         url: URL.to_string(),
         install_dir: install_dir.to_path_buf(),
@@ -39,7 +35,7 @@ fn bundle(install_dir: &Path) -> Bundle3D {
 }
 
 /// Installs every model of the bundle under `install_dir`'s 3D directory.
-fn install_all(install_dir: &Path) {
+pub(super) fn install_all(install_dir: &Path) {
     for asset in Asset::ALL {
         let dir = install_dir.join(ASSETS_SUBDIR).join(asset.id());
         fs::create_dir_all(&dir).unwrap();
@@ -60,7 +56,7 @@ fn def_3d() -> MachineDef {
 
 /// A manager with one 3D machine, its gate reading `install_dir`'s 3D
 /// directory, offering `bundle` when given.
-fn manager(machines: &Path, install_dir: &Path, bundle: Option<Bundle3D>) -> ManagerApp {
+pub(super) fn manager(machines: &Path, install_dir: &Path, bundle: Option<Bundle3D>) -> ManagerApp {
     let mut manager = ManagerApp::new(
         None,
         Some(machines.to_path_buf()),
@@ -73,7 +69,7 @@ fn manager(machines: &Path, install_dir: &Path, bundle: Option<Bundle3D>) -> Man
     manager
 }
 
-fn retry(slug: &str, name: &str, attempt: View3DAttempt) -> Retry {
+pub(super) fn retry(slug: &str, name: &str, attempt: View3DAttempt) -> Retry {
     Retry {
         slug: slug.to_string(),
         name: name.to_string(),
@@ -289,148 +285,81 @@ fn a_retry_for_an_unknown_machine_does_nothing() {
     assert!(manager.entries[0].vm.is_none());
 }
 
-/// A dialog drawn as a modal by a harness.
-fn dialog_harness(dialog: Assets3DDialog) -> Harness<'static, (Assets3DDialog, Verdict)> {
-    let mut harness = Harness::new_ui_state(
-        |ui, (dialog, verdict): &mut (Assets3DDialog, Verdict)| {
-            let drawn = dialog.draw(ui.ctx());
-            if drawn != Verdict::Pending {
-                *verdict = drawn;
-            }
-        },
-        (dialog, Verdict::Pending),
-    );
-    harness.run_steps(2);
-    harness
-}
-
-/// A dialog waiting on one launch, installing into `install_dir`.
-fn waiting_dialog(install_dir: &Path) -> Assets3DDialog {
-    let mut dialog = Assets3DDialog::new(bundle(install_dir));
-    dialog.add_retry(retry(SLUG, NAME, View3DAttempt::Launch));
-    dialog
-}
-
+/// `cocovm --machine` on a 3D machine with missing models opens the
+/// download instead of exiting, and the entry keeps the refusal.
 #[test]
-fn the_dialog_names_the_waiting_machines_and_offers_the_download() {
-    let harness = dialog_harness(waiting_dialog(Path::new("/unused")));
-
-    harness.get_by_label(DIALOG_TITLE);
-    harness.get_by_label(PROMPT_TEXT);
-    harness.get_by_label("\"Three D\" launches in 3D once they are installed.");
-    harness.get_by_label(DOWNLOAD_LABEL);
-    harness.get_by_label(CANCEL_LABEL);
-}
-
-#[test]
-fn cancel_closes_the_dialog() {
-    let mut harness = dialog_harness(waiting_dialog(Path::new("/unused")));
-
-    harness.get_by_label(CANCEL_LABEL).click();
-    harness.run_steps(2);
-
-    assert_eq!(harness.state().1, Verdict::Cancelled);
-}
-
-/// Download with every model already present has nothing to fetch.
-#[test]
-fn download_with_nothing_missing_installs_at_once() {
-    let assets = TempDir::new("assets-3d-present");
-    install_all(assets.path());
-    let mut harness = dialog_harness(waiting_dialog(assets.path()));
-
-    harness.get_by_label(DOWNLOAD_LABEL).click();
-    harness.run_steps(2);
-
-    assert_eq!(harness.state().1, Verdict::Installed);
-    assert!(harness.state().0.download.is_none());
-}
-
-/// While the download runs, the dialog shows its progress and no buttons.
-#[test]
-fn a_running_download_shows_progress_without_buttons() {
-    let progress = Arc::new(Progress::default());
-    progress.set_total(Some(4_000_000));
-    progress.add(1_000_000);
-    let (_tx, rx) = mpsc::channel();
-    let mut dialog = waiting_dialog(Path::new("/unused"));
-    dialog.download = Some(Download::running(Source::Bundle3D, progress, rx));
-
-    let harness = dialog_harness(dialog);
-
-    harness.get_by_label("1.0 MB of 4.0 MB");
-    harness.get_by_label(DOWNLOADING_LABEL);
-    assert!(harness.query_by_label(CANCEL_LABEL).is_none());
-    assert!(harness.query_by_label(DOWNLOAD_LABEL).is_none());
-}
-
-/// A finished download that installed every model closes the dialog.
-#[test]
-fn a_finished_complete_download_installs() {
-    let assets = TempDir::new("assets-3d-finished");
-    install_all(assets.path());
-    let (tx, rx) = mpsc::channel();
-    tx.send(Ok(())).unwrap();
-    let mut dialog = waiting_dialog(assets.path());
-    dialog.download = Some(Download::running(Source::Bundle3D, Arc::default(), rx));
-
-    let harness = dialog_harness(dialog);
-
-    assert_eq!(harness.state().1, Verdict::Installed);
-}
-
-/// A download that fails offers a retry, its error under the details.
-#[test]
-fn a_failed_download_offers_a_retry() {
-    let assets = TempDir::new("assets-3d-failed");
-    let (tx, rx) = mpsc::channel();
-    tx.send(Err("404".to_string())).unwrap();
-    let mut dialog = waiting_dialog(assets.path());
-    dialog.download = Some(Download::running(Source::Bundle3D, Arc::default(), rx));
-
-    let harness = dialog_harness(dialog);
-
-    assert_eq!(harness.state().1, Verdict::Pending);
-    assert_eq!(harness.state().0.error.as_deref(), Some("3D models: 404"));
-    harness.get_by_label(FAILED_TEXT);
-    harness.get_by_label(RETRY_LABEL);
-    harness.get_by_label(CANCEL_LABEL);
-}
-
-/// A download that succeeds but leaves models missing reads as a failure.
-#[test]
-fn a_download_leaving_models_missing_is_a_failure() {
-    let assets = TempDir::new("assets-3d-incomplete");
-    let (tx, rx) = mpsc::channel();
-    tx.send(Ok(())).unwrap();
-    let mut dialog = waiting_dialog(assets.path());
-    dialog.download = Some(Download::running(Source::Bundle3D, Arc::default(), rx));
-
-    let harness = dialog_harness(dialog);
-
-    assert_eq!(harness.state().1, Verdict::Pending);
-    assert_eq!(harness.state().0.error.as_deref(), Some(INCOMPLETE_TEXT));
-    harness.get_by_label(RETRY_LABEL);
-}
-
-/// The manager's install path: the queued launch runs and the dialog closes.
-#[test]
-fn an_install_runs_the_queued_launch() {
-    let machines = TempDir::new("assets-3d-install-machines");
-    let assets = TempDir::new("assets-3d-install-assets");
+fn a_cli_launch_refused_for_missing_models_waits_on_the_download() {
+    let machines = TempDir::new("assets-3d-cli-machines");
+    let assets = TempDir::new("assets-3d-cli-assets");
     let mut manager = manager(machines.path(), assets.path(), Some(bundle(assets.path())));
-    assert!(manager.start_entry(0).is_err());
-    install_all(assets.path());
-    let (tx, rx) = mpsc::channel();
-    tx.send(Ok(())).unwrap();
-    manager.assets_3d_dialog.as_mut().unwrap().download =
-        Some(Download::running(Source::Bundle3D, Arc::default(), rx));
 
-    let ctx = egui::Context::default();
-    let _ = crate::test_frame::run_ui(&ctx, egui::RawInput::default(), |ui| {
-        manager.draw_assets_3d_dialog(ui.ctx());
-    });
+    assert_eq!(manager.start_vm_by_slug(SLUG), Ok(()));
 
+    assert!(manager.entries[0].vm.is_none());
+    assert_eq!(
+        manager.entries[0].launch_error.as_deref(),
+        Some(refused(assets.path()).as_str())
+    );
+    assert_eq!(
+        manager.assets_3d_dialog.as_ref().unwrap().retries,
+        [retry(SLUG, NAME, View3DAttempt::Launch)]
+    );
+}
+
+/// Without a download to offer, the CLI launch fails with the refusal.
+#[test]
+fn a_cli_launch_refused_without_a_bundle_fails() {
+    let machines = TempDir::new("assets-3d-cli-none-machines");
+    let assets = TempDir::new("assets-3d-cli-none-assets");
+    let mut manager = manager(machines.path(), assets.path(), None);
+
+    assert_eq!(manager.start_vm_by_slug(SLUG), Err(refused(assets.path())));
     assert!(manager.assets_3d_dialog.is_none());
-    assert!(manager.entries[0].vm.is_some());
+}
+
+/// A gzipped tarball of `entries` (path, contents).
+pub(super) fn tarball(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    let mut builder = tar::Builder::new(gz);
+    for &(path, contents) in entries {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(contents.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder.append_data(&mut header, path, contents).unwrap();
+    }
+    builder.into_inner().unwrap().finish().unwrap()
+}
+
+#[test]
+fn the_bundle_unpacks_its_3d_directory() {
+    let assets = TempDir::new("assets-3d-unpack");
+    let bytes = tarball(&[("3d/tandy-cm8/tandy_cm8.glb", b"glTF")]);
+
+    unpack_bundle(&bytes[..], assets.path()).unwrap();
+
+    assert_eq!(
+        fs::read(assets.path().join("3d/tandy-cm8/tandy_cm8.glb")).unwrap(),
+        b"glTF"
+    );
+}
+
+/// An entry outside `3d/` (here, over a ROM) stops the unpack unwritten.
+#[test]
+fn the_bundle_cannot_write_outside_its_3d_directory() {
+    let assets = TempDir::new("assets-3d-unpack-outside");
+    let bytes = tarball(&[
+        ("3d/LICENSE", b"MIT"),
+        ("roms/coco3.rom", b"evil"),
+        ("3d/NOTICE.md", b"notice"),
+    ]);
+
+    let error = unpack_bundle(&bytes[..], assets.path()).unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "the bundle has roms/coco3.rom outside 3d/"
+    );
+    assert!(!assets.path().join("roms/coco3.rom").exists());
+    assert!(!assets.path().join("3d/NOTICE.md").exists());
 }

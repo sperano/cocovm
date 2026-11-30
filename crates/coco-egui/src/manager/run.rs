@@ -166,11 +166,8 @@ pub fn run(
             #[cfg(feature = "perf")]
             app.initialize_perf_scenario(&creation.egui_ctx)
                 .map_err(std::io::Error::other)?;
-            // A 3D launch refused for missing models opens the 3D model
-            // download, which launches the machine once it installs them.
             if let Some(slug) = &machine
                 && let Err(error) = app.start_vm_by_slug(slug)
-                && app.assets_3d_dialog.is_none()
             {
                 return Err(
                     std::io::Error::other(format!("cannot start '{slug}': {error}")).into(),

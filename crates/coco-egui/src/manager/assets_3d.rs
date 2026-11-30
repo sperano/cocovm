@@ -8,14 +8,20 @@
 //! points the gate at a local checkout, and the first run never asks for it
 //! (`startup::missing_assets`).
 
+use std::error::Error;
 use std::ffi::OsStr;
-use std::path::PathBuf;
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use eframe::egui;
 
 use super::ManagerApp;
 use super::asset_downloads::{Download, PROGRESS_REPAINT_INTERVAL, Source};
 use super::view_3d_gate::View3DAttempt;
+use crate::download::{self, Progress};
+use crate::scene3d::ASSETS_SUBDIR;
 
 /// The dialog's heading.
 pub(super) const DIALOG_TITLE: &str = "Download the 3D models";
@@ -67,8 +73,38 @@ impl Bundle3D {
 
     /// The 3D asset directory the bundle fills.
     fn root(&self) -> PathBuf {
-        self.install_dir.join(crate::scene3d::ASSETS_SUBDIR)
+        self.install_dir.join(ASSETS_SUBDIR)
     }
+}
+
+/// Downloads the bundle at `url` and unpacks it into `install_dir` with
+/// [`unpack_bundle`], streaming; received bytes are counted into `progress`.
+fn download_and_unpack_bundle(
+    url: &str,
+    install_dir: &Path,
+    progress: Arc<Progress>,
+) -> Result<(), Box<dyn Error>> {
+    fs::create_dir_all(install_dir)?;
+    unpack_bundle(download::open(url, progress)?, install_dir)
+}
+
+/// Unpacks the gzipped tar stream in `reader` into `install_dir`, entry by
+/// entry. The assets directory also holds the ROMs and cartridges the
+/// emulator runs, so an entry outside [`ASSETS_SUBDIR`] stops the unpack
+/// with an error before it is written.
+pub(super) fn unpack_bundle(reader: impl Read, install_dir: &Path) -> Result<(), Box<dyn Error>> {
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(reader));
+    for entry in archive.entries()? {
+        let mut entry = entry?;
+        let path = entry.path()?.into_owned();
+        if !path.starts_with(ASSETS_SUBDIR) {
+            return Err(
+                format!("the bundle has {} outside {ASSETS_SUBDIR}/", path.display()).into(),
+            );
+        }
+        entry.unpack_in(install_dir)?;
+    }
+    Ok(())
 }
 
 /// A refused launch or switch that runs again once the bundle is installed.
@@ -177,8 +213,7 @@ impl Assets3DDialog {
         }
         let Bundle3D { url, install_dir } = self.bundle.clone();
         self.download = Some(Download::start(Source::Bundle3D, ctx, move |progress| {
-            crate::startup::download_and_unpack_assets(&url, &install_dir, progress)
-                .map_err(|e| e.to_string())
+            download_and_unpack_bundle(&url, &install_dir, progress).map_err(|e| e.to_string())
         }));
         self.error = None;
         true
@@ -307,3 +342,7 @@ impl ManagerApp {
 #[cfg(test)]
 #[path = "assets_3d_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "assets_3d_dialog_test.rs"]
+mod dialog_tests;
