@@ -54,8 +54,8 @@ mod rom_load;
 mod rs232;
 mod runtime_fmt;
 mod save_state;
-// The launch gate uses compose; the scene and its placements wait for the
-// renderer.
+// The launch gate uses compose; the scene, its placements and the model
+// loader wait for the renderer.
 #[cfg_attr(not(test), allow(dead_code))]
 mod scene3d;
 mod startup;

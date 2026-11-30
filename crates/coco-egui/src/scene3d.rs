@@ -19,8 +19,15 @@ use crate::machine_def::{
 
 #[cfg(test)]
 mod asset_contract;
+mod blender;
+mod gltf_decode;
+mod gpu_model;
 mod launch_check;
+mod model;
+mod model_loader;
 mod room_style;
+#[cfg(test)]
+mod test_glb;
 mod unsupported;
 
 pub(crate) use launch_check::asset_installed;
@@ -62,6 +69,21 @@ impl Asset {
             Asset::FD502 => "tandy-fd502",
             Asset::MultiPak => "tandy-multipak",
             Asset::CCR81 => "radioshack-ccr81",
+        }
+    }
+
+    /// The model file the 3D view loads from the asset's directory: the
+    /// bundle's default variant where it ships two (the Multi-Pak's 26-3024
+    /// case and the CCR-81's silver colorway are the others).
+    pub const fn model_file(self) -> &'static str {
+        match self {
+            Asset::CoCo3 => "trs80_coco3_keys.glb",
+            Asset::CoCo2 => "trs80_coco2_keys.glb",
+            Asset::CM8 => "tandy_cm8.glb",
+            Asset::AA121W => "rca_aa121w.glb",
+            Asset::FD502 => "tandy_fd502.glb",
+            Asset::MultiPak => "tandy_multipak.glb",
+            Asset::CCR81 => "radioshack_ccr81.glb",
         }
     }
 }
