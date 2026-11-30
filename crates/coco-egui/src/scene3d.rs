@@ -237,8 +237,8 @@ impl Composer {
         let has_disks = def.media.disk0.is_some() || def.media.disk1.is_some();
         if !has_fd502 && has_disks {
             // Disks with no controller configured: seat one in the first
-            // free socket. With none free, a pak with no model fills every
-            // socket and the composition fails anyway.
+            // free socket. With none free, a pak with no model is already
+            // listed as missing, so the composition fails anyway.
             let Some(socket) = free_socket else { return };
             self.controller_into(socket);
             has_fd502 = true;

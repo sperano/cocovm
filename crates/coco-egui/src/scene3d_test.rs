@@ -67,9 +67,9 @@ fn coco3_defaults_to_rgb_without_a_display_key() {
 }
 
 #[test]
-fn coco3_on_the_legacy_rgb_monitor_key_gets_the_cm8() {
-    let scene = compose(&def("variant = \"coco3\"\nmonitor = \"rgb\"", "")).unwrap();
-    assert_eq!(scene.devices[1].asset, Asset::CM8);
+fn coco3_reads_the_legacy_monitor_key() {
+    let def = def("variant = \"coco3\"\nmonitor = \"composite\"", "");
+    assert_eq!(unsupported(&def), [Component::CompositeMonitor]);
 }
 
 #[test]
@@ -341,6 +341,69 @@ fn unsupported_lists_every_component_in_its_message() {
 fn component_labels() {
     let cases = [
         (Component::CompositeMonitor, "composite monitor"),
+        (
+            Component::Cartridge {
+                kind: CartridgeKind::ROMPak,
+                mpi_slot: None,
+            },
+            "ROM Pak",
+        ),
+        (
+            Component::Cartridge {
+                kind: CartridgeKind::BankedROMPak,
+                mpi_slot: None,
+            },
+            "banked ROM Pak",
+        ),
+        (
+            Component::Cartridge {
+                kind: CartridgeKind::GamesMaster,
+                mpi_slot: None,
+            },
+            "Games Master Cartridge",
+        ),
+        (
+            Component::Cartridge {
+                kind: CartridgeKind::RTC,
+                mpi_slot: None,
+            },
+            "Disto 4-N-1 RTC",
+        ),
+        (
+            Component::Cartridge {
+                kind: CartridgeKind::RS232,
+                mpi_slot: None,
+            },
+            "Deluxe RS-232 Pak",
+        ),
+        (
+            Component::Cartridge {
+                kind: CartridgeKind::Orch90,
+                mpi_slot: None,
+            },
+            "Orchestra-90/CC",
+        ),
+        (
+            Component::Cartridge {
+                kind: CartridgeKind::SoundSpeech,
+                mpi_slot: None,
+            },
+            "Sound/Speech Cartridge",
+        ),
+        (
+            Component::Cartridge {
+                kind: CartridgeKind::CoCoMax,
+                mpi_slot: None,
+            },
+            "CoCo Max Hi-Res Input Module",
+        ),
+        (
+            Component::Cartridge {
+                kind: CartridgeKind::ExtraFD502,
+                mpi_slot: None,
+            },
+            "second FD-502 controller",
+        ),
         (
             Component::Cartridge {
                 kind: CartridgeKind::ExtraFD502,
