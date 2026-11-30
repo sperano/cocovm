@@ -200,6 +200,9 @@ pub(crate) struct Config {
     /// dialog then leaves the live listener alone on save.
     pub(crate) control_port_overridden: bool,
     pub(crate) assets_url: String,
+    /// The 3D model bundle's URL: `--assets-3d-url` only, not a
+    /// `config.toml` key.
+    pub(crate) assets_3d_url: String,
     pub(crate) eou_url: String,
     /// True when a CLI flag or env var supplied `eou_url`; the Settings
     /// dialog then leaves the New Machine dialog's download source alone on save.
@@ -282,6 +285,8 @@ pub(crate) fn resolve(cli: Cli, file: FileConfig) -> Config {
             .assets_url
             .or(file.assets_url)
             .unwrap_or_else(|| crate::startup::DEFAULT_ASSETS_URL.to_string()),
+        assets_3d_url: non_blank(cli.assets_3d_url)
+            .unwrap_or_else(|| crate::startup::DEFAULT_3D_ASSETS_URL.to_string()),
         eou_url: cli_eou_url
             .or_else(|| non_blank(file.eou_url))
             .unwrap_or_else(|| crate::nitros9::EOU_URL.to_string()),

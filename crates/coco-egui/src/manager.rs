@@ -29,6 +29,7 @@ use selection::Selection;
 
 pub(crate) mod asset_downloads;
 pub(crate) mod assets;
+pub(crate) mod assets_3d;
 mod bulk;
 mod control;
 mod delete;
@@ -421,6 +422,12 @@ pub struct ManagerApp {
     /// dismissed, oldest first, shown as a modal while non-empty
     /// (`manager/view_3d_gate.rs`).
     pub(crate) view_3d_errors: Vec<view_3d_gate::View3DError>,
+    /// The 3D model bundle a launch refused for missing models offers
+    /// (`manager/assets_3d.rs`); `None` when none is offered, and in tests
+    /// unless seeded.
+    pub(crate) assets_3d_bundle: Option<assets_3d::Bundle3D>,
+    /// The 3D model download dialog, open while `Some`.
+    pub(crate) assets_3d_dialog: Option<assets_3d::Assets3DDialog>,
 }
 
 impl ManagerApp {
@@ -511,6 +518,8 @@ impl ManagerApp {
             scroll_to_row: None,
             assets_3d_dir: None,
             view_3d_errors: Vec::new(),
+            assets_3d_bundle: None,
+            assets_3d_dialog: None,
         }
     }
 }
@@ -627,6 +636,7 @@ impl eframe::App for ManagerApp {
             self.draw_save_template_dialog(ctx);
             self.draw_settings_dialog(ctx);
             self.draw_view_3d_errors(ctx);
+            self.draw_assets_3d_dialog(ctx);
             if self.show_about {
                 crate::about::window(
                     ctx,

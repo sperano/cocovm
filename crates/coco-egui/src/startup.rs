@@ -291,6 +291,14 @@ pub(crate) fn banner(info: &StartupInfo) {
 /// it unescaped into a quoted TOML string.
 pub(crate) const DEFAULT_ASSETS_URL: &str = "https://assets.spe.quebec/cocovm/cocovm-assets-v8.tgz";
 
+/// Where `--assets-3d-url` (`COCOVM_3D_ASSETS_URL`) points unless
+/// overridden: the 3D model bundle, built by the cocovm-3d-assets
+/// repository's `release/make_bundle.py`. Its entries sit under
+/// [`crate::scene3d::ASSETS_SUBDIR`], so it unpacks into the assets directory
+/// (`paths::assets_dir`) like the bundle at [`DEFAULT_ASSETS_URL`].
+pub(crate) const DEFAULT_3D_ASSETS_URL: &str =
+    "https://assets.spe.quebec/cocovm/cocovm-3d-assets-v1.tgz";
+
 /// ROM images the bundle at [`DEFAULT_ASSETS_URL`] carries. Any one missing from
 /// the installed ROM directory triggers a (re)download, so an install that
 /// predates a bundle addition catches up instead of staying at whatever it
@@ -398,6 +406,20 @@ pub(crate) fn missing_assets() -> Vec<String> {
         ));
     }
     missing
+}
+
+/// The models of the bundle at [`DEFAULT_3D_ASSETS_URL`] that are absent
+/// from the 3D asset directory `root`, as display paths of their
+/// directories. Empty means no download is needed. Not part of
+/// [`missing_assets`]: the first run never asks for the 3D bundle; the
+/// manager offers it when a machine first launches or switches to 3D
+/// (`manager/assets_3d.rs`).
+pub(crate) fn missing_3d_assets(root: &Path) -> Vec<String> {
+    crate::scene3d::Asset::ALL
+        .into_iter()
+        .filter(|&asset| !crate::scene3d::asset_installed(root, asset))
+        .map(|asset| root.join(asset.id()).display().to_string())
+        .collect()
 }
 
 /// Each of `names` joined under `dir`, as a display path.

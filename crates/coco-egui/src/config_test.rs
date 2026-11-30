@@ -23,6 +23,7 @@ fn no_relevant_env_vars_set() -> bool {
         "COCOVM_LOG_LEVEL",
         "COCOVM_CONTROL_PORT",
         "COCOVM_ASSETS_URL",
+        "COCOVM_3D_ASSETS_URL",
         "COCOVM_EOU_URL",
         "COCOVM_TOOLBAR_ICONS_ONLY",
         "COCOVM_STATUS_BAR_ICONS_ONLY",
@@ -90,6 +91,34 @@ fn cli_flag_beats_file_and_default() {
     assert!(config.welcome_image_shuffle_overridden);
     assert!(!config.check_for_updates);
     assert_eq!(config.manager_sort, ManagerSort::NameDesc);
+}
+
+#[test]
+fn assets_3d_url_comes_from_the_flag_else_the_default() {
+    let cli = Cli::try_parse_from([
+        "cocovm",
+        "--assets-3d-url",
+        "https://cli.example.test/3d.tgz",
+    ])
+    .expect("flag parses");
+    assert_eq!(
+        resolve(cli, FileConfig::default()).assets_3d_url,
+        "https://cli.example.test/3d.tgz"
+    );
+
+    // A blank value (an empty `COCOVM_3D_ASSETS_URL`) is unset.
+    let blank = Cli::try_parse_from(["cocovm", "--assets-3d-url", " "]).expect("flag parses");
+    assert_eq!(
+        resolve(blank, FileConfig::default()).assets_3d_url,
+        crate::startup::DEFAULT_3D_ASSETS_URL
+    );
+
+    if no_relevant_env_vars_set() {
+        assert_eq!(
+            resolve(bare_cli(), FileConfig::default()).assets_3d_url,
+            crate::startup::DEFAULT_3D_ASSETS_URL
+        );
+    }
 }
 
 #[test]

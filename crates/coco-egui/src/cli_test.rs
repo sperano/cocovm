@@ -69,6 +69,21 @@ fn assets_url_comes_from_the_flag() {
 }
 
 #[test]
+fn assets_3d_url_comes_from_the_flag() {
+    use clap::Parser as _;
+
+    let parse = |args: &[&str]| Cli::try_parse_from(args).map(|cli| cli.assets_3d_url).ok();
+    assert_eq!(
+        parse(&["cocovm", "--assets-3d-url", "https://example.test/3d.tgz"]),
+        Some(Some("https://example.test/3d.tgz".to_string()))
+    );
+    // Skipped when COCOVM_3D_ASSETS_URL is set, same reason as the log-level test.
+    if std::env::var_os("COCOVM_3D_ASSETS_URL").is_none() {
+        assert_eq!(parse(&["cocovm"]), Some(None));
+    }
+}
+
+#[test]
 fn eou_url_comes_from_the_flag() {
     use clap::Parser as _;
 

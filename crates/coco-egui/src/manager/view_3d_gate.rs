@@ -4,7 +4,8 @@
 //! each refused machine. The VM window's Display menu switches a running
 //! machine between the views through the same check
 //! ([`ManagerApp::switch_view_3d`]): a refused switch leaves it flat and
-//! opens the same dialog.
+//! opens the same dialog. A refusal for missing models offers the 3D
+//! bundle download instead, when there is one (`manager/assets_3d.rs`).
 //! There is no fallback to the flat view while the 3D view is in
 //! development. A configuration that passes still launches flat until the
 //! 3D renderer exists.
@@ -15,6 +16,7 @@ use crate::machine_def::MachineDef;
 use crate::scene3d::{LaunchError, check_launch};
 
 use super::ManagerApp;
+use super::assets_3d::Retry;
 
 /// The dialog's heading.
 pub(super) const DIALOG_TITLE: &str = "Cannot launch in 3D";
@@ -87,7 +89,7 @@ impl ManagerApp {
             attempt: View3DAttempt::Launch,
         };
         self.entries[index].launch_error = Some(refused.launch_error());
-        self.list_view_3d_error(refused);
+        self.refuse_view_3d(refused);
         false
     }
 
@@ -102,7 +104,7 @@ impl ManagerApp {
         if on {
             let entry = &self.entries[index];
             if let Err(error) = check_launch(&entry.def, self.assets_3d_dir.as_deref()) {
-                self.list_view_3d_error(View3DError {
+                self.refuse_view_3d(View3DError {
                     slug: entry.slug.clone(),
                     name: entry.def.name.clone(),
                     error,
@@ -118,6 +120,22 @@ impl ManagerApp {
             edit.form.view_3d = on;
         }
         self.save_entry_def(index);
+    }
+
+    /// Reports `refused`: a refusal for missing models only offers the 3D
+    /// bundle (`manager/assets_3d.rs`) when there is one to offer; any other
+    /// goes to the error dialog.
+    fn refuse_view_3d(&mut self, refused: View3DError) {
+        if matches!(refused.error, LaunchError::MissingAssets { .. })
+            && self.offer_3d_download(Retry {
+                slug: refused.slug.clone(),
+                name: refused.name.clone(),
+                attempt: refused.attempt,
+            })
+        {
+            return;
+        }
+        self.list_view_3d_error(refused);
     }
 
     /// Records `refused` for the dialog.
