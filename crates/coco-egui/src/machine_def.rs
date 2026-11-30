@@ -34,8 +34,8 @@ mod printer_dto;
 mod share_dto;
 
 pub use dto::{
-    DriveWireDTO, HardwareDTO, HiResInterfaceDTO, JoySourceDTO, KbModeDTO, MediaDTO, PortsDTO,
-    SerialDTO, StatsDTO, UIDTO,
+    DriveWireDTO, HardwareDTO, HiResInterfaceDTO, JoySourceDTO, KbModeDTO, MachineVariantDTO,
+    MediaDTO, PortsDTO, SerialDTO, StatsDTO, UIDTO,
 };
 pub use peripherals_dto::{CartridgeDTO, DosRom, PeripheralsDTO, RS232EndpointDTO, SlotDTO};
 pub use printer_dto::{DriveWirePrinterDTO, PrintFormatDTO, PrintOutputDTO};
