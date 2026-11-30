@@ -56,6 +56,7 @@ const UI_KEYS: &[&str] = &[
     "tv_scanline",
     "tv_noise",
     "tv_overscan",
+    "view_3d",
 ];
 const STATS_KEYS: &[&str] = &["runtime_secs", "starts"];
 const DRIVEWIRE_PRINTER_KEYS: &[&str] = &["output", "folder", "format"];

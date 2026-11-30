@@ -260,3 +260,25 @@ fn removing_the_serial_sink_rejects_a_printer_port_print_output() {
     let error = manager.pack_def(&def, "alpha", &mut form).unwrap_err();
     assert!(error.contains("printer port"), "{error}");
 }
+
+#[test]
+fn view_3d_seeds_the_form_and_packs_back() {
+    let mut def = machine_def::MachineDef::from_config(
+        "Alpha".to_string(),
+        None,
+        &coco_core::MachineConfig::default(),
+    );
+    def.ui.view_3d = true;
+    let manager = ManagerApp::new(None, None, None, Vec::new(), None);
+    let mut form = detail_map::seed_form(&def);
+    assert!(form.view_3d, "a saved 3D view ticks the checkbox");
+
+    form.view_3d = false;
+    let packed = manager
+        .pack_def(&def, "alpha", &mut form)
+        .expect("the form packs");
+    assert!(
+        !packed.ui.view_3d,
+        "unticking the checkbox clears [ui].view_3d"
+    );
+}
