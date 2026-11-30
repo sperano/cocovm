@@ -317,6 +317,25 @@ fn a_cli_launch_refused_without_a_bundle_fails() {
     assert!(manager.assets_3d_dialog.is_none());
 }
 
+/// A CLI launch that fails for a reason the download cannot fix (here, a
+/// resume with no data directory) still fails while the dialog is open
+/// for another machine.
+#[test]
+fn a_cli_launch_failing_otherwise_fails_while_the_dialog_is_open() {
+    let machines = TempDir::new("assets-3d-cli-other-machines");
+    let assets = TempDir::new("assets-3d-cli-other-assets");
+    let mut manager = manager(machines.path(), assets.path(), Some(bundle(assets.path())));
+    manager.entries[0].def.ui.view_3d = false;
+    manager.entries[0].suspended = true;
+    assert!(manager.offer_3d_download(retry("other", "Other", View3DAttempt::Launch)));
+
+    assert_eq!(
+        manager.start_vm_by_slug(SLUG),
+        Err(crate::manager::NO_DATA_DIR.to_string())
+    );
+    assert_eq!(manager.entries[0].launch_error, None);
+}
+
 /// A gzipped tarball of `entries` (path, contents).
 pub(super) fn tarball(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
@@ -362,4 +381,67 @@ fn the_bundle_cannot_write_outside_its_3d_directory() {
     );
     assert!(!assets.path().join("roms/coco3.rom").exists());
     assert!(!assets.path().join("3d/NOTICE.md").exists());
+}
+
+/// A gzipped tarball of one entry named `name` byte for byte, bypassing
+/// the builder's path checks, of type `kind`, linking to `link` if given.
+fn raw_tarball(name: &[u8], kind: tar::EntryType, link: Option<&str>) -> Vec<u8> {
+    let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    let mut builder = tar::Builder::new(gz);
+    let mut header = tar::Header::new_gnu();
+    header.as_gnu_mut().unwrap().name[..name.len()].copy_from_slice(name);
+    header.set_entry_type(kind);
+    header.set_size(0);
+    header.set_mode(0o644);
+    if let Some(link) = link {
+        header.set_link_name(link).unwrap();
+    }
+    header.set_cksum();
+    builder.append(&header, &[][..]).unwrap();
+    builder.into_inner().unwrap().finish().unwrap()
+}
+
+/// `3d/../x` starts with `3d` but leaves it: it stops the unpack.
+#[test]
+fn the_bundle_cannot_climb_out_of_its_3d_directory() {
+    let assets = TempDir::new("assets-3d-unpack-parent");
+    let bytes = raw_tarball(b"3d/../escaped", tar::EntryType::Regular, None);
+
+    let error = unpack_bundle(&bytes[..], assets.path()).unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "the bundle has 3d/../escaped outside 3d/"
+    );
+    assert!(!assets.path().join("escaped").exists());
+}
+
+/// A symlink could point a later entry at `roms/`: it stops the unpack.
+#[test]
+fn the_bundle_cannot_hold_a_symlink() {
+    let assets = TempDir::new("assets-3d-unpack-symlink");
+    let bytes = raw_tarball(b"3d/r", tar::EntryType::Symlink, Some("../roms"));
+
+    let error = unpack_bundle(&bytes[..], assets.path()).unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "the bundle has 3d/r, which is not a file or a directory"
+    );
+    assert!(!assets.path().join("3d/r").exists());
+}
+
+/// A hard link is refused the same way.
+#[test]
+fn the_bundle_cannot_hold_a_hard_link() {
+    let assets = TempDir::new("assets-3d-unpack-link");
+    let bytes = raw_tarball(b"3d/l", tar::EntryType::Link, Some("3d/LICENSE"));
+
+    let error = unpack_bundle(&bytes[..], assets.path()).unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "the bundle has 3d/l, which is not a file or a directory"
+    );
+    assert!(!assets.path().join("3d/l").exists());
 }

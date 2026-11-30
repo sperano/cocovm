@@ -12,7 +12,7 @@ use std::error::Error;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use eframe::egui;
@@ -90,19 +90,36 @@ fn download_and_unpack_bundle(
 
 /// Unpacks the gzipped tar stream in `reader` into `install_dir`, entry by
 /// entry. The assets directory also holds the ROMs and cartridges the
-/// emulator runs, so an entry outside [`ASSETS_SUBDIR`] stops the unpack
-/// with an error before it is written.
+/// emulator runs, so an entry [`check_entry`] rejects (outside
+/// [`ASSETS_SUBDIR`], through `..`, or a link, which could point a later
+/// entry outside it) stops the unpack with an error before it is written.
 pub(super) fn unpack_bundle(reader: impl Read, install_dir: &Path) -> Result<(), Box<dyn Error>> {
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(reader));
     for entry in archive.entries()? {
         let mut entry = entry?;
-        let path = entry.path()?.into_owned();
-        if !path.starts_with(ASSETS_SUBDIR) {
-            return Err(
-                format!("the bundle has {} outside {ASSETS_SUBDIR}/", path.display()).into(),
-            );
-        }
+        check_entry(&entry.path()?, entry.header().entry_type())?;
         entry.unpack_in(install_dir)?;
+    }
+    Ok(())
+}
+
+/// Accepts a bundle entry only when it is a regular file or a directory
+/// whose path is plain names under [`ASSETS_SUBDIR`].
+fn check_entry(path: &Path, kind: tar::EntryType) -> Result<(), String> {
+    let plain = path
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)));
+    if !plain || !path.starts_with(ASSETS_SUBDIR) {
+        return Err(format!(
+            "the bundle has {} outside {ASSETS_SUBDIR}/",
+            path.display()
+        ));
+    }
+    if !(kind.is_file() || kind.is_dir()) {
+        return Err(format!(
+            "the bundle has {}, which is not a file or a directory",
+            path.display()
+        ));
     }
     Ok(())
 }
@@ -293,6 +310,17 @@ impl ManagerApp {
             .get_or_insert_with(|| Assets3DDialog::new(bundle.clone()))
             .add_retry(retry);
         true
+    }
+
+    /// Whether the open 3D model download will launch the machine `slug`
+    /// once installed.
+    pub(super) fn awaits_3d_launch(&self, slug: &str) -> bool {
+        self.assets_3d_dialog.as_ref().is_some_and(|dialog| {
+            dialog
+                .retries
+                .iter()
+                .any(|retry| retry.slug == slug && retry.attempt == View3DAttempt::Launch)
+        })
     }
 
     /// Drives the dialog for one frame: an install closes it and reruns the
