@@ -436,6 +436,10 @@ pub struct UIDTO {
     /// [`Self::tv_scanline`], and clamped to the slider range at launch.
     #[serde(default = "default_tv_overscan")]
     pub tv_overscan: u8,
+    /// Whether the VM launches in the 3D view instead of the flat one.
+    /// Absent ⇒ flat.
+    #[serde(default)]
+    pub view_3d: bool,
 }
 
 impl Default for UIDTO {
@@ -449,6 +453,7 @@ impl Default for UIDTO {
             tv_scanline: default_tv_scanline(),
             tv_noise: default_tv_noise(),
             tv_overscan: default_tv_overscan(),
+            view_3d: false,
         }
     }
 }

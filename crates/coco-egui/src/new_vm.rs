@@ -259,6 +259,9 @@ pub struct MachineForm {
     /// The TV chain's knobs (`[ui].tv_scanline`, …), edited under the
     /// Display row while a TV is picked.
     pub tv: crate::display::TVSettings,
+    /// The Display tab's "3D view" checkbox (`[ui].view_3d`): the view the
+    /// VM launches in.
+    pub view_3d: bool,
     /// The Ports fieldset's Serial-row pick (`[ports].serial`).
     pub serial: SerialChoice,
     /// The Joysticks fieldset's picks (`[ui].joy_left`/`joy_right`), indexed
