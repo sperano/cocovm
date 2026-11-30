@@ -85,7 +85,7 @@ pub fn check_launch(def: &MachineDef, root: Option<&Path>) -> Result<SceneSpec, 
 
 /// Whether `<root>/<asset id>/` holds a model file. The bundle's per-asset
 /// file names are not fixed yet, so any `.glb` there counts, in any case.
-fn asset_installed(root: &Path, asset: Asset) -> bool {
+pub(crate) fn asset_installed(root: &Path, asset: Asset) -> bool {
     let Ok(entries) = fs::read_dir(root.join(asset.id())) else {
         return false;
     };

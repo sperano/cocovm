@@ -186,3 +186,39 @@ fn banner_widens_for_a_title_longer_than_the_default() {
         assert_eq!(visible_width(line), box_width, "{line:?}");
     }
 }
+
+#[test]
+fn missing_3d_assets_names_only_the_absent_models() {
+    use crate::scene3d::Asset;
+
+    let root = crate::machine_def::tests::TempDir::new("startup-missing-3d");
+    for asset in Asset::ALL.into_iter().filter(|&asset| asset != Asset::CM8) {
+        let dir = root.path().join(asset.id());
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("model.glb"), b"glTF").unwrap();
+    }
+
+    assert_eq!(
+        missing_3d_assets(root.path()),
+        [root.path().join("tandy-cm8").display().to_string()]
+    );
+}
+
+#[test]
+fn missing_3d_assets_names_every_model_of_an_empty_root() {
+    let root = crate::machine_def::tests::TempDir::new("startup-missing-3d-empty");
+
+    let expected: Vec<String> = [
+        "trs80-coco3",
+        "trs80-coco2",
+        "tandy-cm8",
+        "rca-tv-bw-AA121W",
+        "tandy-fd502",
+        "tandy-multipak",
+        "radioshack-ccr81",
+    ]
+    .iter()
+    .map(|id| root.path().join(id).display().to_string())
+    .collect();
+    assert_eq!(missing_3d_assets(root.path()), expected);
+}

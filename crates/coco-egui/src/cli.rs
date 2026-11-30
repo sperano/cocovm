@@ -41,6 +41,12 @@ pub(crate) struct Cli {
     #[arg(long, env = "COCOVM_ASSETS_URL")]
     pub(crate) assets_url: Option<String>,
 
+    /// URL of the 3D model bundle (a gzipped tar of the `3d/` asset
+    /// directory), offered when a machine first launches or switches to 3D
+    /// (`manager/assets_3d.rs`).
+    #[arg(long, env = "COCOVM_3D_ASSETS_URL")]
+    pub(crate) assets_3d_url: Option<String>,
+
     /// URL of the NitrOS-9 Ease of Use release archive the NitrOS-9 EOU
     /// template's disk images come from (`nitros9.rs`). A mirror must serve
     /// the same archive: the download still has to match its built-in

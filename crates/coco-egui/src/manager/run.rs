@@ -3,7 +3,9 @@
 use crate::machine_def;
 
 use super::templates::{self, TemplateDirs, TemplateState};
-use super::{MachineEntry, ManagerApp, WINDOW_SIZE, assets, control, lifecycle, presets, rename};
+use super::{
+    MachineEntry, ManagerApp, WINDOW_SIZE, assets, assets_3d, control, lifecycle, presets, rename,
+};
 
 /// Open the manager as the application's main window. `config_path` is the
 /// same path `main.rs` resolved `config` from (`None` when no home
@@ -23,6 +25,7 @@ pub fn run(
         control_port,
         control_port_overridden,
         assets_url,
+        assets_3d_url,
         eou_url,
         eou_url_overridden,
         toolbar_icons_only,
@@ -144,10 +147,14 @@ pub fn run(
             }
             app.roms_dir = crate::paths::roms_dir();
             app.cartridges_dir = crate::paths::cartridges_dir();
-            app.assets_3d_dir = crate::scene3d::assets_root(
-                std::env::var_os(crate::scene3d::ASSETS_DIR_ENV),
+            let assets_3d_override = std::env::var_os(crate::scene3d::ASSETS_DIR_ENV);
+            app.assets_3d_bundle = assets_3d::Bundle3D::offered(
+                assets_3d_override.as_deref(),
                 crate::paths::assets_dir(),
+                assets_3d_url,
             );
+            app.assets_3d_dir =
+                crate::scene3d::assets_root(assets_3d_override, crate::paths::assets_dir());
             app.templates = TemplateState::new(template_dirs);
             app.eou_url = eou_url;
             app.eou_url_overridden = eou_url_overridden;

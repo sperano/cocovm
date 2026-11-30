@@ -23,7 +23,8 @@ mod launch_check;
 mod room_style;
 mod unsupported;
 
-pub use launch_check::{ASSETS_DIR_ENV, LaunchError, assets_root, check_launch};
+pub(crate) use launch_check::asset_installed;
+pub use launch_check::{ASSETS_DIR_ENV, ASSETS_SUBDIR, LaunchError, assets_root, check_launch};
 pub(crate) use room_style::{DEFAULT_ROOM_STYLE, RoomStyle};
 pub use unsupported::{CartridgeKind, Component, Printer, Side, Unsupported};
 
@@ -40,6 +41,17 @@ pub enum Asset {
 }
 
 impl Asset {
+    /// Every model the 3D asset bundle carries.
+    pub const ALL: [Asset; 7] = [
+        Asset::CoCo3,
+        Asset::CoCo2,
+        Asset::CM8,
+        Asset::AA121W,
+        Asset::FD502,
+        Asset::MultiPak,
+        Asset::CCR81,
+    ];
+
     /// The asset's directory name in the bundle.
     pub const fn id(self) -> &'static str {
         match self {

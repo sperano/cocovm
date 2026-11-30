@@ -1,4 +1,5 @@
-//! The downloads behind the first-run asset dialog (`manager::assets`) and
+//! The downloads behind the first-run asset dialog (`manager::assets`), the
+//! 3D model dialog (`manager::assets_3d`) and
 //! the New Machine dialog's NitrOS-9 EOU entry (`manager::eou_menu`): one
 //! background thread per file set ([`Source`]), drawn as a progress bar,
 //! labelled where the surrounding text does not already name the files.
@@ -23,6 +24,9 @@ pub(crate) enum Source {
     /// The app's asset bundle (`--assets-url`), from the asset dialog: ROMs,
     /// cartridges, and the welcome images.
     Bundle,
+    /// The 3D model bundle (`--assets-3d-url`), from the 3D download
+    /// dialog (`manager::assets_3d`).
+    Bundle3D,
     /// The NitrOS-9 EOU images the NitrOS-9 EOU template copies
     /// (`nitros9.rs`), from the New Machine dialog.
     Eou,
@@ -34,6 +38,7 @@ impl Source {
     pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Bundle => "ROMs, cartridges, and images",
+            Self::Bundle3D => "3D models",
             Self::Eou => crate::nitros9::EOU_TITLE,
         }
     }

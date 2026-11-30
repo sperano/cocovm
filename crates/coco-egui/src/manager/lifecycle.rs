@@ -96,12 +96,22 @@ impl ManagerApp {
 
     /// Start (or resume) the machine named `slug`: the CLI's direct-launch
     /// path. An unknown slug is an error; the launch itself is
-    /// [`Self::start_entry`].
+    /// [`Self::start_entry`]. A 3D launch refused for missing models that
+    /// queued this machine on the 3D model download (`manager/assets_3d.rs`)
+    /// is not: the download launches the machine once installed, and the
+    /// entry keeps the refusal meanwhile, as for any other launch. Any other
+    /// failure is returned, even while the download dialog is open.
     pub(super) fn start_vm_by_slug(&mut self, slug: &str) -> Result<(), String> {
         let index = self
             .entry_index(slug)
             .ok_or_else(|| format!("no machine named '{slug}'"))?;
-        self.start_entry(index)
+        match self.start_entry(index) {
+            Err(error) if self.awaits_3d_launch(slug) => {
+                self.entries[index].launch_error = Some(error);
+                Ok(())
+            }
+            result => result,
+        }
     }
 
     /// Start (or resume) `entries[index]` — the launch core `start_vm_by_slug`
