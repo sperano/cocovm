@@ -129,6 +129,13 @@ fn a_coco2_needs_no_alt_ctrl_or_function_keys() {
 }
 
 #[test]
+fn a_coco2_without_a_shared_key_misses_it() {
+    let skip = [COCO3_ONLY.as_slice(), &["A"]].concat();
+    let breaches = check_nodes(Some(Asset::CoCo2), &computer(&skip));
+    assert_eq!(breaches, [Breach::MissingKey((0, 1))]);
+}
+
+#[test]
 fn a_coco3_without_its_own_keys_misses_them() {
     let breaches = check_nodes(Some(Asset::CoCo3), &computer(&COCO3_ONLY));
     let missing = [(6, 3), (6, 4), (6, 5), (6, 6)].map(Breach::MissingKey);
@@ -215,8 +222,10 @@ fn two_empties_with_one_port_value_are_a_breach() {
 
 #[test]
 fn a_computer_without_its_cartridge_slot_is_a_breach() {
-    let breaches = check_nodes(Some(Asset::CoCo2), &keyboard(&COCO3_ONLY));
-    assert_eq!(breaches, [Breach::MissingPort(CARTRIDGE_SLOT_PORT)]);
+    let coco2 = check_nodes(Some(Asset::CoCo2), &keyboard(&COCO3_ONLY));
+    assert_eq!(coco2, [Breach::MissingPort(CARTRIDGE_SLOT_PORT)]);
+    let coco3 = check_nodes(Some(Asset::CoCo3), &keyboard(&[]));
+    assert_eq!(coco3, [Breach::MissingPort(CARTRIDGE_SLOT_PORT)]);
 }
 
 #[test]
@@ -231,6 +240,10 @@ fn a_multipak_needs_its_edge_and_every_slot() {
         breaches,
         [Breach::MissingPort("slot 2"), Breach::MissingPort("slot 4")]
     );
+
+    let edgeless = MULTIPAK_SLOT_PORTS.map(|slot| port(slot, "socket"));
+    let breaches = check_nodes(Some(Asset::MultiPak), &edgeless);
+    assert_eq!(breaches, [Breach::MissingPort(CARTRIDGE_EDGE_PORT)]);
 }
 
 #[test]
@@ -257,6 +270,16 @@ fn a_model_needs_exactly_one_root() {
 
     let none = json!({ "asset": { "version": "2.0" } });
     assert_eq!(check(None, &glb(&none, &[])), [Breach::RootNodes(0)]);
+}
+
+#[test]
+fn a_model_without_a_default_scene_is_checked_on_its_first() {
+    let mut one = model(&[("a", Value::Null)]);
+    one.as_object_mut().unwrap().remove("scene");
+    assert_eq!(check(None, &glb(&one, &[])), []);
+
+    one["scenes"][0]["nodes"] = json!([0, 1]);
+    assert_eq!(check(None, &glb(&one, &[])), [Breach::RootNodes(2)]);
 }
 
 #[test]
@@ -328,8 +351,18 @@ fn a_display_without_its_screen_is_a_breach() {
 
 #[test]
 fn bundle_directories_map_back_to_their_assets() {
-    for asset in ASSETS {
-        assert_eq!(asset_for_dir(asset.id()), Some(asset));
+    let dirs = [
+        ("trs80-coco3", Asset::CoCo3),
+        ("trs80-coco2", Asset::CoCo2),
+        ("tandy-cm8", Asset::CM8),
+        ("rca-tv-bw-AA121W", Asset::AA121W),
+        ("tandy-fd502", Asset::FD502),
+        ("tandy-multipak", Asset::MultiPak),
+        ("radioshack-ccr81", Asset::CCR81),
+    ];
+    assert_eq!(dirs.map(|(_, asset)| asset), ASSETS);
+    for (dir, asset) in dirs {
+        assert_eq!(asset_for_dir(dir), Some(asset), "{dir}");
     }
     assert_eq!(asset_for_dir("tandy-deluxe-joystick"), None);
 }
