@@ -1,6 +1,10 @@
 //! The 3D launch error dialog: Start on a machine set to launch in 3D whose
 //! configuration has no model opens it, and OK closes it with the machine
 //! still off. A bulk Start lists every machine it refused in the one dialog.
+//! A running machine's switch to 3D that the check refuses opens the dialog
+//! too, with the machine still running flat.
+
+use egui_kittest::kittest::Queryable;
 
 use crate::*;
 
@@ -73,4 +77,48 @@ fn a_bulk_start_dialog_names_every_refused_machine() {
         "the 3D assets are not installed: trs80-coco3, tandy-cm8 \
          (no asset directory; set COCOVM_3D_ASSETS_DIR)"
     ));
+}
+
+/// The VM window's Display menu is unreachable under kittest (headless VM
+/// viewports render chrome-less), so this drives `pending_view_3d` directly.
+#[test]
+fn a_refused_switch_to_3d_shows_the_switch_dialog() {
+    let mut entry = sample_entry("composite-3d", "Composite 3D");
+    entry.def.hardware.display = Some(machine_def::DisplayDTO::Composite);
+    let mut harness = manager_harness(None, vec![entry]);
+    click(&mut harness, "Composite 3D");
+    click(&mut harness, "Start");
+
+    harness.state_mut().entries[0]
+        .vm
+        .as_mut()
+        .unwrap()
+        .pending_view_3d = Some(true);
+    // The first frame records the refusal after the dialog's turn to draw;
+    // the modal reaches the accessibility tree two frames later.
+    harness.step();
+    harness.step();
+    harness.step();
+
+    let entry = &harness.state().entries[0];
+    assert!(entry.vm.as_ref().is_some_and(|vm| vm.is_running()));
+    assert!(!entry.def.ui.view_3d);
+    assert_eq!(entry.vm.as_ref().unwrap().pending_view_3d, None);
+    assert!(label_exists(&harness, "Cannot switch to 3D"));
+    assert!(harness.query_by_label("Cannot launch in 3D").is_none());
+    assert!(label_exists(
+        &harness,
+        "\"Composite 3D\" stays in the flat view: the 3D view cannot show it yet."
+    ));
+    assert!(label_exists(
+        &harness,
+        "the 3D view has no model for: composite monitor"
+    ));
+    assert!(
+        harness
+            .query_by_label(
+                "Turn off \"3D view\" on the Display tab to launch it in the flat view."
+            )
+            .is_none()
+    );
 }

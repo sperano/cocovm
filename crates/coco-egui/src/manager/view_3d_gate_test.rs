@@ -1,6 +1,7 @@
 //! The 3D launch gate through the manager's start path: a refused launch
 //! leaves the machine off, uncounted, with the error on the entry and in the
-//! dialog; a passing or unset gate launches.
+//! dialog; a passing or unset gate launches. A running machine's switch to
+//! 3D runs the same check before it saves `[ui].view_3d`.
 
 use std::fs;
 use std::path::Path;
@@ -66,6 +67,7 @@ fn assert_refused(manager: &mut ManagerApp, error: LaunchError) {
         slug: SLUG.to_string(),
         name: NAME.to_string(),
         error,
+        attempt: View3DAttempt::Launch,
     };
     let starts = manager.entries[0].def.stats.starts;
     assert_eq!(manager.start_entry(0), Err(refused.launch_error()));
@@ -257,4 +259,96 @@ fn a_later_refusal_replaces_the_listed_one() {
             components: vec![Component::CompositeMonitor],
         }),
     );
+}
+
+/// The saved `<SLUG>.toml` under `machines`.
+fn saved(machines: &Path) -> String {
+    fs::read_to_string(machines.join(format!("{SLUG}.toml"))).unwrap()
+}
+
+/// A manager running its one machine, launched flat on `monitor`.
+fn running(machines: &Path, monitor: MonitorType, assets: Option<&Path>) -> ManagerApp {
+    let mut manager = manager(machines, def(monitor, false), assets);
+    assert_eq!(manager.start_entry(0), Ok(()));
+    manager
+}
+
+#[test]
+fn a_refused_switch_keeps_the_flat_view_and_lists_the_error() {
+    let machines = TempDir::new("switch-refused-machines");
+    let mut manager = running(machines.path(), MonitorType::Composite, None);
+
+    manager.switch_view_3d(0, true);
+
+    assert!(!manager.entries[0].def.ui.view_3d);
+    assert!(!saved(machines.path()).contains("view_3d = true"));
+    assert!(
+        manager.entries[0].vm.is_some(),
+        "a refused switch keeps the VM"
+    );
+    assert_eq!(manager.entries[0].launch_error, None);
+    assert_eq!(
+        manager.view_3d_errors,
+        vec![View3DError {
+            slug: SLUG.to_string(),
+            name: NAME.to_string(),
+            error: LaunchError::Unsupported(Unsupported {
+                components: vec![Component::CompositeMonitor],
+            }),
+            attempt: View3DAttempt::Switch,
+        }]
+    );
+    assert_eq!(
+        manager.view_3d_errors[0].sentence(),
+        "\"Gate Test\" stays in the flat view: the 3D view cannot show it yet."
+    );
+}
+
+#[test]
+fn a_passing_switch_saves_the_3d_view() {
+    let machines = TempDir::new("switch-passing-machines");
+    let assets = TempDir::new("switch-passing-assets");
+    install(assets.path(), Asset::CoCo3);
+    install(assets.path(), Asset::CM8);
+    let mut manager = running(machines.path(), MonitorType::RGB, Some(assets.path()));
+
+    manager.switch_view_3d(0, true);
+
+    assert!(manager.entries[0].def.ui.view_3d);
+    assert!(saved(machines.path()).contains("view_3d = true"));
+    assert!(manager.entries[0].vm.is_some());
+    assert!(manager.view_3d_errors.is_empty());
+}
+
+/// Back to flat needs no check: it saves even where 3D would be refused.
+#[test]
+fn switching_back_to_flat_skips_the_check() {
+    let machines = TempDir::new("switch-flat-machines");
+    let mut manager = running(machines.path(), MonitorType::Composite, None);
+    manager.entries[0].def.ui.view_3d = true;
+
+    manager.switch_view_3d(0, false);
+
+    assert!(!manager.entries[0].def.ui.view_3d);
+    assert!(saved(machines.path()).contains("view_3d = false"));
+    assert!(manager.view_3d_errors.is_empty());
+}
+
+/// An open edit session's Display-tab checkbox follows the switch, so its
+/// next auto-save does not undo it.
+#[test]
+fn a_switch_updates_the_open_edit_form() {
+    let machines = TempDir::new("switch-edit-machines");
+    let assets = TempDir::new("switch-edit-assets");
+    install(assets.path(), Asset::CoCo3);
+    install(assets.path(), Asset::CM8);
+    let mut manager = running(machines.path(), MonitorType::RGB, Some(assets.path()));
+    let def = manager.entries[0].def.clone();
+    manager.edit = Some(manager.seed_edit(SLUG, &def));
+
+    manager.switch_view_3d(0, true);
+
+    let edit = manager.edit.as_ref().unwrap();
+    assert!(edit.form.view_3d);
+    assert!(edit.packed.ui.view_3d);
 }

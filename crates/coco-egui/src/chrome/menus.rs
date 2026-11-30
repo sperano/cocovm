@@ -15,6 +15,11 @@ mod print_capture;
 const ORCH90_LEVELS_LABEL: &str = "Orchestra-90 Levels";
 /// Hover text of [`ORCH90_LEVELS_LABEL`].
 const ORCH90_LEVELS_HOVER: &str = "Show the Orchestra-90's left and right DAC levels";
+/// The Display menu's toggle between the flat and the 3D view.
+const VIEW_3D_LABEL: &str = "3D view";
+/// Hover text of [`VIEW_3D_LABEL`].
+const VIEW_3D_HOVER: &str =
+    "Switch this machine between the flat and the 3D view without restarting it";
 
 impl CocoApp {
     /// The Keyboard menu, popped up from the status bar's keyboard entry.
@@ -51,9 +56,27 @@ impl CocoApp {
         }
     }
 
-    /// Display choice and TV chain knobs, popped up from the status bar's
-    /// display entry. Applies live — swapping the cable doesn't erase machine state.
+    /// Display choice, TV chain knobs and the 3D view toggle, popped up from
+    /// the status bar's display entry. Applies live — swapping the cable
+    /// doesn't erase machine state.
     pub(super) fn display_menu_ui(&mut self, ui: &mut egui::Ui) {
+        self.display_choice_ui(ui);
+        ui.separator();
+        // The manager checks and records the switch
+        // (`manager::view_3d_gate`); the checkbox shows the saved view.
+        let mut view_3d = self.view_3d;
+        if ui
+            .checkbox(&mut view_3d, VIEW_3D_LABEL)
+            .on_hover_text(VIEW_3D_HOVER)
+            .clicked()
+        {
+            self.pending_view_3d = Some(view_3d);
+        }
+    }
+
+    /// The display choice and, on a TV, its knobs: the top of
+    /// [`Self::display_menu_ui`].
+    fn display_choice_ui(&mut self, ui: &mut egui::Ui) {
         let variant = self.machine.config.variant;
         for &display in Display::choices(variant) {
             let mut response = ui.selectable_label(self.display == display, display.label());

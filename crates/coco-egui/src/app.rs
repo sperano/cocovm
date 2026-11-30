@@ -214,6 +214,14 @@ pub(crate) struct CocoApp {
     /// window: a request the manager turns into
     /// `manager::lifecycle::resume_vm`.
     pub(crate) pending_resume: bool,
+    /// Mirror of the machine's `[ui].view_3d`, set every frame before the
+    /// window draws (`manager::vm_windows`): what the Display menu's
+    /// "3D view" checkbox shows.
+    pub(crate) view_3d: bool,
+    /// Set by the Display menu's "3D view" checkbox to the view asked for;
+    /// a request like [`Self::pending_suspend`], which
+    /// `manager::view_3d_gate::switch_view_3d` checks and records.
+    pub(crate) pending_view_3d: Option<bool>,
     /// Mirror of the manager's Suspended flag for this VM, set every frame
     /// before the window draws (`manager::vm_windows`). While set the chrome
     /// is a read-only view: nothing may change the machine, which would
@@ -385,6 +393,8 @@ impl CocoApp {
             activity: StatusActivity::default(),
             pending_suspend: false,
             pending_resume: false,
+            view_3d: false,
+            pending_view_3d: None,
             suspended: false,
             drew_suspended: false,
             remote_type_ahead: TypeAhead::default(),
