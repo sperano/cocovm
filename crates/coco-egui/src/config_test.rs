@@ -424,7 +424,8 @@ fn default_template_uncommented_resolves_to_true_defaults() {
         manager_sort.is_some(),
         "every FileConfig parameter needs a commented line in the template"
     );
-    // `Config` has no room style yet, so the resolve check below cannot pin it.
+    // An unset room style resolves to the default too, so the resolve check
+    // below cannot tell the template's commented line from a missing one.
     assert_eq!(
         *room_style,
         Some(DEFAULT_ROOM_STYLE),

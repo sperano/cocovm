@@ -12,14 +12,15 @@ fn bounds() -> (Vec3, Vec3) {
     (Vec3::new(-0.45, 0.0, -0.55), Vec3::new(0.55, 0.45, 0.25))
 }
 
-/// `dir` from `camera`'s eye in normalized device coordinates.
-fn ndc_of_direction(camera: &Camera, aspect: f32, dir: Vec3) -> Vec3 {
+/// `dir` from `camera`'s eye in normalized device coordinates; `None`
+/// behind the eye, where the division would mirror it into view.
+fn ndc_of_direction(camera: &Camera, aspect: f32, dir: Vec3) -> Option<Vec3> {
     let point = camera.eye() + dir.normalize() * camera.distance;
     let clip = camera.view_proj(aspect) * point.extend(1.0);
-    clip.xyz() / clip.w
+    (clip.w > 0.0).then(|| clip.xyz() / clip.w)
 }
 
-/// The ray `room.wgsl` casts through `ndc`.
+/// A Rust copy of `room.wgsl`'s `view_ray`: the ray cast through `ndc`.
 fn shader_ray(uniforms: &RoomUniforms, ndc: [f32; 2]) -> Vec3 {
     let far = uniforms.inv_view_proj() * glam::Vec4::new(ndc[0], ndc[1], 1.0, 1.0);
     (far.xyz() / far.w - Vec3::from_slice(&uniforms.eye[..3])).normalize()
@@ -98,11 +99,22 @@ fn the_uniforms_carry_the_style_s_shape_and_colors() {
             uniforms.fade,
             [FADE_START, FADE_END, SKY_GRADIENT_HEIGHT, HORIZON_SHARPNESS]
         );
-        assert_eq!(uniforms.line_color, look.line.extend(0.0).to_array());
-        assert_eq!(
-            uniforms.sky_horizon,
-            look.sky_horizon.extend(0.0).to_array()
-        );
+        let colors = [
+            (uniforms.line_color, look.line),
+            (uniforms.glow_color, look.glow),
+            (uniforms.floor_color, look.floor),
+            (uniforms.sky_top, look.sky_top),
+            (uniforms.sky_horizon, look.sky_horizon),
+            (uniforms.horizon_glow, look.horizon_glow),
+        ];
+        for (field, color) in colors {
+            assert_eq!(field, color.extend(0.0).to_array(), "{style:?}");
+        }
+        let (sun_top, sun_bottom) = look
+            .sun
+            .map_or((Vec3::ZERO, Vec3::ZERO), |sun| (sun.top, sun.bottom));
+        assert_eq!(uniforms.sun_top, sun_top.extend(0.0).to_array());
+        assert_eq!(uniforms.sun_bottom, sun_bottom.extend(0.0).to_array());
         let radius = if look.sun.is_some() { SUN_RADIUS } else { 0.0 };
         assert_eq!(uniforms.sun[3], radius, "{style:?}");
     }
@@ -111,7 +123,7 @@ fn the_uniforms_carry_the_style_s_shape_and_colors() {
 }
 
 #[test]
-fn the_shader_s_rays_leave_the_camera_s_eye_through_the_view() {
+fn the_uniform_matrix_inverts_the_view_projection_and_rays_leave_the_eye_through_the_view() {
     let camera = Camera::framing(Some(bounds()), WIDE);
     let uniforms = RoomUniforms::new(RoomStyle::NeonFloor, &camera, WIDE);
     assert_eq!(uniforms.eye, camera.eye().extend(1.0).to_array());
@@ -166,9 +178,10 @@ fn the_opening_view_frames_the_horizon_and_the_sun_s_disc() {
         let camera = Camera::framing(Some(bounds()), aspect);
         let forward = camera.target - camera.eye();
         let horizon = Vec3::new(forward.x, 0.0, forward.z);
+        assert!(sun.dot(forward) > 0.0, "sun ahead at aspect {aspect}");
         let in_view = |dir: Vec3| {
-            let p = ndc_of_direction(&camera, aspect, dir);
-            p.x.abs() < 1.0 && p.y.abs() < 1.0
+            ndc_of_direction(&camera, aspect, dir)
+                .is_some_and(|p| p.x.abs() < 1.0 && p.y.abs() < 1.0)
         };
         assert!(in_view(horizon), "horizon at aspect {aspect}");
         assert!(in_view(sun), "sun at aspect {aspect}");

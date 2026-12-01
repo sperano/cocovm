@@ -164,6 +164,24 @@ fn the_glass_shows_each_prepare_s_frame_and_is_black_without_one() {
     assert_eq!(window.screen().shown(), Some(Some(&frame)));
 }
 
+/// Whether `window`'s last prepare wrote `style`'s room to the GPU.
+fn assert_drawn_in(window: &WindowScene, style: RoomStyle) {
+    let look = style.look();
+    let uniforms = window.room_uniforms().expect("room uniforms written");
+    let walls = if look.walls { 1.0 } else { 0.0 };
+    assert_eq!(uniforms.grid[3], walls, "{style:?}");
+    assert_eq!(
+        uniforms.line_color,
+        look.line.extend(0.0).to_array(),
+        "{style:?}"
+    );
+    assert_eq!(
+        uniforms.sky_horizon,
+        look.sky_horizon.extend(0.0).to_array(),
+        "{style:?}"
+    );
+}
+
 #[test]
 fn the_room_is_drawn_in_its_style_while_loading_and_once_ready() {
     let gpu = Gpu::new();
@@ -174,15 +192,14 @@ fn the_room_is_drawn_in_its_style_while_loading_and_once_ready() {
     for style in RoomStyle::ALL {
         blocked.window.set_room_style(style);
         gpu.prepare(&mut blocked.window, SIZE);
-        assert_eq!(blocked.window.room_style(), style);
-        assert!(blocked.window.has_room());
+        assert_drawn_in(&blocked.window, style);
     }
     assert_eq!(status(&blocked.status), Status::Loading);
     let (mut window, shared, _) = blocked.finish_decoding();
     window.set_room_style(RoomStyle::VectorRoom);
     gpu.prepare(&mut window, SIZE);
     assert_eq!(status(&shared), Status::Ready);
-    assert_eq!(window.room_style(), RoomStyle::VectorRoom);
+    assert_drawn_in(&window, RoomStyle::VectorRoom);
 }
 
 #[test]

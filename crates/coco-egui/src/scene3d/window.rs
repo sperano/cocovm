@@ -173,6 +173,12 @@ impl WindowScene {
         self.room_style
     }
 
+    /// The room uniforms the last [`Self::prepare`] wrote to the GPU.
+    #[cfg(test)]
+    pub fn room_uniforms(&self) -> Option<&RoomUniforms> {
+        self.room.as_ref().and_then(RoomBinding::written)
+    }
+
     #[cfg(test)]
     pub fn has_room(&self) -> bool {
         self.room.is_some()

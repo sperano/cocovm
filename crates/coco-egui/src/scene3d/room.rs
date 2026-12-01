@@ -19,7 +19,8 @@ const ROOM_SHADER: &str = include_str!("shaders/room.wgsl");
 pub const FLOOR_Y: f32 = 0.0;
 /// One grid cell, in meters.
 pub const GRID_SPACING: f32 = 0.25;
-/// Half a grid line's width, in cells (8 mm at 0.25 m cells).
+/// Half a grid line's width, in cells (4 mm, for an 8 mm line, at 0.25 m
+/// cells).
 pub const LINE_HALF_WIDTH: f32 = 0.016;
 /// How wide the glow around a line spreads, in cells.
 pub const GLOW_WIDTH: f32 = 0.08;
@@ -40,7 +41,8 @@ pub const ROOM_EYE_MARGIN: f32 = 0.5;
 /// from the opening view (`camera::DEFAULT_YAW`).
 pub const SUN_ELEVATION: f32 = 0.06;
 /// The sun's angular radius, small enough for the opening view to show
-/// all of it above the horizon.
+/// its whole disc; being larger than [`SUN_ELEVATION`], the disc's bottom
+/// dips just under the horizon.
 pub const SUN_RADIUS: f32 = 0.07;
 
 /// A style's colors (linear RGB) and shape.
@@ -289,6 +291,9 @@ fn room_pipeline(
 pub struct RoomBinding {
     buffer: wgpu::Buffer,
     group: wgpu::BindGroup,
+    /// The uniforms [`Self::update`] wrote last.
+    #[cfg(test)]
+    written: Option<RoomUniforms>,
 }
 
 impl RoomBinding {
@@ -307,12 +312,26 @@ impl RoomBinding {
                 resource: buffer.as_entire_binding(),
             }],
         });
-        RoomBinding { buffer, group }
+        RoomBinding {
+            buffer,
+            group,
+            #[cfg(test)]
+            written: None,
+        }
     }
 
     /// Writes this frame's `uniforms`.
-    pub fn update(&self, queue: &wgpu::Queue, uniforms: &RoomUniforms) {
+    pub fn update(&mut self, queue: &wgpu::Queue, uniforms: &RoomUniforms) {
         queue.write_buffer(&self.buffer, 0, bytemuck::bytes_of(uniforms));
+        #[cfg(test)]
+        {
+            self.written = Some(*uniforms);
+        }
+    }
+
+    #[cfg(test)]
+    pub fn written(&self) -> Option<&RoomUniforms> {
+        self.written.as_ref()
     }
 
     /// Records the room into `pass`, over the whole target.
