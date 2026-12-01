@@ -91,7 +91,8 @@ fn every_mount_of_the_installed_full_desk_is_seated() {
     let mut screen = ScreenBinding::default();
     let screen = screen.update(&device, &pipelines, Some(&frame));
     let target = Target::new(&device, &pipelines, [320, 240]);
-    scene.update(&queue, target.aspect());
+    let camera = crate::scene3d::camera::Camera::framing(scene.bounds, target.aspect());
+    scene.update(&queue, &camera, target.aspect());
     let mut encoder = device.create_command_encoder(&Default::default());
     {
         let mut pass = target.begin(&mut encoder, eframe::wgpu::Color::BLACK);

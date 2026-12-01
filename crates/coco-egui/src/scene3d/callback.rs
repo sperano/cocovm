@@ -20,11 +20,11 @@ use eframe::egui::mutex::RwLock;
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor};
 use eframe::wgpu;
 
-use super::SceneSpec;
 use super::model_loader::SceneModels;
 use super::pipelines::{Pipelines, supported_samples};
 use super::screen::ScreenFrame;
 use super::window::{OnStatusChange, Scene3DResources, SharedStatus, Uploaded, WindowScene};
+use super::{RoomStyle, SceneSpec};
 
 /// The key of the next window to open.
 static NEXT_WINDOW: AtomicU64 = AtomicU64::new(0);
@@ -113,12 +113,18 @@ pub struct WindowGuard {
 }
 
 impl WindowGuard {
-    /// This frame's paint callback, for a scene filling `rect` whose
-    /// display shows `screen` (black for `None`).
-    pub fn callback(&self, rect: egui::Rect, screen: Option<ScreenFrame>) -> SceneCallback {
+    /// This frame's paint callback, for a scene filling `rect` in
+    /// `room`, whose display shows `screen` (black for `None`).
+    pub fn callback(
+        &self,
+        rect: egui::Rect,
+        room: RoomStyle,
+        screen: Option<ScreenFrame>,
+    ) -> SceneCallback {
         SceneCallback {
             key: self.key,
             rect,
+            room,
             screen,
         }
     }
@@ -147,6 +153,7 @@ impl Drop for WindowGuard {
 pub struct SceneCallback {
     key: u64,
     rect: egui::Rect,
+    room: RoomStyle,
     screen: Option<ScreenFrame>,
 }
 
@@ -180,6 +187,7 @@ impl CallbackTrait for SceneCallback {
         if let Some(window) = windows.get_mut(&self.key) {
             let size = self.size(screen_descriptor);
             let screen = self.screen.as_ref();
+            window.set_room_style(self.room);
             window.prepare(device, queue, pipelines, egui_encoder, size, screen);
         }
         Vec::new()

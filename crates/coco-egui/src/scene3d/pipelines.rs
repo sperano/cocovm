@@ -1,7 +1,7 @@
 //! The GPU state every 3D window shares: the bind group layouts, the scene
 //! pipelines (one per culling, blending and winding combination) drawing into the
 //! offscreen target, the same set for the display glass showing the
-//! emulated frame, and the composite pipeline copying that target into
+//! emulated frame, the procedural room (`room.rs`), and the composite pipeline copying that target into
 //! egui's render pass. Built once, when the app starts on wgpu.
 
 use std::num::NonZeroU64;
@@ -10,6 +10,7 @@ use eframe::wgpu;
 
 use super::lighting::{FrameUniforms, MaterialUniforms, NodeUniforms};
 use super::model::Vertex;
+use super::room::RoomPipeline;
 use super::screen::ScreenUniforms;
 
 /// The offscreen color target. sRGB, so the scene shader writes linear
@@ -109,6 +110,8 @@ pub struct Pipelines {
     pub composite_layout: wgpu::BindGroupLayout,
     scene: Vec<wgpu::RenderPipeline>,
     screen: Vec<wgpu::RenderPipeline>,
+    /// The room behind the models.
+    pub room: RoomPipeline,
     pub composite: wgpu::RenderPipeline,
     /// Samples the offscreen target at its own size.
     pub composite_sampler: wgpu::Sampler,
@@ -159,6 +162,7 @@ impl Pipelines {
             composite_layout,
             scene,
             screen,
+            room: RoomPipeline::new(device, samples),
             composite,
             composite_sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("scene3d composite"),

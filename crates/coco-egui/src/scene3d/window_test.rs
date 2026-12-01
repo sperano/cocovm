@@ -165,6 +165,35 @@ fn the_glass_shows_each_prepare_s_frame_and_is_black_without_one() {
 }
 
 #[test]
+fn the_room_is_drawn_in_its_style_while_loading_and_once_ready() {
+    let gpu = Gpu::new();
+    let mut blocked = Blocked::new();
+    assert_eq!(blocked.window.room_style(), DEFAULT_ROOM_STYLE);
+    assert!(!blocked.window.has_room());
+    // Every style's draw validates on the noop device, models or not.
+    for style in RoomStyle::ALL {
+        blocked.window.set_room_style(style);
+        gpu.prepare(&mut blocked.window, SIZE);
+        assert_eq!(blocked.window.room_style(), style);
+        assert!(blocked.window.has_room());
+    }
+    assert_eq!(status(&blocked.status), Status::Loading);
+    let (mut window, shared, _) = blocked.finish_decoding();
+    window.set_room_style(RoomStyle::VectorRoom);
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(status(&shared), Status::Ready);
+    assert_eq!(window.room_style(), RoomStyle::VectorRoom);
+}
+
+#[test]
+fn an_empty_area_draws_no_room() {
+    let gpu = Gpu::new();
+    let (mut window, _) = decoded(by_path);
+    gpu.prepare(&mut window, [0, 48]);
+    assert!(!window.has_room());
+}
+
+#[test]
 fn the_target_follows_the_window_size() {
     let gpu = Gpu::new();
     let (mut window, shared) = decoded(by_path);

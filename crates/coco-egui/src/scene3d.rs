@@ -32,6 +32,7 @@ mod lighting;
 mod model;
 mod model_loader;
 mod pipelines;
+mod room;
 mod room_style;
 mod screen;
 mod target;

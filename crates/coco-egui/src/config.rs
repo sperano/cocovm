@@ -227,6 +227,8 @@ pub(crate) struct Config {
     pub(crate) check_for_updates: bool,
     pub(crate) hotkeys: Hotkeys,
     pub(crate) manager_sort: ManagerSort,
+    /// The 3D view's room; a `config.toml` key only, no CLI flag.
+    pub(crate) room_style: RoomStyle,
 }
 
 /// Reads `config.toml`. `path` is `None` when no home directory could be
@@ -322,6 +324,7 @@ pub(crate) fn resolve(cli: Cli, file: FileConfig) -> Config {
             .unwrap_or(DEFAULT_CHECK_FOR_UPDATES),
         hotkeys,
         manager_sort: file.manager_sort.unwrap_or(DEFAULT_MANAGER_SORT),
+        room_style: file.room_style.unwrap_or(DEFAULT_ROOM_STYLE),
     }
 }
 

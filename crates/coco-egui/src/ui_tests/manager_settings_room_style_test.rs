@@ -8,7 +8,7 @@ use crate::scene3d::{DEFAULT_ROOM_STYLE, RoomStyle};
 use crate::*;
 
 use super::harness::*;
-use super::manager_settings::settings_harness;
+use super::manager_settings::{open_vm_entry, settings_harness, settings_harness_with};
 use super::manager_settings_layout_test::scroll_to_end;
 
 /// Open the Settings dialog and scroll to the General tab's 3D view section.
@@ -43,6 +43,36 @@ fn picking_a_room_style_saves_it_and_reopening_shows_it() {
         1,
         "reopening the dialog must show the saved room style"
     );
+}
+
+/// Save switches the room of every open VM window right away, not on
+/// its next launch.
+#[test]
+fn save_applies_the_room_style_to_open_vm_windows() {
+    let dir = TempDir::new("settings-room-style-vms");
+    let mut harness = settings_harness_with(dir.path().join("config.toml"), |app| {
+        app.entries.push(open_vm_entry());
+    });
+    let vm_room = |harness: &ManagerHarness| {
+        let vm = harness.state().entries[0]
+            .vm
+            .as_ref()
+            .expect("the VM stays open");
+        vm.room_style
+    };
+    assert_eq!(vm_room(&harness), DEFAULT_ROOM_STYLE);
+
+    open_room_style(&mut harness);
+    select_combo_at(
+        &mut harness,
+        DEFAULT_ROOM_STYLE.label(),
+        0,
+        RoomStyle::VectorRoom.label(),
+    );
+    click(&mut harness, "Save");
+
+    assert_eq!(harness.state().room_style, RoomStyle::VectorRoom);
+    assert_eq!(vm_room(&harness), RoomStyle::VectorRoom);
 }
 
 #[test]

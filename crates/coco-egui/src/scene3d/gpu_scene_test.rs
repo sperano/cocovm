@@ -231,7 +231,8 @@ fn the_draw_list_records_into_the_offscreen_target() {
     let mut screen = ScreenBinding::default();
     let screen = screen.update(&device, &pipelines, Some(&frame));
     let target = Target::new(&device, &pipelines, [64, 48]);
-    scene.update(&queue, target.aspect());
+    let camera = crate::scene3d::camera::Camera::framing(scene.bounds, target.aspect());
+    scene.update(&queue, &camera, target.aspect());
     let mut encoder = device.create_command_encoder(&Default::default());
     {
         let mut pass = target.begin(&mut encoder, wgpu::Color::BLACK);

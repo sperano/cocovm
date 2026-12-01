@@ -336,6 +336,7 @@ impl ManagerApp {
         }
         welcome.rearm();
         self.hotkeys = live.hotkeys;
+        self.room_style = live.room_style;
         if !self.eou_url_overridden {
             self.eou_url.clone_from(&live.eou_url);
         }
@@ -360,6 +361,7 @@ struct LiveSettings {
     welcome_image_cycle_secs: Option<NonZeroU32>,
     welcome_image_shuffle: bool,
     hotkeys: Hotkeys,
+    room_style: RoomStyle,
     /// Where the New Machine dialog's next NitrOS-9 EOU download comes from.
     eou_url: String,
 }
@@ -373,6 +375,7 @@ impl LiveSettings {
             welcome_image_cycle_secs: NonZeroU32::new(dialog.welcome_image_cycle_secs),
             welcome_image_shuffle: dialog.welcome_image_shuffle,
             hotkeys: dialog.hotkey_editor.hotkeys,
+            room_style: dialog.room_style,
             eou_url: dialog.effective_eou_url(),
         }
     }

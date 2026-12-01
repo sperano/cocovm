@@ -165,6 +165,7 @@ fn file_value_beats_built_in_default() {
         hotkey_load_state_4: hotkey("Cmd+Alt+4"),
         hotkey_save_state_5: hotkey("Cmd+Alt+Shift+5"),
         manager_sort: Some(ManagerSort::NameAsc),
+        room_style: Some(RoomStyle::VectorRoom),
         ..FileConfig::default()
     };
     let config = resolve(bare_cli(), file);
@@ -197,6 +198,7 @@ fn file_value_beats_built_in_default() {
     );
     assert_eq!(config.hotkeys.load_state[0], DEFAULT_HOTKEYS.load_state[0]);
     assert_eq!(config.manager_sort, ManagerSort::NameAsc);
+    assert_eq!(config.room_style, RoomStyle::VectorRoom);
 }
 
 #[test]
@@ -214,6 +216,7 @@ fn built_in_defaults_apply_when_nothing_else_is_set() {
     assert!(config.check_for_updates);
     assert_eq!(config.hotkeys, DEFAULT_HOTKEYS);
     assert_eq!(config.manager_sort, ManagerSort::CreatedDesc);
+    assert_eq!(config.room_style, DEFAULT_ROOM_STYLE);
 }
 
 #[test]

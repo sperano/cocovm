@@ -101,6 +101,7 @@ impl ManagerApp {
             vm.toolbar_icons_only = self.toolbar_icons_only;
             vm.status_bar_icons_only = self.status_bar_icons_only;
             vm.hotkeys = self.hotkeys;
+            vm.room_style = self.room_style;
             vm.view_3d = self.entries[i].def.ui.view_3d;
             let repaint = if ctx.embed_viewports() {
                 ctx.viewport_id()

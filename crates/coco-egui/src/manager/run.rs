@@ -41,6 +41,7 @@ pub fn run(
         check_for_updates,
         hotkeys,
         manager_sort,
+        room_style,
         ..
     } = config;
     #[cfg(target_os = "macos")]
@@ -127,6 +128,7 @@ pub fn run(
             app.status_bar_icons_only = status_bar_icons_only;
             app.status_bar_icons_only_overridden = status_bar_icons_only_overridden;
             app.hotkeys = hotkeys;
+            app.room_style = room_style;
             let welcome = &mut app.welcome_image;
             welcome.images_dir = crate::paths::images_dir();
             welcome.cycle = welcome_image_cycle;

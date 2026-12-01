@@ -383,6 +383,9 @@ pub struct ManagerApp {
     /// Rebindable hotkeys (`hotkeys.rs`): New machine fires here, the rest
     /// are pushed to every open VM window each frame like `toolbar_icons_only`.
     pub(crate) hotkeys: crate::hotkeys::Hotkeys,
+    /// The 3D view's room (`config.rs`), pushed to every open VM window
+    /// each frame like `toolbar_icons_only`.
+    pub(crate) room_style: crate::scene3d::RoomStyle,
     /// Where `config.toml` lives (`run::run`'s own `config_path`), for the
     /// Settings dialog to load and save. `None` when no home directory
     /// exists (`paths::config_dir` docs) — Settings then opens with the
@@ -507,6 +510,7 @@ impl ManagerApp {
             status_bar_icons_only: false,
             status_bar_icons_only_overridden: false,
             hotkeys: crate::hotkeys::Hotkeys::default(),
+            room_style: crate::scene3d::DEFAULT_ROOM_STYLE,
             config_path: None,
             manager_sort,
             sort_error: None,
