@@ -181,13 +181,15 @@ fn is_under(model: &Model, node: usize, ancestor: usize) -> bool {
 
 /// The world-space box around every drawn vertex, `None` when nothing is
 /// drawn. Each mesh goes through its draw node's world matrix, so a
-/// carried sub-assembly counts where it was moved to.
+/// carried sub-assembly counts where it was moved to; a primitive without
+/// indices is not drawn, so its vertices do not count.
 pub fn scene_bounds(models: &[&Model], draws: &[DrawNode]) -> Option<(Vec3, Vec3)> {
     let mut bounds: Option<(Vec3, Vec3)> = None;
     for draw in draws {
         let vertices = models[draw.model].meshes[draw.mesh]
             .primitives
             .iter()
+            .filter(|primitive| !primitive.indices.is_empty())
             .flat_map(|primitive| &primitive.vertices);
         for vertex in vertices {
             let point = draw.world.transform_point3(Vec3::from(vertex.position));

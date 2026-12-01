@@ -59,12 +59,14 @@ pub struct NodeUniforms {
 
 impl NodeUniforms {
     /// The inverse transpose carries normals through a non-uniform scale;
-    /// a singular matrix (a node scaled to nothing) keeps `world` itself.
+    /// a singular matrix (a node scaled to nothing), or one whose inverse
+    /// overflows (a subnormal determinant), keeps `world` itself.
     pub fn new(world: Mat4) -> Self {
-        let normal = if is_singular(world) {
+        let inverse = world.inverse();
+        let normal = if is_singular(world) || !inverse.is_finite() {
             world
         } else {
-            world.inverse().transpose()
+            inverse.transpose()
         };
         NodeUniforms {
             model: world.to_cols_array_2d(),

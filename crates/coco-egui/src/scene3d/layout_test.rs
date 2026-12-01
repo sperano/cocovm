@@ -1,7 +1,7 @@
 use glam::{Mat4, Vec3};
 
 use super::*;
-use crate::scene3d::test_scene::{DRIVES_AT, computer, fd502, multipak, spec};
+use crate::scene3d::test_scene::{DRIVES_AT, computer, fd502, multipak, spec, triangle};
 use crate::scene3d::{Device, Mount, Placement};
 
 const TOLERANCE: f32 = 1e-6;
@@ -191,5 +191,26 @@ fn scene_bounds_cover_every_drawn_mesh_where_it_is_drawn() {
 #[test]
 fn a_scene_without_geometry_has_no_bounds() {
     let models = [multipak()];
-    assert_eq!(scene_bounds(&refs(&models), &[]), None);
+    let models = refs(&models);
+    let placed = [Placed {
+        root: Mat4::IDENTITY,
+        carried: None,
+    }];
+    assert_eq!(scene_bounds(&models, &draw_nodes(&models, &placed)), None);
+}
+
+#[test]
+fn scene_bounds_skip_primitives_that_are_not_drawn() {
+    let mut model = computer();
+    let mut far = triangle([[5.0, 5.0, 5.0], [6.0, 5.0, 5.0], [5.0, 5.0, 6.0]], None);
+    far.indices.clear();
+    model.meshes[0].primitives.push(far);
+    let models = [model];
+    let models = refs(&models);
+    let placed = [Placed {
+        root: Mat4::IDENTITY,
+        carried: None,
+    }];
+    let bounds = scene_bounds(&models, &draw_nodes(&models, &placed));
+    assert_eq!(bounds, Some((Vec3::ZERO, Vec3::new(1.0, 0.0, 1.0))));
 }

@@ -54,6 +54,16 @@ fn a_tiny_but_invertible_scale_still_gets_the_inverse_transpose() {
 }
 
 #[test]
+fn a_subnormal_determinant_keeps_its_world_matrix_for_normals() {
+    // Determinant 1e-42 is subnormal: its inverse overflows to infinity
+    // though the axes stay in proportion.
+    let world = Mat4::from_scale(Vec3::splat(1e-14));
+    assert!(!world.inverse().is_finite());
+    let uniforms = NodeUniforms::new(world);
+    assert_eq!(uniforms.normal, world.to_cols_array_2d());
+}
+
+#[test]
 fn a_node_scaled_to_nothing_keeps_its_world_matrix_for_normals() {
     let world = Mat4::from_scale(Vec3::new(1.0, 0.0, 1.0));
     let uniforms = NodeUniforms::new(world);
