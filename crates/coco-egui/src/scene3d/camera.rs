@@ -1,9 +1,11 @@
-//! The view the scene is drawn from: a camera orbiting a target point,
-//! framed so the whole scene fits the window. Only that fixed framing
-//! exists for now; orbit and zoom controls will drive the same yaw, pitch
-//! and distance.
+//! The view the scene is drawn from: a camera orbiting a target point.
+//! [`Camera::framing`] fits the whole scene in the window and
+//! [`Camera::facing`] a display glass; the orbit controls
+//! (`orbit.rs`) steer the camera between and around them.
 
-use glam::{Mat4, Vec3, camera};
+use std::f32::consts::{PI, TAU};
+
+use glam::{Mat4, Vec2, Vec3, camera};
 
 /// Vertical field of view: a moderate lens, little perspective distortion.
 pub const FOV_Y: f32 = std::f32::consts::FRAC_PI_4;
@@ -55,6 +57,47 @@ impl Camera {
         }
     }
 
+    /// Squarely in front of a display glass within `screen`, at the
+    /// distance where the glass fills the window as far as it can without
+    /// being cropped. Every device faces +Z (`super::FloorSpot`), so the
+    /// camera looks down -Z.
+    pub fn facing((min, max): (Vec3, Vec3), aspect: f32) -> Camera {
+        let center = (min + max) / 2.0;
+        let half = (max - min) / 2.0;
+        let tan_vertical = (FOV_Y / 2.0).tan();
+        let fit = (half.y / tan_vertical).max(half.x / (tan_vertical * aspect));
+        Camera {
+            target: center,
+            yaw: 0.0,
+            pitch: 0.0,
+            // From the front of the glass, not its middle.
+            distance: (fit + half.z).max(f32::EPSILON),
+        }
+    }
+
+    /// `t` of the way (0 to 1) from `self` to `other`: the target in a
+    /// line, the yaw the short way round, the distance at a constant
+    /// rate of change.
+    pub fn blend(&self, other: &Camera, t: f32) -> Camera {
+        let turn = (other.yaw - self.yaw + PI).rem_euclid(TAU) - PI;
+        Camera {
+            target: self.target.lerp(other.target, t),
+            yaw: self.yaw + turn * t,
+            pitch: self.pitch + (other.pitch - self.pitch) * t,
+            distance: self.distance * (other.distance / self.distance).powf(t),
+        }
+    }
+
+    /// The ray through `ndc` (normalized device coordinates, +Y up) of a
+    /// viewport `aspect` wide: its origin on the near plane and its unit
+    /// direction.
+    pub fn ray(&self, aspect: f32, ndc: Vec2) -> (Vec3, Vec3) {
+        let inverse = self.view_proj(aspect).inverse();
+        let near = inverse.project_point3(ndc.extend(0.0));
+        let far = inverse.project_point3(ndc.extend(1.0));
+        (near, (far - near).normalize())
+    }
+
     /// The camera's position in world space.
     pub fn eye(&self) -> Vec3 {
         let (sin_yaw, cos_yaw) = self.yaw.sin_cos();
@@ -72,6 +115,17 @@ impl Camera {
         // DirectX's convention is wgpu's: Z in 0..1, Y up.
         camera::rh::proj::directx::perspective(FOV_Y, aspect, near, far) * view
     }
+}
+
+/// Whether the ray from `origin` along `direction` meets the box
+/// `(min, max)` ahead of its origin (or from inside it).
+pub fn ray_hits_box(origin: Vec3, direction: Vec3, (min, max): (Vec3, Vec3)) -> bool {
+    let inverse = direction.recip();
+    let to_min = (min - origin) * inverse;
+    let to_max = (max - origin) * inverse;
+    let enter = to_min.min(to_max).max_element();
+    let leave = to_min.max(to_max).min_element();
+    enter <= leave && leave >= 0.0
 }
 
 /// Half the narrower field of view: the vertical one, or the horizontal one

@@ -21,9 +21,12 @@ use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor
 use eframe::wgpu;
 
 use super::model_loader::SceneModels;
+use super::orbit::Orbit;
 use super::pipelines::{Pipelines, supported_samples};
 use super::screen::ScreenFrame;
-use super::window::{OnStatusChange, Scene3DResources, SharedStatus, Uploaded, WindowScene};
+use super::window::{
+    OnStatusChange, Scene3DResources, SharedGeometry, SharedStatus, Uploaded, WindowScene,
+};
 use super::{RoomStyle, SceneSpec};
 
 /// The key of the next window to open.
@@ -66,16 +69,17 @@ impl GpuHost {
 
     /// Adds a window drawing `spec` once `models` are decoded; the
     /// renderer writes its progress to `status` and then calls
-    /// `on_status_change`.
+    /// `on_status_change`, and the scene's extent to `geometry`.
     pub fn open(
         &self,
         spec: SceneSpec,
         models: SceneModels<Uploaded>,
         status: SharedStatus,
         on_status_change: OnStatusChange,
+        geometry: SharedGeometry,
     ) -> WindowGuard {
         let key = NEXT_WINDOW.fetch_add(1, Ordering::Relaxed);
-        let window = WindowScene::new(spec, models, status, on_status_change);
+        let window = WindowScene::new(spec, models, status, on_status_change, geometry);
         self.with_resources(|resources| resources.windows.insert(key, window));
         WindowGuard {
             key,
@@ -114,17 +118,20 @@ pub struct WindowGuard {
 
 impl WindowGuard {
     /// This frame's paint callback, for a scene filling `rect` in
-    /// `room`, whose display shows `screen` (black for `None`).
+    /// `room`, seen from `orbit`, whose display shows `screen` (black for
+    /// `None`).
     pub fn callback(
         &self,
         rect: egui::Rect,
         room: RoomStyle,
+        orbit: Orbit,
         screen: Option<ScreenFrame>,
     ) -> SceneCallback {
         SceneCallback {
             key: self.key,
             rect,
             room,
+            orbit,
             screen,
         }
     }
@@ -154,6 +161,7 @@ pub struct SceneCallback {
     key: u64,
     rect: egui::Rect,
     room: RoomStyle,
+    orbit: Orbit,
     screen: Option<ScreenFrame>,
 }
 
@@ -188,6 +196,7 @@ impl CallbackTrait for SceneCallback {
             let size = self.size(screen_descriptor);
             let screen = self.screen.as_ref();
             window.set_room_style(self.room);
+            window.set_orbit(self.orbit);
             window.prepare(device, queue, pipelines, egui_encoder, size, screen);
         }
         Vec::new()

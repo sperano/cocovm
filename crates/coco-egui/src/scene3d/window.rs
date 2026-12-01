@@ -9,10 +9,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use eframe::wgpu;
 
-use super::camera::Camera;
 use super::gpu_scene::GpuScene;
 use super::layout::LayoutError;
 use super::model_loader::{SceneModels, Stage};
+use super::orbit::{Orbit, SceneGeometry};
 use super::pipelines::Pipelines;
 use super::room::{RoomBinding, RoomUniforms};
 use super::screen::{ScreenBinding, ScreenFrame};
@@ -45,6 +45,10 @@ pub type SharedStatus = Arc<Mutex<Status>>;
 /// the new status (the VM window's `request_repaint_of`).
 pub type OnStatusChange = Box<dyn Fn() + Send + Sync>;
 
+/// The geometry a window's renderer publishes once its scene is up, for
+/// the UI's double-click test (`orbit.rs`).
+pub type SharedGeometry = Arc<Mutex<SceneGeometry>>;
+
 /// What the upload makes of a scene's decoded models.
 pub type Uploaded = Result<GpuScene, LayoutError>;
 
@@ -66,8 +70,10 @@ pub struct WindowScene {
     /// Created by the first [`Self::prepare`] that draws.
     room: Option<RoomBinding>,
     room_style: RoomStyle,
+    orbit: Orbit,
     status: SharedStatus,
     on_status_change: OnStatusChange,
+    geometry: SharedGeometry,
 }
 
 impl WindowScene {
@@ -76,6 +82,7 @@ impl WindowScene {
         models: SceneModels<Uploaded>,
         status: SharedStatus,
         on_status_change: OnStatusChange,
+        geometry: SharedGeometry,
     ) -> Self {
         WindowScene {
             spec,
@@ -84,14 +91,21 @@ impl WindowScene {
             screen: ScreenBinding::default(),
             room: None,
             room_style: DEFAULT_ROOM_STYLE,
+            orbit: Orbit::default(),
             status,
             on_status_change,
+            geometry,
         }
     }
 
     /// The room the next [`Self::prepare`] draws.
     pub fn set_room_style(&mut self, style: RoomStyle) {
         self.room_style = style;
+    }
+
+    /// Where the camera of the next [`Self::prepare`] is.
+    pub fn set_orbit(&mut self, orbit: Orbit) {
+        self.orbit = orbit;
     }
 
     /// Renders the room and the scene into the target, sized `size` pixels (recreated
@@ -143,7 +157,9 @@ impl WindowScene {
         }
         let aspect = target.aspect();
         // Without models the room still shows, around an empty scene.
-        let camera = Camera::framing(scene.and_then(|scene| scene.bounds), aspect);
+        let geometry = scene.map(GpuScene::geometry).unwrap_or_default();
+        *self.geometry.lock().unwrap_or_else(PoisonError::into_inner) = geometry;
+        let camera = self.orbit.camera(&geometry, aspect);
         room.update(queue, &RoomUniforms::new(self.room_style, &camera, aspect));
         if let Some(scene) = scene {
             scene.update(queue, &camera, aspect);
@@ -166,6 +182,11 @@ impl WindowScene {
     #[cfg(test)]
     pub fn screen(&self) -> &ScreenBinding {
         &self.screen
+    }
+
+    #[cfg(test)]
+    pub fn orbit(&self) -> Orbit {
+        self.orbit
     }
 
     #[cfg(test)]

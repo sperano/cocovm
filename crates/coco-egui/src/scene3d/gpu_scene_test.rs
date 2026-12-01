@@ -187,6 +187,24 @@ fn bounds_cover_the_placed_models() {
 }
 
 #[test]
+fn the_geometry_holds_the_scene_s_and_the_glass_s_bounds() {
+    let plain = upload(&loaded(computer())).unwrap();
+    assert_eq!(
+        plain.geometry().screen,
+        None,
+        "no glass, nothing to dolly to"
+    );
+    // The glass draws the computer's unit triangle at the computer's root.
+    let scene = upload(&loaded(with_glass(computer()))).unwrap();
+    let geometry = scene.geometry();
+    assert_eq!(geometry.bounds, scene.bounds);
+    assert_eq!(
+        geometry.screen,
+        Some((Vec3::ZERO, Vec3::new(1.0, 0.0, 1.0)))
+    );
+}
+
+#[test]
 fn a_layout_error_fails_the_upload() {
     let mut models = loaded(computer());
     models[1].model.nodes.truncate(1);

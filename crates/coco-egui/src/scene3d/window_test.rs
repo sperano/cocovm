@@ -24,6 +24,7 @@ fn decoded(
         decoded_models(decode),
         status.clone(),
         Box::new(|| ()),
+        SharedGeometry::default(),
     );
     (window, status)
 }
@@ -59,7 +60,13 @@ impl Blocked {
             counter.fetch_add(1, Ordering::SeqCst);
         });
         Blocked {
-            window: WindowScene::new(spec(), models, status.clone(), on_change),
+            window: WindowScene::new(
+                spec(),
+                models,
+                status.clone(),
+                on_change,
+                SharedGeometry::default(),
+            ),
             status,
             changes,
             release,
@@ -200,6 +207,36 @@ fn the_room_is_drawn_in_its_style_while_loading_and_once_ready() {
     gpu.prepare(&mut window, SIZE);
     assert_eq!(status(&shared), Status::Ready);
     assert_drawn_in(&window, RoomStyle::VectorRoom);
+}
+
+fn geometry(window: &WindowScene) -> SceneGeometry {
+    *window.geometry.lock().unwrap()
+}
+
+#[test]
+fn the_camera_follows_the_orbit_around_the_published_geometry() {
+    let gpu = Gpu::new();
+    let mut blocked = Blocked::new();
+    let orbit = Orbit {
+        yaw: -0.7,
+        pitch: 0.4,
+        zoom: 1.5,
+        dolly: 0.0,
+    };
+    blocked.window.set_orbit(orbit);
+    gpu.prepare(&mut blocked.window, SIZE);
+    // Nothing to frame while loading: the empty scene's camera.
+    assert_eq!(geometry(&blocked.window), SceneGeometry::default());
+    let (mut window, _, _) = blocked.finish_decoding();
+    gpu.prepare(&mut window, SIZE);
+    let published = geometry(&window);
+    assert!(published.bounds.is_some(), "the models' extent");
+    // The test models have no display glass.
+    assert_eq!(published.screen, None);
+    let aspect = SIZE[0] as f32 / SIZE[1] as f32;
+    let eye = orbit.camera(&published, aspect).eye();
+    let uniforms = window.room_uniforms().unwrap();
+    assert_eq!(uniforms.eye, eye.extend(1.0).to_array());
 }
 
 #[test]

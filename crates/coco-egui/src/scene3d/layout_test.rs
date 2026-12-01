@@ -214,3 +214,16 @@ fn scene_bounds_skip_primitives_that_are_not_drawn() {
     let bounds = scene_bounds(&models, &draw_nodes(&models, &placed));
     assert_eq!(bounds, Some((Vec3::ZERO, Vec3::new(1.0, 0.0, 1.0))));
 }
+
+#[test]
+fn node_bounds_cover_only_the_named_nodes_where_they_are_drawn() {
+    let models = models();
+    let models = refs(&models);
+    let placed = place(&spec(), &models).unwrap();
+    let draws = draw_nodes(&models, &placed);
+    // The FD-502's drive alone, on its floor spot.
+    let (min, max) = node_bounds(&models, &draws, "drive").unwrap();
+    assert_near(min, Vec3::new(0.44, 0.0, -0.12));
+    assert_near(max, Vec3::new(1.44, 0.0, 0.88));
+    assert_eq!(node_bounds(&models, &draws, "no such node"), None);
+}

@@ -11,16 +11,16 @@ fn def(hardware: &str) -> MachineDef {
     toml::from_str(&text).unwrap()
 }
 
-fn coco3() -> MachineDef {
+pub(super) fn coco3() -> MachineDef {
     def("variant = \"coco3\"\ndisplay = \"rgb\"")
 }
 
 /// A directory no model is in: decoding fails on its first file.
-fn no_models() -> &'static Path {
+pub(super) fn no_models() -> &'static Path {
     Path::new("/nonexistent/cocovm-3d")
 }
 
-fn open(def: &MachineDef, root: Option<&Path>, host: Option<&GpuHost>) -> View3D {
+pub(super) fn open(def: &MachineDef, root: Option<&Path>, host: Option<&GpuHost>) -> View3D {
     let ctx = egui::Context::default();
     View3D::open(def, root, host, &ctx, egui::ViewportId::ROOT)
 }
@@ -33,23 +33,33 @@ fn failed(view: &View3D) -> String {
 }
 
 /// What one frame of `view.show` gave egui.
-struct Shown {
+pub(super) struct Shown {
     shapes: Vec<ClippedShape>,
     rect: egui::Rect,
     /// Whether it asked for another frame right away.
-    repaint: bool,
+    pub repaint: bool,
     pixels_per_point: f32,
 }
 
 /// One frame of `view.show` in a 400×300 window on `ctx`, `screen` on
 /// the glass.
-fn show_on(ctx: &egui::Context, view: &View3D, screen: Option<ScreenImage<'_>>) -> Shown {
+fn show_on(ctx: &egui::Context, view: &mut View3D, screen: Option<ScreenImage<'_>>) -> Shown {
+    show_input(ctx, view, screen, egui::RawInput::default())
+}
+
+/// [`show_on`] with `input`'s events and time.
+pub(super) fn show_input(
+    ctx: &egui::Context,
+    view: &mut View3D,
+    screen: Option<ScreenImage<'_>>,
+    input: egui::RawInput,
+) -> Shown {
     let input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
             egui::vec2(400.0, 300.0),
         )),
-        ..Default::default()
+        ..input
     };
     let mut rect = egui::Rect::NOTHING;
     let mut output = ctx.run_ui(input, |ui| {
@@ -74,7 +84,7 @@ fn show_on(ctx: &egui::Context, view: &View3D, screen: Option<ScreenImage<'_>>) 
 
 /// The shapes `view.show` paints with the machine off, and the area it
 /// took.
-fn shown(view: &View3D) -> (Vec<ClippedShape>, egui::Rect) {
+fn shown(view: &mut View3D) -> (Vec<ClippedShape>, egui::Rect) {
     let shown = show_on(&egui::Context::default(), view, None);
     (shown.shapes, shown.rect)
 }
@@ -142,8 +152,8 @@ fn opening_registers_the_window_and_dropping_frees_it() {
 #[test]
 fn a_loading_scene_fills_the_area_and_says_it_loads() {
     let (host, _, _) = host();
-    let view = open(&coco3(), Some(no_models()), Some(&host));
-    let (shapes, rect) = shown(&view);
+    let mut view = open(&coco3(), Some(no_models()), Some(&host));
+    let (shapes, rect) = shown(&mut view);
     assert_eq!(rect.size(), egui::vec2(400.0, 300.0));
     assert_eq!(callbacks(&shapes), [rect]);
     assert_eq!(texts(&shapes), [LOADING_TEXT]);
@@ -152,17 +162,17 @@ fn a_loading_scene_fills_the_area_and_says_it_loads() {
 #[test]
 fn a_ready_scene_draws_no_text() {
     let (host, _, _) = host();
-    let view = open(&coco3(), Some(no_models()), Some(&host));
+    let mut view = open(&coco3(), Some(no_models()), Some(&host));
     *view.status.lock().unwrap() = Status::Ready;
-    let (shapes, rect) = shown(&view);
+    let (shapes, rect) = shown(&mut view);
     assert_eq!(callbacks(&shapes), [rect]);
     assert_eq!(texts(&shapes), Vec::<String>::new());
 }
 
 #[test]
 fn a_failed_view_shows_its_reason_without_a_callback() {
-    let view = open(&coco3(), Some(no_models()), None);
-    let (shapes, _) = shown(&view);
+    let mut view = open(&coco3(), Some(no_models()), None);
+    let (shapes, _) = shown(&mut view);
     assert!(callbacks(&shapes).is_empty());
     assert_eq!(texts(&shapes), [NO_WGPU_TEXT]);
 }
@@ -171,7 +181,7 @@ const FB_SIZE: [usize; 2] = [640, 225];
 /// The magnification the app sets on a monitor's frame.
 const NEAREST: egui::TextureOptions = egui::TextureOptions::NEAREST;
 /// More passes than egui takes to settle after a change.
-const SETTLE_PASSES: usize = 4;
+pub(super) const SETTLE_PASSES: usize = 4;
 /// A TV's overscan crop, as `display::texture_uv` makes it.
 const CROPPED: egui::Rect = egui::Rect {
     min: egui::pos2(0.05, 0.05),
@@ -191,7 +201,7 @@ impl Rig {
     fn new() -> Self {
         let (host, device, queue) = host();
         let view = open(&coco3(), Some(no_models()), Some(&host));
-        let rig = Rig {
+        let mut rig = Rig {
             host,
             device,
             queue,
@@ -203,7 +213,7 @@ impl Rig {
     }
 
     /// The `coco-fb` texture as the app creates it, `size` big.
-    fn framebuffer(&self, size: [usize; 2]) -> egui::TextureHandle {
+    fn framebuffer(&mut self, size: [usize; 2]) -> egui::TextureHandle {
         let image = egui::ColorImage::filled(size, egui::Color32::BLACK);
         let options = egui::TextureOptions::NEAREST;
         let texture = self.ctx.load_texture("coco-fb", image, options);
@@ -214,9 +224,9 @@ impl Rig {
     /// Runs the view with the machine off until egui stops asking for
     /// frames of its own (after texture changes, a new layout), which
     /// would hide the view's request.
-    fn settle(&self) {
+    fn settle(&mut self) {
         for _ in 0..SETTLE_PASSES {
-            if !show_on(&self.ctx, &self.view, None).repaint {
+            if !show_on(&self.ctx, &mut self.view, None).repaint {
                 return;
             }
         }
@@ -240,8 +250,8 @@ impl Rig {
 
     /// One frame of the view, its callbacks prepared as egui_wgpu does;
     /// whether it asked for another frame.
-    fn frame(&self, screen: Option<ScreenImage<'_>>) -> bool {
-        let shown = show_on(&self.ctx, &self.view, screen);
+    fn frame(&mut self, screen: Option<ScreenImage<'_>>) -> bool {
+        let shown = show_on(&self.ctx, &mut self.view, screen);
         let primitives = self.ctx.tessellate(shown.shapes, shown.pixels_per_point);
         let descriptor = egui_wgpu::ScreenDescriptor {
             size_in_pixels: [400, 300],
@@ -278,14 +288,14 @@ impl Rig {
 
 #[test]
 fn with_the_machine_off_the_glass_is_black_and_nothing_waits() {
-    let rig = Rig::new();
+    let mut rig = Rig::new();
     assert!(!rig.frame(None));
     assert_eq!(rig.glass(), None);
 }
 
 #[test]
 fn the_glass_shows_the_renderer_s_upload_of_the_framebuffer() {
-    let rig = Rig::new();
+    let mut rig = Rig::new();
     let texture = rig.framebuffer(FB_SIZE);
     rig.upload(&texture, NEAREST);
     let screen = ScreenImage {
@@ -299,7 +309,7 @@ fn the_glass_shows_the_renderer_s_upload_of_the_framebuffer() {
 
 #[test]
 fn a_framebuffer_not_uploaded_yet_leaves_the_glass_black_for_one_frame() {
-    let rig = Rig::new();
+    let mut rig = Rig::new();
     let texture = rig.framebuffer(FB_SIZE);
     let screen = ScreenImage {
         texture: &texture,
@@ -319,7 +329,7 @@ fn a_framebuffer_not_uploaded_yet_leaves_the_glass_black_for_one_frame() {
 
 #[test]
 fn a_resized_framebuffer_asks_for_the_frame_that_uploads_it() {
-    let rig = Rig::new();
+    let mut rig = Rig::new();
     let mut texture = rig.framebuffer(FB_SIZE);
     rig.upload(&texture, NEAREST);
     let before = rig.uploaded(&texture, CROPPED);
@@ -346,7 +356,7 @@ fn a_resized_framebuffer_asks_for_the_frame_that_uploads_it() {
 #[test]
 fn a_same_size_filter_change_asks_for_the_frame_that_uploads_it() {
     const LINEAR: egui::TextureOptions = egui::TextureOptions::LINEAR;
-    let rig = Rig::new();
+    let mut rig = Rig::new();
     let mut texture = rig.framebuffer(FB_SIZE);
     rig.upload(&texture, NEAREST);
     let before = rig.uploaded(&texture, CROPPED);
