@@ -90,6 +90,16 @@ unicode-width = "0.2"
 # MIT. Streams the NitrOS-9 EOU release archive (`nitros9.rs`); deflate only,
 # through the `flate2` above. Adds `typed-path` (MIT OR Apache-2.0).
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+# MIT OR Apache-2.0. Parses the 3D asset bundle's GLBs (`scene3d/gltf_decode.rs`,
+# `scene3d/asset_contract.rs`). No `import`: the loader reads the GLB's own
+# binary chunk and decodes the PNG textures through `image`.
+gltf = { version = "1.4", default-features = false, features = ["extras", "names", "utils"] }
+# MIT OR Apache-2.0. Vectors, quaternions and matrices for the 3D models'
+# node transforms (`scene3d/model.rs`).
+glam = "0.34"
+# MIT OR Apache-2.0 OR Zlib. Casts the 3D models' vertices to bytes for the
+# GPU upload (`scene3d/gpu_model.rs`); already in Cargo.lock through egui.
+bytemuck = { version = "1", features = ["derive"] }
 # MIT OR Apache-2.0. Checks the NitrOS-9 EOU archive's digest (`nitros9.rs`);
 # already in Cargo.lock through coco-core.
 sha2 = "0.11"
@@ -105,10 +115,9 @@ perf = []
 debug-ui = []
 
 [dev-dependencies]
-# MIT OR Apache-2.0. Parses the 3D asset bundle's GLBs in the asset contract
-# test (`scene3d/asset_contract.rs`). No `import`: the test reads the GLB's own
-# binary chunk and never decodes textures.
-gltf = { version = "1.4", default-features = false, features = ["extras", "names", "utils"] }
+# MIT OR Apache-2.0. The noop wgpu device the 3D model upload test
+# (`scene3d/gpu_model_test.rs`) runs on; the same crate eframe renders with.
+wgpu = { version = "30", default-features = false, features = ["noop"] }
 egui_kittest = { version = "0.37", features = ["eframe"] }
 test-assets = { package = "cocovm-test-assets", path = "../test-assets" }
 tms7000 = { path = "../tms7000" }

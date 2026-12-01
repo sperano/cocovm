@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::machine_def::tests::TempDir;
+use crate::scene3d::test_glb::{FLOAT, glb};
 use crate::scene3d::{ASSETS_DIR_ENV, assets_root};
 
 /// The keyboard matrix, row by row from PA0, column by column from PB0, as
@@ -34,39 +35,6 @@ const MATRIX: [[&str; 8]; 7] = [
 /// The keys the CoCo 2 lacks, by name.
 const COCO3_ONLY: [&str; 4] = ["ALT", "CTRL", "F1", "F2"];
 const TRAVEL_M: f64 = 0.004;
-const GLB_VERSION: u32 = 2;
-const JSON_CHUNK: u32 = 0x4E4F_534A;
-const BIN_CHUNK: u32 = 0x004E_4942;
-const GLB_HEADER_LEN: usize = 12;
-const CHUNK_HEADER_LEN: usize = 8;
-const FLOAT: u32 = 5126;
-
-/// A binary glTF with `json` and an optional binary chunk.
-fn glb(json: &Value, bin: &[u8]) -> Vec<u8> {
-    let mut text = serde_json::to_vec(json).unwrap();
-    text.resize(text.len().next_multiple_of(4), b' ');
-    let mut bin = bin.to_vec();
-    bin.resize(bin.len().next_multiple_of(4), 0);
-    let bin_chunk = if bin.is_empty() {
-        0
-    } else {
-        CHUNK_HEADER_LEN + bin.len()
-    };
-    let total = GLB_HEADER_LEN + CHUNK_HEADER_LEN + text.len() + bin_chunk;
-    let mut out = Vec::with_capacity(total);
-    out.extend_from_slice(b"glTF");
-    for word in [GLB_VERSION, total as u32, text.len() as u32, JSON_CHUNK] {
-        out.extend_from_slice(&word.to_le_bytes());
-    }
-    out.extend_from_slice(&text);
-    if !bin.is_empty() {
-        out.extend_from_slice(&(bin.len() as u32).to_le_bytes());
-        out.extend_from_slice(&BIN_CHUNK.to_le_bytes());
-        out.extend_from_slice(&bin);
-    }
-    out
-}
-
 /// A model: `children` (name and extras) under one root node.
 fn model(children: &[(&str, Value)]) -> Value {
     let mut nodes: Vec<Value> = children
