@@ -1,0 +1,141 @@
+use eframe::egui_wgpu::RendererOptions;
+
+use super::*;
+use crate::scene3d::test_scene::{EGUI_FORMAT, by_path, decoded_models, device, host, spec};
+use crate::scene3d::window::Status;
+
+fn open(host: &GpuHost) -> WindowGuard {
+    let status = Arc::new(std::sync::Mutex::new(Status::Loading));
+    host.open(spec(), decoded_models(by_path), status)
+}
+
+fn keys(host: &GpuHost) -> Vec<u64> {
+    let renderer = host.renderer().read();
+    let resources = renderer
+        .callback_resources
+        .get::<Scene3DResources>()
+        .unwrap();
+    let mut keys: Vec<u64> = resources.windows.keys().copied().collect();
+    keys.sort_unstable();
+    keys
+}
+
+fn screen(size_in_pixels: [u32; 2], pixels_per_point: f32) -> ScreenDescriptor {
+    ScreenDescriptor {
+        size_in_pixels,
+        pixels_per_point,
+    }
+}
+
+#[test]
+fn each_window_gets_its_own_entry_and_dropping_it_frees_it() {
+    let (host, _, _) = host();
+    assert!(keys(&host).is_empty());
+    let first = open(&host);
+    let second = open(&host);
+    assert_ne!(first.key(), second.key());
+    let mut both = vec![first.key(), second.key()];
+    both.sort_unstable();
+    assert_eq!(keys(&host), both);
+    let kept = second.key();
+    drop(first);
+    assert_eq!(keys(&host), [kept]);
+    drop(second);
+    assert!(keys(&host).is_empty());
+}
+
+#[test]
+fn the_callback_size_is_egui_s_rounded_viewport() {
+    let rect = egui::Rect::from_min_max(egui::pos2(10.3, 20.0), egui::pos2(110.6, 95.2));
+    let callback = SceneCallback { key: 0, rect };
+    // At 2 pixels a point: 21..221 wide, 40..190 high.
+    assert_eq!(callback.size(&screen([1000, 1000], 2.0)), [200, 150]);
+    // Clamped to a screen 150 pixels wide: 21..150.
+    assert_eq!(callback.size(&screen([150, 1000], 2.0)), [129, 150]);
+}
+
+#[test]
+fn prepare_renders_the_window_of_its_key_at_the_viewport_size() {
+    let (host, device, queue) = host();
+    let window = open(&host);
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(40.0, 30.0));
+    let callback = window.callback(rect);
+    let mut encoder = device.create_command_encoder(&Default::default());
+    let mut renderer = host.renderer().write();
+    let screen = screen([800, 600], 1.5);
+    let buffers = callback.prepare(
+        &device,
+        &queue,
+        &screen,
+        &mut encoder,
+        &mut renderer.callback_resources,
+    );
+    assert!(buffers.is_empty(), "recorded into egui's encoder");
+    let resources = renderer
+        .callback_resources
+        .get::<Scene3DResources>()
+        .unwrap();
+    let scene = &resources.windows[&window.key()];
+    assert_eq!(scene.target_size(), Some([60, 45]));
+    drop(renderer);
+    queue.submit([encoder.finish()]);
+}
+
+#[test]
+fn a_callback_for_a_closed_window_does_nothing() {
+    let (host, device, queue) = host();
+    let window = open(&host);
+    let callback = window.callback(egui::Rect::from_min_size(
+        egui::Pos2::ZERO,
+        egui::vec2(40.0, 30.0),
+    ));
+    drop(window);
+    let mut encoder = device.create_command_encoder(&Default::default());
+    let mut renderer = host.renderer().write();
+    callback.prepare(
+        &device,
+        &queue,
+        &screen([800, 600], 1.0),
+        &mut encoder,
+        &mut renderer.callback_resources,
+    );
+    // Not recreated by its late callback.
+    let resources = renderer
+        .callback_resources
+        .get::<Scene3DResources>()
+        .unwrap();
+    assert!(resources.windows.is_empty());
+}
+
+#[test]
+fn without_installed_pipelines_callbacks_and_windows_are_inert() {
+    let (device, queue) = device();
+    let renderer = egui_wgpu::Renderer::new(&device, EGUI_FORMAT, RendererOptions::default());
+    let host = GpuHost {
+        renderer: Arc::new(RwLock::new(renderer)),
+    };
+    let window = open(&host);
+    let callback = window.callback(egui::Rect::from_min_size(
+        egui::Pos2::ZERO,
+        egui::vec2(40.0, 30.0),
+    ));
+    let mut encoder = device.create_command_encoder(&Default::default());
+    let mut renderer = host.renderer().write();
+    let buffers = callback.prepare(
+        &device,
+        &queue,
+        &screen([800, 600], 1.0),
+        &mut encoder,
+        &mut renderer.callback_resources,
+    );
+    assert!(buffers.is_empty());
+    assert!(
+        renderer
+            .callback_resources
+            .get::<Scene3DResources>()
+            .is_none()
+    );
+    drop(renderer);
+    // Dropping the guard finds nothing to remove.
+    drop(window);
+}

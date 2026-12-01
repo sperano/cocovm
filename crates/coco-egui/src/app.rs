@@ -218,6 +218,11 @@ pub(crate) struct CocoApp {
     /// window draws (`manager::vm_windows`): what the Display menu's
     /// "3D view" checkbox shows.
     pub(crate) view_3d: bool,
+    /// The 3D view while [`Self::view_3d`] is set, opened and dropped by
+    /// `manager::vm_windows` as the setting changes; dropping it frees the
+    /// window's GPU resources. [`Self::draw_display`] draws it in place of
+    /// the flat display.
+    pub(crate) scene_3d: Option<crate::scene3d::View3D>,
     /// Set by the Display menu's "3D view" checkbox to the view asked for;
     /// a request like [`Self::pending_suspend`], which
     /// `manager::view_3d_gate::switch_view_3d` checks and records.
@@ -394,6 +399,7 @@ impl CocoApp {
             pending_suspend: false,
             pending_resume: false,
             view_3d: false,
+            scene_3d: None,
             pending_view_3d: None,
             suspended: false,
             drew_suspended: false,

@@ -1,0 +1,347 @@
+//! The GPU state every 3D window shares: the bind group layouts, the scene
+//! pipelines (one per culling and blending combination) drawing into the
+//! offscreen target, and the composite pipeline copying that target into
+//! egui's render pass. Built once, when the app starts on wgpu.
+
+use std::num::NonZeroU64;
+
+use eframe::wgpu;
+
+use super::lighting::{FrameUniforms, MaterialUniforms, NodeUniforms};
+use super::model::Vertex;
+
+/// The offscreen color target. sRGB, so the scene shader writes linear
+/// color and the hardware encodes it.
+pub const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+/// The offscreen target's MSAA sample count where the adapter supports it
+/// for both formats; 1 elsewhere.
+pub const MSAA_SAMPLES: u32 = 4;
+
+const SCENE_SHADER: &str = include_str!("shaders/scene.wgsl");
+const COMPOSITE_SHADER: &str = include_str!("shaders/composite.wgsl");
+
+const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 4] =
+    wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Float32x4];
+
+/// How a primitive is drawn, from its material.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PipelineKey {
+    /// Both faces drawn (glTF `doubleSided`); otherwise back faces culled.
+    pub double_sided: bool,
+    /// Alpha-blended, without depth writes (glTF `BLEND`).
+    pub blend: bool,
+}
+
+impl PipelineKey {
+    const ALL: [PipelineKey; 4] = [
+        PipelineKey::new(false, false),
+        PipelineKey::new(true, false),
+        PipelineKey::new(false, true),
+        PipelineKey::new(true, true),
+    ];
+
+    const fn new(double_sided: bool, blend: bool) -> Self {
+        PipelineKey {
+            double_sided,
+            blend,
+        }
+    }
+
+    const fn index(self) -> usize {
+        self.double_sided as usize | (self.blend as usize) << 1
+    }
+}
+
+/// The shared GPU state.
+pub struct Pipelines {
+    pub frame_layout: wgpu::BindGroupLayout,
+    pub node_layout: wgpu::BindGroupLayout,
+    pub material_layout: wgpu::BindGroupLayout,
+    pub composite_layout: wgpu::BindGroupLayout,
+    scene: Vec<wgpu::RenderPipeline>,
+    pub composite: wgpu::RenderPipeline,
+    /// Samples the offscreen target at its own size.
+    pub composite_sampler: wgpu::Sampler,
+    /// The texture of a material without one: 1×1 opaque white.
+    pub white: wgpu::TextureView,
+    pub white_sampler: wgpu::Sampler,
+    /// The offscreen target's sample count.
+    pub samples: u32,
+}
+
+impl Pipelines {
+    /// Builds the pipelines for egui's `target_format` (its render pass
+    /// has `egui_samples` samples and no depth attachment, eframe's
+    /// default) and an offscreen target with `samples` samples.
+    pub fn new(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        target_format: wgpu::TextureFormat,
+        egui_samples: u32,
+        samples: u32,
+    ) -> Self {
+        let frame_layout =
+            uniform_layout(device, "scene3d frame", size_of::<FrameUniforms>(), false);
+        let node_layout = uniform_layout(device, "scene3d node", size_of::<NodeUniforms>(), true);
+        let material_layout = material_layout(device);
+        let composite_layout = composite_layout(device);
+        let scene_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("scene3d scene"),
+            bind_group_layouts: &[
+                Some(&frame_layout),
+                Some(&node_layout),
+                Some(&material_layout),
+            ],
+            immediate_size: 0,
+        });
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("scene3d scene"),
+            source: wgpu::ShaderSource::Wgsl(SCENE_SHADER.into()),
+        });
+        let scene = PipelineKey::ALL
+            .iter()
+            .map(|&key| scene_pipeline(device, &scene_layout, &module, key, samples))
+            .collect();
+        let composite = composite_pipeline(device, &composite_layout, target_format, egui_samples);
+        Pipelines {
+            frame_layout,
+            node_layout,
+            material_layout,
+            composite_layout,
+            scene,
+            composite,
+            composite_sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("scene3d composite"),
+                ..Default::default()
+            }),
+            white: white_texture(device, queue),
+            white_sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("scene3d white"),
+                ..Default::default()
+            }),
+            samples,
+        }
+    }
+
+    pub fn scene(&self, key: PipelineKey) -> &wgpu::RenderPipeline {
+        &self.scene[key.index()]
+    }
+}
+
+/// [`MSAA_SAMPLES`] when the adapter can multisample both offscreen
+/// formats with it, else 1.
+pub fn supported_samples(adapter: &wgpu::Adapter) -> u32 {
+    let flags = |format| adapter.get_texture_format_features(format).flags;
+    samples_for(flags(COLOR_FORMAT), flags(DEPTH_FORMAT))
+}
+
+/// [`supported_samples`] from the color and depth formats' features.
+pub fn samples_for(
+    color: wgpu::TextureFormatFeatureFlags,
+    depth: wgpu::TextureFormatFeatureFlags,
+) -> u32 {
+    if color.sample_count_supported(MSAA_SAMPLES) && depth.sample_count_supported(MSAA_SAMPLES) {
+        MSAA_SAMPLES
+    } else {
+        1
+    }
+}
+
+fn uniform_layout(
+    device: &wgpu::Device,
+    label: &str,
+    size: usize,
+    dynamic: bool,
+) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some(label),
+        entries: &[uniform_entry(0, size, dynamic)],
+    })
+}
+
+fn uniform_entry(binding: u32, size: usize, dynamic: bool) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: dynamic,
+            min_binding_size: NonZeroU64::new(size as u64),
+        },
+        count: None,
+    }
+}
+
+fn texture_entries(first: u32) -> [wgpu::BindGroupLayoutEntry; 2] {
+    [
+        wgpu::BindGroupLayoutEntry {
+            binding: first,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        },
+        wgpu::BindGroupLayoutEntry {
+            binding: first + 1,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+            count: None,
+        },
+    ]
+}
+
+fn material_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let [texture, sampler] = texture_entries(1);
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("scene3d material"),
+        entries: &[
+            uniform_entry(0, size_of::<MaterialUniforms>(), false),
+            texture,
+            sampler,
+        ],
+    })
+}
+
+fn composite_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("scene3d composite"),
+        entries: &texture_entries(0),
+    })
+}
+
+fn scene_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+    key: PipelineKey,
+    samples: u32,
+) -> wgpu::RenderPipeline {
+    let blend = if key.blend {
+        wgpu::BlendState::ALPHA_BLENDING
+    } else {
+        wgpu::BlendState::REPLACE
+    };
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("scene3d scene"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some("vs_main"),
+            compilation_options: Default::default(),
+            buffers: &[Some(wgpu::VertexBufferLayout {
+                array_stride: size_of::<Vertex>() as wgpu::BufferAddress,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &VERTEX_ATTRIBUTES,
+            })],
+        },
+        primitive: wgpu::PrimitiveState {
+            cull_mode: (!key.double_sided).then_some(wgpu::Face::Back),
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: DEPTH_FORMAT,
+            depth_write_enabled: Some(!key.blend),
+            depth_compare: Some(wgpu::CompareFunction::Less),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+        multisample: wgpu::MultisampleState {
+            count: samples,
+            ..Default::default()
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some("fs_main"),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: COLOR_FORMAT,
+                blend: Some(blend),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+fn composite_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    target_format: wgpu::TextureFormat,
+    egui_samples: u32,
+) -> wgpu::RenderPipeline {
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("scene3d composite"),
+        source: wgpu::ShaderSource::Wgsl(COMPOSITE_SHADER.into()),
+    });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("scene3d composite"),
+        bind_group_layouts: &[Some(layout)],
+        immediate_size: 0,
+    });
+    let encode_srgb = if target_format.is_srgb() { 0.0 } else { 1.0 };
+    let constants = [("ENCODE_SRGB", encode_srgb)];
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("scene3d composite"),
+        layout: Some(&pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: Some("vs_main"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState {
+            count: egui_samples.max(1),
+            ..Default::default()
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: Some("fs_main"),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &constants,
+                ..Default::default()
+            },
+            targets: &[Some(wgpu::ColorTargetState {
+                format: target_format,
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+fn white_texture(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureView {
+    use wgpu::util::DeviceExt;
+    let texture = device.create_texture_with_data(
+        queue,
+        &wgpu::TextureDescriptor {
+            label: Some("scene3d white"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: super::gpu_model::TEXTURE_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        },
+        wgpu::util::TextureDataOrder::LayerMajor,
+        &[u8::MAX; 4],
+    );
+    texture.create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+#[cfg(test)]
+#[path = "pipelines_test.rs"]
+mod tests;

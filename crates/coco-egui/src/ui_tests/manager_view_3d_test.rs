@@ -154,3 +154,44 @@ fn the_window_checkbox_follows_a_switch() {
         assert_eq!(entry.vm.as_ref().unwrap().view_3d, on);
     }
 }
+
+/// A switch to 3D opens the window's scene view, its GPU resources in the
+/// renderer; the switch back drops them, and so does closing the window.
+#[test]
+fn the_scene_view_lives_while_the_window_is_in_3d() {
+    let assets = machine_def::tests::TempDir::new("ui-scene-assets");
+    for asset in [scene3d::Asset::CoCo3, scene3d::Asset::CM8] {
+        let dir = assets.path().join(asset.id());
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("model.glb"), b"glTF").unwrap();
+    }
+    let (host, _device, _queue) = scene3d::test_host();
+    let mut harness = manager_harness(None, vec![sample_entry("rgb-3d", "RGB 3D")]);
+    harness.state_mut().assets_3d_dir = Some(assets.path().to_path_buf());
+    harness.state_mut().gpu_3d = Some(host.clone());
+    click(&mut harness, "RGB 3D");
+    click(&mut harness, "Start");
+    let scene_open = |harness: &ManagerHarness| {
+        harness.state().entries[0]
+            .vm
+            .as_ref()
+            .is_some_and(|vm| vm.scene_3d.is_some())
+    };
+    assert!(!scene_open(&harness));
+
+    for on in [true, false, true] {
+        harness.state_mut().entries[0]
+            .vm
+            .as_mut()
+            .unwrap()
+            .pending_view_3d = Some(on);
+        // The switch, then the frame that mirrors it into the window.
+        harness.step();
+        harness.step();
+        assert_eq!(scene_open(&harness), on);
+        assert_eq!(host.open_windows(), usize::from(on));
+    }
+
+    harness.state_mut().close_vm_window(0);
+    assert_eq!(host.open_windows(), 0);
+}

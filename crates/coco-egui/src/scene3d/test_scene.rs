@@ -1,0 +1,230 @@
+//! Hand-built models and scenes for the renderer's tests, and the noop
+//! wgpu device they upload to (it validates every call and draws nothing).
+
+use eframe::wgpu;
+use glam::Vec3;
+use serde_json::{Map, Value};
+
+use super::model::{Material, Mesh, Model, Node, Primitive, Transform, Vertex};
+use super::pipelines::{MSAA_SAMPLES, Pipelines};
+use super::{
+    Asset, CARTRIDGE_EDGE_PORT, CARTRIDGE_SLOT_PORT, Device, FD502_CONTROLLER_NODE, FloorSpot,
+    Mount, Placement, PortRef, Role, SceneSpec,
+};
+
+/// egui_wgpu's usual surface format: not sRGB.
+pub const EGUI_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
+
+pub fn device() -> (wgpu::Device, wgpu::Queue) {
+    wgpu::Device::noop(&wgpu::DeviceDescriptor::default())
+}
+
+pub fn pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Pipelines {
+    Pipelines::new(device, queue, EGUI_FORMAT, 1, MSAA_SAMPLES)
+}
+
+/// A node at `translation` under `parent`.
+pub fn node(name: &str, parent: Option<usize>, translation: Vec3) -> Node {
+    Node {
+        name: name.to_string(),
+        parent,
+        children: Vec::new(),
+        local: Transform {
+            translation,
+            ..Transform::IDENTITY
+        },
+        mesh: None,
+        extras: Map::new(),
+    }
+}
+
+/// A `Port | <port>` empty at `translation` under `parent`.
+pub fn port(port: &str, parent: usize, translation: Vec3) -> Node {
+    let mut node = node(&format!("Port | {port}"), Some(parent), translation);
+    node.extras
+        .insert("port".to_string(), Value::String(port.to_string()));
+    node
+}
+
+/// A node drawing `mesh`.
+pub fn mesh_node(name: &str, parent: Option<usize>, translation: Vec3, mesh: usize) -> Node {
+    Node {
+        mesh: Some(mesh),
+        ..node(name, parent, translation)
+    }
+}
+
+/// One triangle with `material`, its corners at `points`.
+pub fn triangle(points: [[f32; 3]; 3], material: Option<usize>) -> Primitive {
+    Primitive {
+        vertices: points
+            .iter()
+            .map(|&position| Vertex {
+                position,
+                normal: [0.0, 1.0, 0.0],
+                uv: [0.0; 2],
+                color: [1.0; 4],
+            })
+            .collect(),
+        indices: vec![0, 1, 2],
+        material,
+    }
+}
+
+/// A one-triangle mesh spanning 0..1 on X and Z, at y = 0.
+pub fn unit_mesh(material: Option<usize>) -> Mesh {
+    Mesh {
+        primitives: vec![triangle(
+            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+            material,
+        )],
+    }
+}
+
+pub fn material(double_sided: bool, alpha: super::model::AlphaMode) -> Material {
+    Material {
+        name: "m".to_string(),
+        double_sided,
+        alpha,
+        ..Material::DEFAULT
+    }
+}
+
+/// The computer: its cartridge slot at (0.2, 0.05, 0.1) and a body mesh.
+pub fn computer() -> Model {
+    Model {
+        nodes: vec![
+            node("coco", None, Vec3::ZERO),
+            port(CARTRIDGE_SLOT_PORT, 0, Vec3::new(0.2, 0.05, 0.1)),
+            mesh_node("body", Some(0), Vec3::ZERO, 0),
+        ],
+        roots: vec![0],
+        meshes: vec![unit_mesh(None)],
+        ..Model::default()
+    }
+}
+
+/// The Multi-Pak: its edge at (-0.1, 0, 0) and slot 1 at (0.05, 0.02, -0.1).
+pub fn multipak() -> Model {
+    Model {
+        nodes: vec![
+            node("mpi", None, Vec3::ZERO),
+            port(CARTRIDGE_EDGE_PORT, 0, Vec3::new(-0.1, 0.0, 0.0)),
+            port("slot 1", 0, Vec3::new(0.05, 0.02, -0.1)),
+        ],
+        roots: vec![0],
+        ..Model::default()
+    }
+}
+
+/// The FD-502: the controller assembly at (-0.3, 0, 0) holding the card
+/// edge 0.01 above it and the controller's mesh (node 3); the drive's mesh
+/// (node 4) hangs off the root.
+pub fn fd502() -> Model {
+    Model {
+        nodes: vec![
+            node("fd502", None, Vec3::ZERO),
+            node(FD502_CONTROLLER_NODE, Some(0), Vec3::new(-0.3, 0.0, 0.0)),
+            port(CARTRIDGE_EDGE_PORT, 1, Vec3::new(0.0, 0.01, 0.0)),
+            mesh_node("controller", Some(1), Vec3::ZERO, 0),
+            mesh_node("drive", Some(0), Vec3::ZERO, 0),
+        ],
+        roots: vec![0],
+        meshes: vec![unit_mesh(None)],
+        ..Model::default()
+    }
+}
+
+pub const DRIVES_AT: FloorSpot = FloorSpot { x: 0.44, z: -0.12 };
+
+/// The computer on the origin, a Multi-Pak in its slot and the FD-502
+/// controller in the Multi-Pak's slot 1, with its drive at [`DRIVES_AT`];
+/// the models of [`computer`], [`multipak`] and [`fd502`], in that order.
+pub fn spec() -> SceneSpec {
+    let device = |role, asset, placement| Device {
+        role,
+        asset,
+        placement,
+    };
+    SceneSpec {
+        devices: vec![
+            device(
+                Role::Computer,
+                Asset::CoCo3,
+                Placement::Floor(FloorSpot { x: 0.0, z: 0.0 }),
+            ),
+            device(Role::MultiPak, Asset::MultiPak, Placement::Mounted),
+            device(Role::Drives, Asset::FD502, Placement::Floor(DRIVES_AT)),
+        ],
+        mounts: vec![
+            Mount {
+                plug: PortRef {
+                    role: Role::MultiPak,
+                    port: CARTRIDGE_EDGE_PORT,
+                },
+                socket: PortRef {
+                    role: Role::Computer,
+                    port: CARTRIDGE_SLOT_PORT,
+                },
+                carries: None,
+            },
+            Mount {
+                plug: PortRef {
+                    role: Role::Drives,
+                    port: CARTRIDGE_EDGE_PORT,
+                },
+                socket: PortRef {
+                    role: Role::MultiPak,
+                    port: "slot 1",
+                },
+                carries: Some(FD502_CONTROLLER_NODE),
+            },
+        ],
+    }
+}
+
+/// The test scene's requests: each device's asset, its id as the path.
+pub fn requests() -> Vec<(Asset, std::path::PathBuf)> {
+    spec()
+        .devices
+        .iter()
+        .map(|device| (device.asset, std::path::PathBuf::from(device.asset.id())))
+        .collect()
+}
+
+/// [`spec`]'s model for each of [`requests`]' paths.
+pub fn by_path(path: &std::path::Path) -> Result<Model, super::gltf_decode::LoadError> {
+    Ok(match path.to_str().unwrap() {
+        "trs80-coco3" => computer(),
+        "tandy-multipak" => multipak(),
+        _ => fd502(),
+    })
+}
+
+/// [`requests`] decoded by `decode`, once decoding is done.
+pub fn decoded_models(
+    decode: impl Fn(&std::path::Path) -> Result<Model, super::gltf_decode::LoadError>
+    + Sync
+    + Send
+    + 'static,
+) -> super::model_loader::SceneModels<super::window::Uploaded> {
+    let (done, finished) = std::sync::mpsc::channel();
+    let models = super::model_loader::SceneModels::spawn_with(
+        requests(),
+        move || done.send(()).unwrap(),
+        decode,
+    );
+    finished.recv().unwrap();
+    models
+}
+
+/// A [`super::GpuHost`] on an egui_wgpu renderer of the noop device, the
+/// pipelines installed.
+pub fn host() -> (super::GpuHost, wgpu::Device, wgpu::Queue) {
+    let (device, queue) = device();
+    let options = eframe::egui_wgpu::RendererOptions::default();
+    let renderer = eframe::egui_wgpu::Renderer::new(&device, EGUI_FORMAT, options);
+    let renderer = std::sync::Arc::new(eframe::egui::mutex::RwLock::new(renderer));
+    let host = super::GpuHost::with_pipelines(renderer, pipelines(&device, &queue));
+    (host, device, queue)
+}

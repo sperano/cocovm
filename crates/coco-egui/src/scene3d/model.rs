@@ -103,7 +103,7 @@ impl Material {
 }
 
 /// [`Material::DEFAULT`] with a `'static` address to lend out.
-static DEFAULT_MATERIAL: Material = Material::DEFAULT;
+pub static DEFAULT_MATERIAL: Material = Material::DEFAULT;
 
 /// A glTF texture: an image and how it is sampled.
 #[derive(Debug, Clone, Copy, PartialEq)]

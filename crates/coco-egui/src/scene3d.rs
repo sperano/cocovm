@@ -1,9 +1,10 @@
-//! The 3D view's scene composition: which device models a machine definition
-//! puts on the floor, and how they mount into each other. Pure data, no GPU:
-//! the renderer resolves each [`PortRef`] against the `Port | <name>` empties
-//! of the loaded models (looked up by their `port` extra), so placements come
-//! from the assets, not from coordinates here. Only the floor spots of the
-//! free-standing devices are set here.
+//! The 3D view. This file is its scene composition: which device models a
+//! machine definition puts on the floor, and how they mount into each other.
+//! Pure data, no GPU: the renderer (`layout.rs`) resolves each [`PortRef`]
+//! against the `Port | <name>` empties of the loaded models (looked up by
+//! their `port` extra), so placements come from the assets, not from
+//! coordinates here. Only the floor spots of the free-standing devices are
+//! set here. The renderer draws through egui_wgpu (`callback.rs`, `view.rs`).
 //!
 //! The asset ids and port names are those of the cocovm-3d-assets
 //! repository; the floor spots start from its `desk-scene/layout.json`,
@@ -20,20 +21,35 @@ use crate::machine_def::{
 #[cfg(test)]
 mod asset_contract;
 mod blender;
+mod callback;
+mod camera;
 mod gltf_decode;
 mod gpu_model;
+mod gpu_scene;
 mod launch_check;
+mod layout;
+mod lighting;
 mod model;
 mod model_loader;
+mod pipelines;
 mod room_style;
+mod target;
 #[cfg(test)]
 mod test_glb;
+#[cfg(test)]
+mod test_scene;
+#[cfg(test)]
+pub(crate) use test_scene::host as test_host;
 mod unsupported;
+mod view;
+mod window;
 
+pub(crate) use callback::GpuHost;
 pub(crate) use launch_check::asset_installed;
 pub use launch_check::{ASSETS_DIR_ENV, ASSETS_SUBDIR, LaunchError, assets_root, check_launch};
 pub(crate) use room_style::{DEFAULT_ROOM_STYLE, RoomStyle};
 pub use unsupported::{CartridgeKind, Component, Printer, Side, Unsupported};
+pub(crate) use view::View3D;
 
 /// A device model in the 3D asset bundle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

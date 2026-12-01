@@ -64,6 +64,7 @@ pub fn run(
         viewport,
         ..Default::default()
     };
+    let egui_samples = u32::from(options.multisampling);
     let machines_dir = machine_def::machines_dir();
     let artifacts_root = machine_def::artifacts_root();
     if let Some(dir) = machines_dir.as_deref()
@@ -155,6 +156,10 @@ pub fn run(
             );
             app.assets_3d_dir =
                 crate::scene3d::assets_root(assets_3d_override, crate::paths::assets_dir());
+            app.gpu_3d = creation
+                .wgpu_render_state
+                .as_ref()
+                .map(|state| crate::scene3d::GpuHost::install(state, egui_samples));
             app.templates = TemplateState::new(template_dirs);
             app.eou_url = eou_url;
             app.eou_url_overridden = eou_url_overridden;

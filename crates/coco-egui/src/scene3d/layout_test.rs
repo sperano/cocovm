@@ -1,0 +1,198 @@
+use glam::{Mat4, Vec3};
+
+use super::*;
+use crate::scene3d::test_scene::{DRIVES_AT, computer, fd502, multipak, spec};
+use crate::scene3d::{Device, Mount, Placement};
+
+const TOLERANCE: f32 = 1e-6;
+
+fn models() -> [Model; 3] {
+    [computer(), multipak(), fd502()]
+}
+
+fn refs(models: &[Model]) -> Vec<&Model> {
+    models.iter().collect()
+}
+
+fn translation(matrix: Mat4) -> Vec3 {
+    matrix.transform_point3(Vec3::ZERO)
+}
+
+fn assert_near(actual: Vec3, expected: Vec3) {
+    assert!(
+        actual.abs_diff_eq(expected, TOLERANCE),
+        "{actual} is not {expected}"
+    );
+}
+
+#[test]
+fn floor_devices_stand_on_their_spots() {
+    let models = models();
+    let placed = place(&spec(), &refs(&models)).unwrap();
+    assert_eq!(placed[0].root, Mat4::IDENTITY);
+    assert_near(translation(placed[2].root), Vec3::new(0.44, 0.0, -0.12));
+}
+
+#[test]
+fn a_mounted_device_brings_its_plug_onto_the_socket() {
+    let models = models();
+    let placed = place(&spec(), &refs(&models)).unwrap();
+    // The slot at (0.2, 0.05, 0.1) less the edge at (-0.1, 0, 0).
+    assert_near(translation(placed[1].root), Vec3::new(0.3, 0.05, 0.1));
+    assert_eq!(placed[1].carried, None);
+}
+
+#[test]
+fn a_carried_assembly_moves_from_its_floor_spot_into_the_socket() {
+    let models = models();
+    let placed = place(&spec(), &refs(&models)).unwrap();
+    let carried = placed[2].carried.unwrap();
+    assert_eq!(carried.node, 1);
+    // Slot 1 is at (0.35, 0.07, 0.0) in the world; the edge sits at
+    // (0.44 - 0.3, 0.01, -0.12) before the move.
+    assert_near(carried.offset, Vec3::new(0.21, 0.06, 0.12));
+}
+
+#[test]
+fn draw_nodes_move_only_the_carried_subtree() {
+    let models = models();
+    let models = refs(&models);
+    let placed = place(&spec(), &models).unwrap();
+    let draws = draw_nodes(&models, &placed);
+    let at: Vec<(usize, Vec3)> = draws
+        .iter()
+        .map(|draw| (draw.model, translation(draw.world)))
+        .collect();
+    assert_eq!(
+        at.len(),
+        3,
+        "the computer's body and the FD-502's two meshes"
+    );
+    assert_eq!(at[0], (0, Vec3::ZERO));
+    // The controller's mesh lands where the edge's assembly went: slot 1
+    // less the edge's 0.01 height.
+    assert_eq!(at[1].0, 2);
+    assert_near(at[1].1, Vec3::new(0.35, 0.06, 0.0));
+    // The drive stays on its floor spot.
+    assert_eq!(at[2].0, 2);
+    assert_near(at[2].1, Vec3::new(DRIVES_AT.x, 0.0, DRIVES_AT.z));
+    assert!(draws.iter().all(|draw| draw.mesh == 0));
+}
+
+#[test]
+fn a_missing_port_is_named_with_its_asset() {
+    let mut models = models();
+    models[0].nodes.truncate(1);
+    models[0]
+        .nodes
+        .push(crate::scene3d::test_scene::node("x", Some(0), Vec3::ZERO));
+    let error = place(&spec(), &refs(&models)).unwrap_err();
+    assert_eq!(
+        error,
+        LayoutError::NoPort {
+            asset: Asset::CoCo3,
+            port: "cartridge slot"
+        }
+    );
+    assert_eq!(
+        error.to_string(),
+        "3D model trs80-coco3 has no port \"cartridge slot\""
+    );
+}
+
+#[test]
+fn a_missing_carried_node_is_named_with_its_asset() {
+    let mut models = models();
+    models[2].nodes[1].name = "renamed".to_string();
+    let error = place(&spec(), &refs(&models)).unwrap_err();
+    assert_eq!(
+        error,
+        LayoutError::NoNode {
+            asset: Asset::FD502,
+            node: "FD-502 Controller | move assembly"
+        }
+    );
+    assert_eq!(
+        error.to_string(),
+        "3D model tandy-fd502 has no node \"FD-502 Controller | move assembly\""
+    );
+}
+
+#[test]
+fn a_mount_into_an_absent_device_fails() {
+    let models = models();
+    let mut spec = spec();
+    spec.mounts[0].socket.role = Role::Display;
+    let error = place(&spec, &refs(&models)).unwrap_err();
+    assert_eq!(error, LayoutError::NoDevice(Role::Display));
+    assert_eq!(error.to_string(), "the scene has no Display");
+}
+
+#[test]
+fn a_mounted_device_no_mount_places_fails() {
+    let models = models();
+    let mut spec = spec();
+    spec.mounts.clear();
+    let error = place(&spec, &refs(&models)).unwrap_err();
+    assert_eq!(error, LayoutError::Unplaced(Role::MultiPak));
+    assert_eq!(error.to_string(), "nothing places the MultiPak");
+}
+
+#[test]
+fn a_socket_used_before_its_device_is_placed_fails() {
+    let models = models();
+    let mut spec = spec();
+    spec.mounts.reverse();
+    assert_eq!(
+        place(&spec, &refs(&models)),
+        Err(LayoutError::Unplaced(Role::MultiPak))
+    );
+}
+
+#[test]
+fn carrying_from_a_device_not_on_the_floor_fails() {
+    let models = models();
+    let mut spec = spec();
+    spec.devices[2].placement = Placement::Mounted;
+    assert_eq!(
+        place(&spec, &refs(&models)),
+        Err(LayoutError::Unplaced(Role::Drives))
+    );
+}
+
+#[test]
+fn a_floor_only_scene_has_no_mounts_to_resolve() {
+    let models = [computer()];
+    let spec = SceneSpec {
+        devices: vec![Device {
+            role: Role::Computer,
+            asset: Asset::CoCo3,
+            placement: Placement::Floor(crate::scene3d::FloorSpot { x: 1.0, z: 2.0 }),
+        }],
+        mounts: Vec::<Mount>::new(),
+    };
+    let placed = place(&spec, &refs(&models)).unwrap();
+    assert_near(translation(placed[0].root), Vec3::new(1.0, 0.0, 2.0));
+}
+
+#[test]
+fn scene_bounds_cover_every_placed_model() {
+    let models = models();
+    let models = refs(&models);
+    let placed = place(&spec(), &models).unwrap();
+    let (min, max) = scene_bounds(&models, &placed).unwrap();
+    // The computer's unit triangle at the origin, and the FD-502's two
+    // (modeled at its root and at -0.3 on X) on its floor spot.
+    assert_near(min, Vec3::new(0.0, 0.0, -0.12));
+    assert_near(max, Vec3::new(1.44, 0.0, 1.0));
+}
+
+#[test]
+fn a_scene_without_geometry_has_no_bounds() {
+    let models = [multipak()];
+    let placed = [Placed {
+        root: Mat4::IDENTITY,
+        carried: None,
+    }];
+    assert_eq!(scene_bounds(&refs(&models), &placed), None);
+}

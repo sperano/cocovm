@@ -102,6 +102,12 @@ impl ManagerApp {
             vm.status_bar_icons_only = self.status_bar_icons_only;
             vm.hotkeys = self.hotkeys;
             vm.view_3d = self.entries[i].def.ui.view_3d;
+            let repaint = if ctx.embed_viewports() {
+                ctx.viewport_id()
+            } else {
+                viewport_id
+            };
+            self.sync_scene_3d(i, &mut vm, ctx, repaint);
             let close_requested = if ctx.embed_viewports() {
                 embedded_vm_window(ctx, &mut vm, &name, window_session, suspended)
             } else {
@@ -136,6 +142,31 @@ impl ManagerApp {
         // Focuses the first failed row across the batch; on success the
         // window flips to display-only on its own next frame.
         self.focus_first_failed_row(&acted);
+    }
+
+    /// Opens `vm`'s 3D view when its machine is set to 3D and drops it
+    /// (freeing its GPU resources) when not. The view is composed when it
+    /// opens; `repaint` is the viewport it draws in.
+    fn sync_scene_3d(
+        &self,
+        index: usize,
+        vm: &mut crate::CocoApp,
+        ctx: &egui::Context,
+        repaint: egui::ViewportId,
+    ) {
+        match (vm.view_3d, vm.scene_3d.is_some()) {
+            (true, false) => {
+                vm.scene_3d = Some(crate::scene3d::View3D::open(
+                    &self.entries[index].def,
+                    self.assets_3d_dir.as_deref(),
+                    self.gpu_3d.as_ref(),
+                    ctx,
+                    repaint,
+                ));
+            }
+            (false, true) => vm.scene_3d = None,
+            _ => {}
+        }
     }
 
     /// The VM window's close box: the power switch for a Running machine

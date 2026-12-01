@@ -264,9 +264,26 @@ impl CocoApp {
         }
     }
 
-    /// The CoCo display: the letterboxed 4:3 framebuffer
-    /// texture. Requires [`Self::step_emulation`] to have already run this frame.
+    /// The CoCo display: the 3D scene while [`Self::scene_3d`] is open,
+    /// else the letterboxed 4:3 framebuffer texture. Requires
+    /// [`Self::step_emulation`] to have already run this frame.
     pub(crate) fn draw_display(&mut self, ui: &mut egui::Ui) {
+        let rect = match &self.scene_3d {
+            Some(scene) => scene.show(ui),
+            None => self.draw_flat_display(ui),
+        };
+        if self.suspended && suspended_overlay(ui, rect) {
+            self.pending_resume = true;
+        }
+        // Remembered for `drive_joysticks` next frame (pointer → joystick axes,
+        // mouse fire gating).
+        self.display_rect = rect;
+        self.display_layer = ui.layer_id();
+    }
+
+    /// The flat display: the framebuffer texture, letterboxed to 4:3.
+    /// Returns where it went.
+    fn draw_flat_display(&self, ui: &mut egui::Ui) -> egui::Rect {
         let tex = self.texture.as_ref().unwrap();
         let aspect = TARGET_ASPECT;
         // Largest 4:3 rect that fits the panel, centered (letterboxed).
@@ -281,13 +298,7 @@ impl CocoApp {
         let sized = egui::load::SizedTexture::new(tex.id(), rect.size());
         let uv = crate::display::texture_uv(self.display, self.tv);
         ui.put(rect, egui::Image::new(sized).uv(uv));
-        if self.suspended && suspended_overlay(ui, rect) {
-            self.pending_resume = true;
-        }
-        // Remembered for `drive_joysticks` next frame (pointer → joystick axes,
-        // mouse fire gating).
-        self.display_rect = rect;
-        self.display_layer = ui.layer_id();
+        rect
     }
 
     /// The full app window for one frame: emulation step, every menu/toolbar/

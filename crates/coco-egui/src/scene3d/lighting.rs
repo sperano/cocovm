@@ -1,0 +1,85 @@
+//! The scene's lights and the per-frame uniforms the scene shader reads:
+//! a warm key light from the upper front left, a cool dimmer fill from the
+//! right and a flat ambient term. Surfaces are lit Lambert-style, base
+//! color (material × texture × vertex color) times the summed light; no
+//! PBR terms.
+
+use glam::{Mat4, Vec3};
+
+/// Toward the key light, from the upper front left (world space).
+pub const KEY_DIRECTION: Vec3 = Vec3::new(-0.5, 1.0, 0.7);
+/// Linear RGB, slightly warm.
+pub const KEY_COLOR: Vec3 = Vec3::new(0.85, 0.82, 0.76);
+/// Toward the fill light, low on the right, softening the key's shadows.
+pub const FILL_DIRECTION: Vec3 = Vec3::new(0.8, 0.3, 0.4);
+/// Linear RGB, slightly cool and about a third of the key.
+pub const FILL_COLOR: Vec3 = Vec3::new(0.26, 0.28, 0.32);
+/// Linear RGB, so faces turned from both lights keep their color.
+pub const AMBIENT_COLOR: Vec3 = Vec3::new(0.22, 0.22, 0.24);
+
+/// `struct Frame` of `scene.wgsl`: every `vec3` padded to a `vec4`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct FrameUniforms {
+    pub view_proj: [[f32; 4]; 4],
+    pub key_direction: [f32; 4],
+    pub key_color: [f32; 4],
+    pub fill_direction: [f32; 4],
+    pub fill_color: [f32; 4],
+    pub ambient: [f32; 4],
+}
+
+impl FrameUniforms {
+    /// This frame's uniforms for a camera's `view_proj`; the lights are
+    /// fixed in the world, their directions normalized here once.
+    pub fn new(view_proj: Mat4) -> Self {
+        FrameUniforms {
+            view_proj: view_proj.to_cols_array_2d(),
+            key_direction: KEY_DIRECTION.normalize().extend(0.0).to_array(),
+            key_color: KEY_COLOR.extend(0.0).to_array(),
+            fill_direction: FILL_DIRECTION.normalize().extend(0.0).to_array(),
+            fill_color: FILL_COLOR.extend(0.0).to_array(),
+            ambient: AMBIENT_COLOR.extend(0.0).to_array(),
+        }
+    }
+}
+
+/// `struct Node` of `scene.wgsl`: a mesh node's world transform and the
+/// matrix its normals go through.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct NodeUniforms {
+    pub model: [[f32; 4]; 4],
+    pub normal: [[f32; 4]; 4],
+}
+
+impl NodeUniforms {
+    /// The inverse transpose carries normals through a non-uniform scale;
+    /// a singular matrix (a node scaled to nothing) keeps `world` itself.
+    pub fn new(world: Mat4) -> Self {
+        let normal = if world.determinant().abs() > f32::EPSILON {
+            world.inverse().transpose()
+        } else {
+            world
+        };
+        NodeUniforms {
+            model: world.to_cols_array_2d(),
+            normal: normal.to_cols_array_2d(),
+        }
+    }
+}
+
+/// `struct Material` of `scene.wgsl`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct MaterialUniforms {
+    /// Linear RGBA factor.
+    pub base_color: [f32; 4],
+    /// Fragments with less alpha are discarded; 0 discards nothing.
+    pub alpha_cutoff: f32,
+    pub _padding: [f32; 3],
+}
+
+#[cfg(test)]
+#[path = "lighting_test.rs"]
+mod tests;
