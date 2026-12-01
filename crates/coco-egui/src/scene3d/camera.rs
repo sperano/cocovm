@@ -1,6 +1,7 @@
 //! The view the scene is drawn from: a camera orbiting a target point,
-//! framed at first so the whole scene fits the window. The orbit and zoom
-//! controls drive the same yaw, pitch and distance.
+//! framed so the whole scene fits the window. Only that fixed framing
+//! exists for now; orbit and zoom controls will drive the same yaw, pitch
+//! and distance.
 
 use glam::{Mat4, Vec3, camera};
 

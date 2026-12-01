@@ -4,7 +4,7 @@
 //! color (material × texture × vertex color) times the summed light; no
 //! PBR terms.
 
-use glam::{Mat4, Vec3};
+use glam::{Mat3, Mat4, Vec3};
 
 /// Toward the key light, from the upper front left (world space).
 pub const KEY_DIRECTION: Vec3 = Vec3::new(-0.5, 1.0, 0.7);
@@ -16,6 +16,10 @@ pub const FILL_DIRECTION: Vec3 = Vec3::new(0.8, 0.3, 0.4);
 pub const FILL_COLOR: Vec3 = Vec3::new(0.26, 0.28, 0.32);
 /// Linear RGB, so faces turned from both lights keep their color.
 pub const AMBIENT_COLOR: Vec3 = Vec3::new(0.22, 0.22, 0.24);
+/// A matrix whose determinant is at most this fraction of the volume its
+/// axes would span at right angles is treated as singular: the ratio does
+/// not depend on the scale, so a tiny but sound node still inverts.
+const SINGULAR_RATIO: f32 = f32::EPSILON;
 
 /// `struct Frame` of `scene.wgsl`: every `vec3` padded to a `vec4`.
 #[repr(C)]
@@ -57,16 +61,25 @@ impl NodeUniforms {
     /// The inverse transpose carries normals through a non-uniform scale;
     /// a singular matrix (a node scaled to nothing) keeps `world` itself.
     pub fn new(world: Mat4) -> Self {
-        let normal = if world.determinant().abs() > f32::EPSILON {
-            world.inverse().transpose()
-        } else {
+        let normal = if is_singular(world) {
             world
+        } else {
+            world.inverse().transpose()
         };
         NodeUniforms {
             model: world.to_cols_array_2d(),
             normal: normal.to_cols_array_2d(),
         }
     }
+}
+
+/// Whether `world`'s linear part collapses space: its determinant measured
+/// against the product of its axes' lengths (Hadamard's bound), not
+/// against a fixed epsilon that a small scale alone would fall under.
+fn is_singular(world: Mat4) -> bool {
+    let linear = Mat3::from_mat4(world);
+    let volume = linear.x_axis.length() * linear.y_axis.length() * linear.z_axis.length();
+    linear.determinant().abs() <= volume * SINGULAR_RATIO
 }
 
 /// `struct Material` of `scene.wgsl`.

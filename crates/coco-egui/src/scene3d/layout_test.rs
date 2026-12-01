@@ -176,23 +176,20 @@ fn a_floor_only_scene_has_no_mounts_to_resolve() {
 }
 
 #[test]
-fn scene_bounds_cover_every_placed_model() {
+fn scene_bounds_cover_every_drawn_mesh_where_it_is_drawn() {
     let models = models();
     let models = refs(&models);
     let placed = place(&spec(), &models).unwrap();
-    let (min, max) = scene_bounds(&models, &placed).unwrap();
-    // The computer's unit triangle at the origin, and the FD-502's two
-    // (modeled at its root and at -0.3 on X) on its floor spot.
+    let (min, max) = scene_bounds(&models, &draw_nodes(&models, &placed)).unwrap();
+    // The computer's unit triangle at the origin, the FD-502's drive on
+    // its floor spot, and its controller carried up to slot 1 at y 0.06
+    // (counted at its modeled height, 0, the top would be 0).
     assert_near(min, Vec3::new(0.0, 0.0, -0.12));
-    assert_near(max, Vec3::new(1.44, 0.0, 1.0));
+    assert_near(max, Vec3::new(1.44, 0.06, 1.0));
 }
 
 #[test]
 fn a_scene_without_geometry_has_no_bounds() {
     let models = [multipak()];
-    let placed = [Placed {
-        root: Mat4::IDENTITY,
-        carried: None,
-    }];
-    assert_eq!(scene_bounds(&refs(&models), &placed), None);
+    assert_eq!(scene_bounds(&refs(&models), &[]), None);
 }

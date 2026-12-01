@@ -10,7 +10,7 @@ use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use super::SceneSpec;
 use super::camera::Camera;
 use super::gpu_model::GpuModel;
-use super::layout::{self, LayoutError};
+use super::layout::{self, DrawNode, LayoutError};
 use super::lighting::{FrameUniforms, MaterialUniforms, NodeUniforms};
 use super::model::{AlphaMode, DEFAULT_MATERIAL, Material, Model};
 use super::model_loader::LoadedModel;
@@ -63,12 +63,7 @@ impl GpuScene {
             node_bytes.resize(offset as usize, 0);
             node_bytes.extend_from_slice(bytemuck::bytes_of(&NodeUniforms::new(node.world)));
             let node_offset = u32::try_from(offset).expect("node buffer fits u32 offsets");
-            draws.extend(mesh_draws(
-                models[node.model],
-                node.model,
-                node.mesh,
-                node_offset,
-            ));
+            draws.extend(mesh_draws(models[node.model], node, node_offset));
         }
         // Opaque and masked first, so blended surfaces see their depth.
         draws.sort_by_key(|draw| draw.key.blend);
@@ -92,7 +87,7 @@ impl GpuScene {
             frame,
             nodes_group: nodes_group(device, pipelines, &node_bytes),
             draws,
-            bounds: layout::scene_bounds(&models, &placed),
+            bounds: layout::scene_bounds(&models, &draw_nodes),
         })
     }
 
@@ -123,9 +118,10 @@ impl GpuScene {
 }
 
 /// The draws of one mesh node, one per primitive.
-fn mesh_draws(model: &Model, model_index: usize, mesh: usize, node_offset: u32) -> Vec<Draw> {
+fn mesh_draws(model: &Model, node: &DrawNode, node_offset: u32) -> Vec<Draw> {
     let default_material = model.materials.len();
-    model.meshes[mesh]
+    let mirrored = node.world.determinant() < 0.0;
+    model.meshes[node.mesh]
         .primitives
         .iter()
         .enumerate()
@@ -134,8 +130,8 @@ fn mesh_draws(model: &Model, model_index: usize, mesh: usize, node_offset: u32) 
             let material = model.material(primitive);
             Draw {
                 node_offset,
-                model: model_index,
-                mesh,
+                model: node.model,
+                mesh: node.mesh,
                 primitive: index,
                 material: primitive
                     .material
@@ -144,6 +140,7 @@ fn mesh_draws(model: &Model, model_index: usize, mesh: usize, node_offset: u32) 
                 key: PipelineKey {
                     double_sided: material.double_sided,
                     blend: material.alpha == AlphaMode::Blend,
+                    mirrored,
                 },
             }
         })

@@ -36,6 +36,11 @@ pub enum Status {
 /// The status a window's renderer writes and its UI reads.
 pub type SharedStatus = Arc<Mutex<Status>>;
 
+/// Run when the renderer changes the status. The UI drew this frame's
+/// text before the paint callback ran, so it needs another frame to show
+/// the new status (the VM window's `request_repaint_of`).
+pub type OnStatusChange = Box<dyn Fn() + Send + Sync>;
+
 /// What the upload makes of a scene's decoded models.
 pub type Uploaded = Result<GpuScene, LayoutError>;
 
@@ -54,15 +59,22 @@ pub struct WindowScene {
     models: Mutex<SceneModels<Uploaded>>,
     target: Option<Target>,
     status: SharedStatus,
+    on_status_change: OnStatusChange,
 }
 
 impl WindowScene {
-    pub fn new(spec: SceneSpec, models: SceneModels<Uploaded>, status: SharedStatus) -> Self {
+    pub fn new(
+        spec: SceneSpec,
+        models: SceneModels<Uploaded>,
+        status: SharedStatus,
+        on_status_change: OnStatusChange,
+    ) -> Self {
         WindowScene {
             spec,
             models: Mutex::new(models),
             target: None,
             status,
+            on_status_change,
         }
     }
 
@@ -103,7 +115,9 @@ impl WindowScene {
             } => (Status::Failed(error.to_string()), None),
             Stage::Failed(error) => (Status::Failed(error.to_string()), None),
         };
-        set_status(&self.status, status);
+        if set_status(&self.status, status) {
+            (self.on_status_change)();
+        }
         if let Some(scene) = scene {
             scene.update(queue, target.aspect());
         }
@@ -127,11 +141,14 @@ impl WindowScene {
     }
 }
 
-fn set_status(shared: &SharedStatus, status: Status) {
+/// Stores `status`; whether it differs from the one it replaced.
+fn set_status(shared: &SharedStatus, status: Status) -> bool {
     let mut current = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    if *current != status {
+    let changed = *current != status;
+    if changed {
         *current = status;
     }
+    changed
 }
 
 #[cfg(test)]

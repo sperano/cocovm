@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use eframe::wgpu;
@@ -18,8 +19,60 @@ fn decoded(
     decode: impl Fn(&Path) -> Result<Model, LoadError> + Sync + Send + 'static,
 ) -> (WindowScene, SharedStatus) {
     let status = Arc::new(Mutex::new(Status::Loading));
-    let window = WindowScene::new(spec(), decoded_models(decode), status.clone());
+    let window = WindowScene::new(
+        spec(),
+        decoded_models(decode),
+        status.clone(),
+        Box::new(|| ()),
+    );
     (window, status)
+}
+
+/// A window whose decoders all wait for the returned sender to go; the
+/// receiver hears when decoding is done. It counts its status changes.
+struct Blocked {
+    window: WindowScene,
+    status: SharedStatus,
+    changes: Arc<AtomicUsize>,
+    release: mpsc::Sender<()>,
+    finished: mpsc::Receiver<()>,
+}
+
+impl Blocked {
+    fn new() -> Self {
+        let (release, released) = mpsc::channel::<()>();
+        let released = Mutex::new(released);
+        let (done, finished) = mpsc::channel();
+        let models = SceneModels::spawn_with(
+            requests(),
+            move || done.send(()).unwrap(),
+            move |path| {
+                // Every decoder waits for the test's go (or its hang-up).
+                let _ = released.lock().unwrap().recv();
+                by_path(path)
+            },
+        );
+        let status = Arc::new(Mutex::new(Status::Loading));
+        let changes = Arc::new(AtomicUsize::new(0));
+        let counter = changes.clone();
+        let on_change = Box::new(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+        Blocked {
+            window: WindowScene::new(spec(), models, status.clone(), on_change),
+            status,
+            changes,
+            release,
+            finished,
+        }
+    }
+
+    /// Lets every decoder finish and waits until decoding is done.
+    fn finish_decoding(self) -> (WindowScene, SharedStatus, Arc<AtomicUsize>) {
+        drop(self.release);
+        self.finished.recv().unwrap();
+        (self.window, self.status, self.changes)
+    }
 }
 
 /// One noop device and its pipelines, for every `prepare` of a window.
@@ -60,27 +113,27 @@ fn status(shared: &SharedStatus) -> Status {
 #[test]
 fn the_scene_is_loading_until_its_models_decode() {
     let gpu = Gpu::new();
-    let (release, released) = mpsc::channel::<()>();
-    let released = Mutex::new(released);
-    let (done, finished) = mpsc::channel();
-    let models = SceneModels::spawn_with(
-        requests(),
-        move || done.send(()).unwrap(),
-        move |path| {
-            // Every decoder waits for the test's go (or its hang-up).
-            let _ = released.lock().unwrap().recv();
-            by_path(path)
-        },
-    );
-    let shared = Arc::new(Mutex::new(Status::Loading));
-    let mut window = WindowScene::new(spec(), models, shared.clone());
-    gpu.prepare(&mut window, SIZE);
-    assert_eq!(status(&shared), Status::Loading);
-    assert_eq!(window.target_size(), Some(SIZE));
-    drop(release);
-    finished.recv().unwrap();
+    let mut blocked = Blocked::new();
+    gpu.prepare(&mut blocked.window, SIZE);
+    assert_eq!(status(&blocked.status), Status::Loading);
+    assert_eq!(blocked.window.target_size(), Some(SIZE));
+    let (mut window, shared, _) = blocked.finish_decoding();
     gpu.prepare(&mut window, SIZE);
     assert_eq!(status(&shared), Status::Ready);
+}
+
+#[test]
+fn only_a_status_change_asks_for_another_frame() {
+    let gpu = Gpu::new();
+    let mut blocked = Blocked::new();
+    gpu.prepare(&mut blocked.window, SIZE);
+    // Still loading, as the window opened: nothing new to show.
+    assert_eq!(blocked.changes.load(Ordering::SeqCst), 0);
+    let (mut window, _, changes) = blocked.finish_decoding();
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(changes.load(Ordering::SeqCst), 1);
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(changes.load(Ordering::SeqCst), 1);
 }
 
 #[test]
@@ -95,13 +148,16 @@ fn the_target_follows_the_window_size() {
 }
 
 #[test]
-fn an_empty_area_drops_the_target_and_draws_nothing() {
+fn an_empty_area_drops_the_target_and_polls_nothing() {
     let gpu = Gpu::new();
-    let (mut window, shared) = decoded(by_path);
-    gpu.prepare(&mut window, SIZE);
+    let mut blocked = Blocked::new();
+    gpu.prepare(&mut blocked.window, SIZE);
+    let (mut window, shared, _) = blocked.finish_decoding();
     gpu.prepare(&mut window, [0, 48]);
     assert_eq!(window.target_size(), None);
-    // Nothing polled: the status stays what it was.
+    // Decoded but not polled: a poll would have made it Ready.
+    assert_eq!(status(&shared), Status::Loading);
+    gpu.prepare(&mut window, SIZE);
     assert_eq!(status(&shared), Status::Ready);
 }
 
@@ -139,7 +195,8 @@ fn a_scene_that_cannot_be_laid_out_fails_with_the_reason() {
 }
 
 #[test]
-fn paint_composites_into_an_egui_pass() {
+fn paint_records_a_composite_pass_wgpu_accepts() {
+    // Validation only: the noop device draws nothing to read back.
     let (device, queue) = device();
     let pipelines = pipelines(&device, &queue);
     let (mut window, _) = decoded(by_path);

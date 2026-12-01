@@ -32,10 +32,32 @@ fn the_noop_device_rejects_an_invalid_shader() {
 }
 
 #[test]
-fn each_key_has_its_own_pipeline_slot() {
-    let mut indices: Vec<usize> = PipelineKey::ALL.iter().map(|key| key.index()).collect();
-    indices.sort_unstable();
-    assert_eq!(indices, [0, 1, 2, 3]);
+fn every_key_sits_at_its_own_index() {
+    for (slot, key) in PipelineKey::ALL.iter().enumerate() {
+        assert_eq!(key.index(), slot, "{key:?}");
+    }
+    let key = |double_sided, blend, mirrored| PipelineKey {
+        double_sided,
+        blend,
+        mirrored,
+    };
+    assert_eq!(key(false, false, false).index(), 0);
+    assert_eq!(key(true, false, false).index(), 1);
+    assert_eq!(key(false, true, false).index(), 2);
+    assert_eq!(key(false, false, true).index(), 4);
+    assert_eq!(key(true, true, true).index(), 7);
+}
+
+#[test]
+fn mirrored_keys_wind_their_front_faces_clockwise() {
+    for key in PipelineKey::ALL {
+        let expected = if key.mirrored {
+            wgpu::FrontFace::Cw
+        } else {
+            wgpu::FrontFace::Ccw
+        };
+        assert_eq!(key.front_face(), expected, "{key:?}");
+    }
 }
 
 #[test]

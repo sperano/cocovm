@@ -22,7 +22,7 @@ use eframe::wgpu;
 use super::SceneSpec;
 use super::model_loader::SceneModels;
 use super::pipelines::{Pipelines, supported_samples};
-use super::window::{Scene3DResources, SharedStatus, Uploaded, WindowScene};
+use super::window::{OnStatusChange, Scene3DResources, SharedStatus, Uploaded, WindowScene};
 
 /// The key of the next window to open.
 static NEXT_WINDOW: AtomicU64 = AtomicU64::new(0);
@@ -62,15 +62,18 @@ impl GpuHost {
         GpuHost { renderer }
     }
 
-    /// Adds a window drawing `spec` once `models` are decoded.
+    /// Adds a window drawing `spec` once `models` are decoded; the
+    /// renderer writes its progress to `status` and then calls
+    /// `on_status_change`.
     pub fn open(
         &self,
         spec: SceneSpec,
         models: SceneModels<Uploaded>,
         status: SharedStatus,
+        on_status_change: OnStatusChange,
     ) -> WindowGuard {
         let key = NEXT_WINDOW.fetch_add(1, Ordering::Relaxed);
-        let window = WindowScene::new(spec, models, status);
+        let window = WindowScene::new(spec, models, status, on_status_change);
         self.with_resources(|resources| resources.windows.insert(key, window));
         WindowGuard {
             key,

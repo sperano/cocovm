@@ -179,36 +179,24 @@ fn is_under(model: &Model, node: usize, ancestor: usize) -> bool {
     false
 }
 
-/// The world-space box around every placed model, `None` when no model has
-/// geometry. Each model's own box is transformed corner by corner, so a
-/// carried sub-assembly counts where it was modeled.
-pub fn scene_bounds(models: &[&Model], placed: &[Placed]) -> Option<(Vec3, Vec3)> {
+/// The world-space box around every drawn vertex, `None` when nothing is
+/// drawn. Each mesh goes through its draw node's world matrix, so a
+/// carried sub-assembly counts where it was moved to.
+pub fn scene_bounds(models: &[&Model], draws: &[DrawNode]) -> Option<(Vec3, Vec3)> {
     let mut bounds: Option<(Vec3, Vec3)> = None;
-    for (model, placed) in models.iter().zip(placed) {
-        let Some((min, max)) = model.bounds() else {
-            continue;
-        };
-        for corner in corners(min, max) {
-            let point = placed.root.transform_point3(corner);
+    for draw in draws {
+        let vertices = models[draw.model].meshes[draw.mesh]
+            .primitives
+            .iter()
+            .flat_map(|primitive| &primitive.vertices);
+        for vertex in vertices {
+            let point = draw.world.transform_point3(Vec3::from(vertex.position));
             let (low, high) = bounds.get_or_insert((point, point));
             *low = low.min(point);
             *high = high.max(point);
         }
     }
     bounds
-}
-
-fn corners(min: Vec3, max: Vec3) -> [Vec3; 8] {
-    [
-        Vec3::new(min.x, min.y, min.z),
-        Vec3::new(max.x, min.y, min.z),
-        Vec3::new(min.x, max.y, min.z),
-        Vec3::new(max.x, max.y, min.z),
-        Vec3::new(min.x, min.y, max.z),
-        Vec3::new(max.x, min.y, max.z),
-        Vec3::new(min.x, max.y, max.z),
-        Vec3::new(max.x, max.y, max.z),
-    ]
 }
 
 #[cfg(test)]

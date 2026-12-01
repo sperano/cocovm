@@ -44,6 +44,16 @@ fn normals_stay_perpendicular_under_a_non_uniform_scale() {
 }
 
 #[test]
+fn a_tiny_but_invertible_scale_still_gets_the_inverse_transpose() {
+    // Determinant 1e-8, under f32::EPSILON, yet nothing collapses.
+    let world = Mat4::from_scale(Vec3::new(1e-4, 1e-4, 1.0)) * Mat4::from_rotation_y(0.3);
+    let uniforms = NodeUniforms::new(world);
+    let normal_matrix = Mat4::from_cols_array_2d(&uniforms.normal);
+    assert_eq!(normal_matrix, world.inverse().transpose());
+    assert_ne!(normal_matrix, world);
+}
+
+#[test]
 fn a_node_scaled_to_nothing_keeps_its_world_matrix_for_normals() {
     let world = Mat4::from_scale(Vec3::new(1.0, 0.0, 1.0));
     let uniforms = NodeUniforms::new(world);

@@ -34,7 +34,9 @@ pub struct View3D {
 
 impl View3D {
     /// Opens the 3D view of `def` with the models under `assets_root`.
-    /// Decoding repaints `viewport` (the VM window) when it finishes.
+    /// Decoding repaints `viewport` (the VM window) when it finishes, and
+    /// the renderer again when it changes the status, so the text the
+    /// previous frame drew does not stay up.
     pub fn open(
         def: &MachineDef,
         assets_root: Option<&Path>,
@@ -62,10 +64,13 @@ impl View3D {
             .iter()
             .map(|device| (device.asset, model_path(root, device.asset)))
             .collect();
-        let ctx = ctx.clone();
-        let models = SceneModels::spawn(requests, move || ctx.request_repaint_of(viewport));
+        let repaint = {
+            let ctx = ctx.clone();
+            move || ctx.request_repaint_of(viewport)
+        };
+        let models = SceneModels::spawn(requests, repaint.clone());
         View3D {
-            window: Some(host.open(spec, models, status.clone())),
+            window: Some(host.open(spec, models, status.clone(), Box::new(repaint))),
             status,
         }
     }

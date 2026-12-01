@@ -6,7 +6,7 @@ use crate::scene3d::window::Status;
 
 fn open(host: &GpuHost) -> WindowGuard {
     let status = Arc::new(std::sync::Mutex::new(Status::Loading));
-    host.open(spec(), decoded_models(by_path), status)
+    host.open(spec(), decoded_models(by_path), status, Box::new(|| ()))
 }
 
 fn keys(host: &GpuHost) -> Vec<u64> {
@@ -77,6 +77,34 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size() {
         .unwrap();
     let scene = &resources.windows[&window.key()];
     assert_eq!(scene.target_size(), Some([60, 45]));
+    drop(renderer);
+    queue.submit([encoder.finish()]);
+}
+
+#[test]
+fn a_callback_prepares_its_own_window_among_several() {
+    let (host, device, queue) = host();
+    let first = open(&host);
+    let second = open(&host);
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(40.0, 30.0));
+    let mut encoder = device.create_command_encoder(&Default::default());
+    let mut renderer = host.renderer().write();
+    second.callback(rect).prepare(
+        &device,
+        &queue,
+        &screen([800, 600], 1.5),
+        &mut encoder,
+        &mut renderer.callback_resources,
+    );
+    let resources = renderer
+        .callback_resources
+        .get::<Scene3DResources>()
+        .unwrap();
+    assert_eq!(resources.windows[&first.key()].target_size(), None);
+    assert_eq!(
+        resources.windows[&second.key()].target_size(),
+        Some([60, 45])
+    );
     drop(renderer);
     queue.submit([encoder.finish()]);
 }

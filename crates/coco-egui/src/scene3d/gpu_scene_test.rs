@@ -56,7 +56,27 @@ fn key(double_sided: bool, blend: bool) -> PipelineKey {
     PipelineKey {
         double_sided,
         blend,
+        mirrored: false,
     }
+}
+
+/// [`loaded`] with the FD-502's drive (node 4) mirrored on X.
+fn with_mirrored_drive(computer: Model) -> Vec<LoadedModel> {
+    let mut models = loaded(computer);
+    models[2].model.nodes[4].local.scale = Vec3::new(-1.0, 1.0, 1.0);
+    models
+}
+
+#[test]
+fn a_mirrored_node_draws_with_a_mirrored_key() {
+    let scene = upload(&with_mirrored_drive(computer())).unwrap();
+    let mirrored: Vec<(usize, bool)> = scene
+        .draws
+        .iter()
+        .map(|draw| (draw.model, draw.key.mirrored))
+        .collect();
+    // The computer's body, the FD-502's controller, then its drive.
+    assert_eq!(mirrored, [(0, false), (2, false), (2, true)]);
 }
 
 #[test]
@@ -112,7 +132,7 @@ fn bounds_cover_the_placed_models() {
     let scene = upload(&loaded(computer())).unwrap();
     let (min, max) = scene.bounds.unwrap();
     assert!(min.abs_diff_eq(Vec3::new(0.0, 0.0, -0.12), 1e-6));
-    assert!(max.abs_diff_eq(Vec3::new(1.44, 0.0, 1.0), 1e-6));
+    assert!(max.abs_diff_eq(Vec3::new(1.44, 0.06, 1.0), 1e-6));
 }
 
 #[test]
@@ -142,13 +162,17 @@ fn material_uniforms_discard_only_below_a_mask_cutoff() {
 }
 
 #[test]
-fn the_scene_records_into_the_offscreen_target() {
-    // Validation (bind groups, offsets, pipelines against the pass)
-    // panics on the noop device if anything mismatches.
+fn the_draw_list_records_into_the_offscreen_target() {
+    // Validation (bind groups, offsets, pipelines against the pass, the
+    // mirrored drive's clockwise pipeline included) panics on the noop
+    // device if anything mismatches; it draws nothing to read back.
     let (device, queue) = device();
     let pipelines = pipelines(&device, &queue);
-    let models = loaded(textured_computer());
+    let models = with_mirrored_drive(textured_computer());
     let scene = GpuScene::upload(&device, &queue, &pipelines, &spec(), &models).unwrap();
+    // The computer's five non-empty primitives and the FD-502's two meshes.
+    assert_eq!(scene.draws.len(), 7);
+    assert!(scene.draws.iter().any(|draw| draw.key.mirrored));
     let target = Target::new(&device, &pipelines, [64, 48]);
     scene.update(&queue, target.aspect());
     let mut encoder = device.create_command_encoder(&Default::default());

@@ -1,5 +1,5 @@
 //! The GPU state every 3D window shares: the bind group layouts, the scene
-//! pipelines (one per culling and blending combination) drawing into the
+//! pipelines (one per culling, blending and winding combination) drawing into the
 //! offscreen target, and the composite pipeline copying that target into
 //! egui's render pass. Built once, when the app starts on wgpu.
 
@@ -24,32 +24,65 @@ const COMPOSITE_SHADER: &str = include_str!("shaders/composite.wgsl");
 const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 4] =
     wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Float32x4];
 
-/// How a primitive is drawn, from its material.
+/// How a primitive is drawn, from its material and its node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PipelineKey {
     /// Both faces drawn (glTF `doubleSided`); otherwise back faces culled.
     pub double_sided: bool,
     /// Alpha-blended, without depth writes (glTF `BLEND`).
     pub blend: bool,
+    /// The node's world matrix mirrors (negative determinant), which
+    /// reverses the triangles' winding: glTF then has the front faces
+    /// wind clockwise.
+    pub mirrored: bool,
 }
 
 impl PipelineKey {
-    const ALL: [PipelineKey; 4] = [
-        PipelineKey::new(false, false),
-        PipelineKey::new(true, false),
-        PipelineKey::new(false, true),
-        PipelineKey::new(true, true),
+    /// Every key, each at its [`Self::index`].
+    pub(super) const ALL: [PipelineKey; 8] = [
+        PipelineKey::from_index(0),
+        PipelineKey::from_index(1),
+        PipelineKey::from_index(2),
+        PipelineKey::from_index(3),
+        PipelineKey::from_index(4),
+        PipelineKey::from_index(5),
+        PipelineKey::from_index(6),
+        PipelineKey::from_index(7),
     ];
+    const DOUBLE_SIDED_BIT: usize = 1;
+    const BLEND_BIT: usize = 1 << 1;
+    const MIRRORED_BIT: usize = 1 << 2;
 
-    const fn new(double_sided: bool, blend: bool) -> Self {
+    const fn from_index(index: usize) -> Self {
         PipelineKey {
-            double_sided,
-            blend,
+            double_sided: index & Self::DOUBLE_SIDED_BIT != 0,
+            blend: index & Self::BLEND_BIT != 0,
+            mirrored: index & Self::MIRRORED_BIT != 0,
         }
     }
 
-    const fn index(self) -> usize {
-        self.double_sided as usize | (self.blend as usize) << 1
+    /// The key's slot among the scene pipelines.
+    pub(super) const fn index(self) -> usize {
+        let mut index = 0;
+        if self.double_sided {
+            index |= Self::DOUBLE_SIDED_BIT;
+        }
+        if self.blend {
+            index |= Self::BLEND_BIT;
+        }
+        if self.mirrored {
+            index |= Self::MIRRORED_BIT;
+        }
+        index
+    }
+
+    /// The winding of the faces the pipeline treats as front.
+    pub(super) const fn front_face(self) -> wgpu::FrontFace {
+        if self.mirrored {
+            wgpu::FrontFace::Cw
+        } else {
+            wgpu::FrontFace::Ccw
+        }
     }
 }
 
@@ -239,6 +272,7 @@ fn scene_pipeline(
             })],
         },
         primitive: wgpu::PrimitiveState {
+            front_face: key.front_face(),
             cull_mode: (!key.double_sided).then_some(wgpu::Face::Back),
             ..Default::default()
         },
