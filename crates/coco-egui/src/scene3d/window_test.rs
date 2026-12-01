@@ -9,7 +9,7 @@ use crate::scene3d::Asset;
 use crate::scene3d::gltf_decode::LoadError;
 use crate::scene3d::model::Model;
 use crate::scene3d::test_scene::{
-    EGUI_FORMAT, by_path, decoded_models, device, pipelines, requests, spec,
+    EGUI_FORMAT, by_path, decoded_models, device, pipelines, requests, screen_frame, spec,
 };
 
 const SIZE: [u32; 2] = [64, 48];
@@ -93,15 +93,26 @@ impl Gpu {
         }
     }
 
-    /// Runs `prepare` at `size` and submits what it recorded.
+    /// Runs `prepare` at `size`, the machine off, and submits what it
+    /// recorded.
     fn prepare(&self, window: &mut WindowScene, size: [u32; 2]) {
+        self.prepare_showing(window, size, None);
+    }
+
+    /// Runs `prepare` at `size` with `screen` on the glass.
+    fn prepare_showing(
+        &self,
+        window: &mut WindowScene,
+        size: [u32; 2],
+        screen: Option<&ScreenFrame>,
+    ) {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let Gpu {
             device,
             queue,
             pipelines,
         } = self;
-        window.prepare(device, queue, pipelines, &mut encoder, size);
+        window.prepare(device, queue, pipelines, &mut encoder, size, screen);
         queue.submit([encoder.finish()]);
     }
 }
@@ -134,6 +145,23 @@ fn only_a_status_change_asks_for_another_frame() {
     assert_eq!(changes.load(Ordering::SeqCst), 1);
     gpu.prepare(&mut window, SIZE);
     assert_eq!(changes.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn the_glass_shows_each_prepare_s_frame_and_is_black_without_one() {
+    let gpu = Gpu::new();
+    let frame = screen_frame(&gpu.device, &gpu.queue, [640, 225]);
+    let mut blocked = Blocked::new();
+    gpu.prepare_showing(&mut blocked.window, SIZE, Some(&frame));
+    // Bound while the models still load, ready for their first draw.
+    assert_eq!(blocked.window.screen().shown(), Some(Some(&frame)));
+    let (mut window, shared, _) = blocked.finish_decoding();
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(status(&shared), Status::Ready);
+    assert_eq!(window.screen().shown(), Some(None));
+    // The draw list's glass pipeline validates against the bound frame.
+    gpu.prepare_showing(&mut window, SIZE, Some(&frame));
+    assert_eq!(window.screen().shown(), Some(Some(&frame)));
 }
 
 #[test]
@@ -201,7 +229,7 @@ fn paint_records_a_composite_pass_wgpu_accepts() {
     let pipelines = pipelines(&device, &queue);
     let (mut window, _) = decoded(by_path);
     let mut encoder = device.create_command_encoder(&Default::default());
-    window.prepare(&device, &queue, &pipelines, &mut encoder, SIZE);
+    window.prepare(&device, &queue, &pipelines, &mut encoder, SIZE, None);
     let surface = device.create_texture(&wgpu::TextureDescriptor {
         label: None,
         size: wgpu::Extent3d {

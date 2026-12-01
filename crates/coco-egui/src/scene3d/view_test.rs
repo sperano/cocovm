@@ -1,7 +1,7 @@
 use eframe::egui::{Shape, epaint::ClippedShape};
 
 use super::*;
-use crate::scene3d::test_scene::host;
+use crate::scene3d::test_scene::{host, upload_texture};
 
 /// A definition from `[hardware]` keys, as `scene3d_test.rs` builds them.
 fn def(hardware: &str) -> MachineDef {
@@ -32,9 +32,18 @@ fn failed(view: &View3D) -> String {
     }
 }
 
-/// The shapes `view.show` paints in a 400×300 window, and the area it took.
-fn shown(view: &View3D) -> (Vec<ClippedShape>, egui::Rect) {
-    let ctx = egui::Context::default();
+/// What one frame of `view.show` gave egui.
+struct Shown {
+    shapes: Vec<ClippedShape>,
+    rect: egui::Rect,
+    /// Whether it asked for another frame right away.
+    repaint: bool,
+    pixels_per_point: f32,
+}
+
+/// One frame of `view.show` in a 400×300 window on `ctx`, `screen` on
+/// the glass.
+fn show_on(ctx: &egui::Context, view: &View3D, screen: Option<ScreenImage<'_>>) -> Shown {
     let input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
@@ -46,11 +55,26 @@ fn shown(view: &View3D) -> (Vec<ClippedShape>, egui::Rect) {
     let mut output = ctx.run_ui(input, |ui| {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
-            .show(ui, |ui| rect = view.show(ui));
+            .show(ui, |ui| rect = view.show(ui, screen));
     });
     let shapes = std::mem::take(&mut output.shapes);
+    let repaint =
+        output.viewport_output[&egui::ViewportId::ROOT].repaint_delay == std::time::Duration::ZERO;
+    let pixels_per_point = output.pixels_per_point;
     output.drop_without_applying_deltas();
-    (shapes, rect)
+    Shown {
+        shapes,
+        rect,
+        repaint,
+        pixels_per_point,
+    }
+}
+
+/// The shapes `view.show` paints with the machine off, and the area it
+/// took.
+fn shown(view: &View3D) -> (Vec<ClippedShape>, egui::Rect) {
+    let shown = show_on(&egui::Context::default(), view, None);
+    (shown.shapes, shown.rect)
 }
 
 fn texts(shapes: &[ClippedShape]) -> Vec<String> {
@@ -139,4 +163,207 @@ fn a_failed_view_shows_its_reason_without_a_callback() {
     let (shapes, _) = shown(&view);
     assert!(callbacks(&shapes).is_empty());
     assert_eq!(texts(&shapes), [NO_WGPU_TEXT]);
+}
+
+const FB_SIZE: [usize; 2] = [640, 225];
+/// The magnification the app sets on a monitor's frame.
+const NEAREST: egui::TextureOptions = egui::TextureOptions::NEAREST;
+/// More passes than egui takes to settle after a change.
+const SETTLE_PASSES: usize = 4;
+/// A TV's overscan crop, as `display::texture_uv` makes it.
+const CROPPED: egui::Rect = egui::Rect {
+    min: egui::pos2(0.05, 0.05),
+    max: egui::pos2(0.95, 0.95),
+};
+
+/// A loading view on a host, and the egui context its frames run on.
+struct Rig {
+    host: GpuHost,
+    device: eframe::wgpu::Device,
+    queue: eframe::wgpu::Queue,
+    ctx: egui::Context,
+    view: View3D,
+}
+
+impl Rig {
+    fn new() -> Self {
+        let (host, device, queue) = host();
+        let view = open(&coco3(), Some(no_models()), Some(&host));
+        let rig = Rig {
+            host,
+            device,
+            queue,
+            ctx: egui::Context::default(),
+            view,
+        };
+        rig.settle();
+        rig
+    }
+
+    /// The `coco-fb` texture as the app creates it, `size` big.
+    fn framebuffer(&self, size: [usize; 2]) -> egui::TextureHandle {
+        let image = egui::ColorImage::filled(size, egui::Color32::BLACK);
+        let options = egui::TextureOptions::NEAREST;
+        let texture = self.ctx.load_texture("coco-fb", image, options);
+        self.settle();
+        texture
+    }
+
+    /// Runs the view with the machine off until egui stops asking for
+    /// frames of its own (after texture changes, a new layout), which
+    /// would hide the view's request.
+    fn settle(&self) {
+        for _ in 0..SETTLE_PASSES {
+            if !show_on(&self.ctx, &self.view, None).repaint {
+                return;
+            }
+        }
+        panic!("egui still repaints after {SETTLE_PASSES} passes");
+    }
+
+    /// What egui_wgpu does when it paints `texture`'s last image, set
+    /// with `options`.
+    fn upload(&self, texture: &egui::TextureHandle, options: egui::TextureOptions) {
+        let mut renderer = self.host.renderer().write();
+        let (device, queue) = (&self.device, &self.queue);
+        upload_texture(
+            &mut renderer,
+            device,
+            queue,
+            texture.id(),
+            texture.size(),
+            options,
+        );
+    }
+
+    /// One frame of the view, its callbacks prepared as egui_wgpu does;
+    /// whether it asked for another frame.
+    fn frame(&self, screen: Option<ScreenImage<'_>>) -> bool {
+        let shown = show_on(&self.ctx, &self.view, screen);
+        let primitives = self.ctx.tessellate(shown.shapes, shown.pixels_per_point);
+        let descriptor = egui_wgpu::ScreenDescriptor {
+            size_in_pixels: [400, 300],
+            pixels_per_point: shown.pixels_per_point,
+        };
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut renderer = self.host.renderer().write();
+        let (device, queue) = (&self.device, &self.queue);
+        renderer.update_buffers(device, queue, &mut encoder, &primitives, &descriptor);
+        drop(renderer);
+        self.queue.submit([encoder.finish()]);
+        shown.repaint
+    }
+
+    /// What the window's glass shows after the last frame: `None` for
+    /// black.
+    fn glass(&self) -> Option<ScreenFrame> {
+        let key = self.view.window.as_ref().unwrap().key();
+        let renderer = self.host.renderer().read();
+        let resources = renderer
+            .callback_resources
+            .get::<super::super::window::Scene3DResources>()
+            .unwrap();
+        let shown = resources.windows[&key].screen().shown();
+        shown.expect("prepared").cloned()
+    }
+
+    /// The renderer's current upload of `texture`, `uv` on the glass.
+    fn uploaded(&self, texture: &egui::TextureHandle, uv: egui::Rect) -> ScreenFrame {
+        let renderer = self.host.renderer().read();
+        ScreenFrame::lookup(&renderer, texture.id(), uv).unwrap()
+    }
+}
+
+#[test]
+fn with_the_machine_off_the_glass_is_black_and_nothing_waits() {
+    let rig = Rig::new();
+    assert!(!rig.frame(None));
+    assert_eq!(rig.glass(), None);
+}
+
+#[test]
+fn the_glass_shows_the_renderer_s_upload_of_the_framebuffer() {
+    let rig = Rig::new();
+    let texture = rig.framebuffer(FB_SIZE);
+    rig.upload(&texture, NEAREST);
+    let screen = ScreenImage {
+        texture: &texture,
+        uv: CROPPED,
+        options: NEAREST,
+    };
+    assert!(!rig.frame(Some(screen)));
+    assert_eq!(rig.glass(), Some(rig.uploaded(&texture, CROPPED)));
+}
+
+#[test]
+fn a_framebuffer_not_uploaded_yet_leaves_the_glass_black_for_one_frame() {
+    let rig = Rig::new();
+    let texture = rig.framebuffer(FB_SIZE);
+    let screen = ScreenImage {
+        texture: &texture,
+        uv: CROPPED,
+        options: NEAREST,
+    };
+    assert!(
+        rig.frame(Some(screen)),
+        "asks for the frame after the upload"
+    );
+    assert_eq!(rig.glass(), None);
+    rig.upload(&texture, NEAREST);
+    rig.settle();
+    assert!(!rig.frame(Some(screen)));
+    assert_eq!(rig.glass(), Some(rig.uploaded(&texture, CROPPED)));
+}
+
+#[test]
+fn a_resized_framebuffer_asks_for_the_frame_that_uploads_it() {
+    let rig = Rig::new();
+    let mut texture = rig.framebuffer(FB_SIZE);
+    rig.upload(&texture, NEAREST);
+    let before = rig.uploaded(&texture, CROPPED);
+    // A TV's scanlines double the height; the renderer has the old size
+    // until the next paint.
+    let doubled = egui::ColorImage::filled([640, 450], egui::Color32::BLACK);
+    texture.set(doubled, NEAREST);
+    rig.settle();
+    let screen = |texture| ScreenImage {
+        texture,
+        uv: CROPPED,
+        options: NEAREST,
+    };
+    assert!(rig.frame(Some(screen(&texture))));
+    assert_eq!(rig.glass(), Some(before.clone()));
+    rig.upload(&texture, NEAREST);
+    rig.settle();
+    assert!(!rig.frame(Some(screen(&texture))));
+    let after = rig.uploaded(&texture, CROPPED);
+    assert_ne!(after, before);
+    assert_eq!(rig.glass(), Some(after));
+}
+
+#[test]
+fn a_same_size_filter_change_asks_for_the_frame_that_uploads_it() {
+    const LINEAR: egui::TextureOptions = egui::TextureOptions::LINEAR;
+    let rig = Rig::new();
+    let mut texture = rig.framebuffer(FB_SIZE);
+    rig.upload(&texture, NEAREST);
+    let before = rig.uploaded(&texture, CROPPED);
+    // A switch from a monitor to a TV at the same size: written in place
+    // with linear magnification, which the renderer has yet to paint.
+    let image = egui::ColorImage::filled(FB_SIZE, egui::Color32::BLACK);
+    texture.set_partial([0, 0], image, LINEAR);
+    rig.settle();
+    let screen = ScreenImage {
+        texture: &texture,
+        uv: CROPPED,
+        options: LINEAR,
+    };
+    assert!(rig.frame(Some(screen)));
+    assert_eq!(rig.glass(), Some(before));
+    rig.upload(&texture, LINEAR);
+    rig.settle();
+    assert!(!rig.frame(Some(screen)));
+    let after = rig.uploaded(&texture, CROPPED);
+    assert_eq!(after.mag, eframe::wgpu::FilterMode::Linear);
+    assert_eq!(rig.glass(), Some(after));
 }

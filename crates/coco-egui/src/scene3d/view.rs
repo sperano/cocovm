@@ -2,8 +2,8 @@
 //! to 3D, it starts decoding the scene's models and registers the window
 //! with the [`GpuHost`]; dropping it (the window closes or goes flat)
 //! frees the window's GPU resources. Each frame, [`View3D::show`] fills
-//! the display area with the scene and writes what it waits for, or why
-//! nothing is drawn, over it.
+//! the display area with the scene, the machine's picture on the display
+//! glass, and writes what it waits for, or why nothing is drawn, over it.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -13,6 +13,7 @@ use eframe::egui_wgpu;
 
 use super::callback::{GpuHost, WindowGuard};
 use super::model_loader::{SceneModels, model_path};
+use super::screen::ScreenFrame;
 use super::window::{SharedStatus, Status};
 use crate::machine_def::MachineDef;
 
@@ -25,6 +26,15 @@ pub const NO_ASSETS_TEXT: &str = "The 3D models are not installed.";
 const STATUS_TEXT_SIZE: f32 = 16.0;
 const STATUS_COLOR: egui::Color32 = egui::Color32::from_gray(200);
 const ERROR_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 110, 100);
+
+/// The machine's picture: the flat view's texture (`coco-fb`), the part
+/// of it the flat view shows and the options its image was last set with.
+#[derive(Clone, Copy)]
+pub struct ScreenImage<'a> {
+    pub texture: &'a egui::TextureHandle,
+    pub uv: egui::Rect,
+    pub options: egui::TextureOptions,
+}
 
 pub struct View3D {
     /// `None` when nothing can be drawn; `status` says why.
@@ -75,12 +85,22 @@ impl View3D {
         }
     }
 
-    /// Fills the rest of `ui` with the scene; returns the area it took.
-    pub fn show(&self, ui: &mut egui::Ui) -> egui::Rect {
+    /// Fills the rest of `ui` with the scene, `screen` on the display
+    /// glass (black for `None`: no frame uploaded yet); returns the area it
+    /// took. While the renderer has yet to upload the image last set on
+    /// `screen` (it is new, resized or set with other options), it asks
+    /// for another frame.
+    pub fn show(&self, ui: &mut egui::Ui, screen: Option<ScreenImage<'_>>) -> egui::Rect {
         let rect = ui.available_rect_before_wrap();
         ui.allocate_rect(rect, egui::Sense::hover());
         if let Some(window) = &self.window {
-            let callback = window.callback(rect);
+            let frame = screen.and_then(|image| window.screen_frame(image.texture.id(), image.uv));
+            if let Some(image) = screen
+                && ScreenFrame::is_stale(frame.as_ref(), image.texture.size(), image.options)
+            {
+                ui.ctx().request_repaint();
+            }
+            let callback = window.callback(rect, frame);
             ui.painter()
                 .add(egui_wgpu::Callback::new_paint_callback(rect, callback));
         }

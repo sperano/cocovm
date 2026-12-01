@@ -258,7 +258,13 @@ impl CocoApp {
         let options = crate::display::texture_options(self.display);
         crate::perf::texture_enqueue(image.pixels.len() * coco_core::video::BYTES_PER_PIXEL);
         if let Some(texture) = &mut self.texture {
-            texture.set(image, options);
+            // In place while the size holds, so egui_wgpu keeps the wgpu
+            // texture the 3D view looked up (`scene3d::screen`).
+            if texture.size() == image.size {
+                texture.set_partial([0, 0], image, options);
+            } else {
+                texture.set(image, options);
+            }
         } else {
             self.texture = Some(ctx.load_texture("coco-fb", image, options));
         }
@@ -269,7 +275,17 @@ impl CocoApp {
     /// [`Self::step_emulation`] to have already run this frame.
     pub(crate) fn draw_display(&mut self, ui: &mut egui::Ui) {
         let rect = match &self.scene_3d {
-            Some(scene) => scene.show(ui),
+            Some(scene) => {
+                let screen = self
+                    .texture
+                    .as_ref()
+                    .map(|texture| crate::scene3d::ScreenImage {
+                        texture,
+                        uv: crate::display::texture_uv(self.display, self.tv),
+                        options: crate::display::texture_options(self.display),
+                    });
+                scene.show(ui, screen)
+            }
             None => self.draw_flat_display(ui),
         };
         if self.suspended && suspended_overlay(ui, rect) {

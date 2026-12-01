@@ -27,8 +27,7 @@ pub const ASSETS: [Asset; 7] = [
     Asset::CCR81,
 ];
 
-/// The display glass the emulated frame is mapped onto.
-pub const SCREEN_NODE: &str = "CRT Screen | UV mapped curved glass";
+pub use super::SCREEN_NODE;
 /// The glTF attribute set the glass's `Screen UV` layer exports as.
 pub const SCREEN_UV_SET: u32 = 0;
 /// The `Screen UV` layer spans 0..1 on both axes.

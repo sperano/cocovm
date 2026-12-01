@@ -1,5 +1,6 @@
 //! One 3D window's GPU side, kept in egui_wgpu's `callback_resources`:
-//! its models from the decode to the GPU, and its offscreen target. Every
+//! its models from the decode to the GPU, its offscreen target and the
+//! bind group of its display glass. Every
 //! paint renders the scene into the target ([`WindowScene::prepare`]) and
 //! composites it into egui's pass ([`WindowScene::paint`]).
 
@@ -13,6 +14,7 @@ use super::gpu_scene::GpuScene;
 use super::layout::LayoutError;
 use super::model_loader::{SceneModels, Stage};
 use super::pipelines::Pipelines;
+use super::screen::{ScreenBinding, ScreenFrame};
 use super::target::Target;
 
 /// The target's background until the room is drawn: near black, so the
@@ -58,6 +60,7 @@ pub struct WindowScene {
     /// requires; [`Self::prepare`] has it exclusively and never locks.
     models: Mutex<SceneModels<Uploaded>>,
     target: Option<Target>,
+    screen: ScreenBinding,
     status: SharedStatus,
     on_status_change: OnStatusChange,
 }
@@ -73,6 +76,7 @@ impl WindowScene {
             spec,
             models: Mutex::new(models),
             target: None,
+            screen: ScreenBinding::default(),
             status,
             on_status_change,
         }
@@ -80,7 +84,9 @@ impl WindowScene {
 
     /// Renders the scene into the target, sized `size` pixels (recreated
     /// when that changes; nothing is drawn while either side is 0). The
-    /// first call after decoding finishes uploads the models.
+    /// first call after decoding finishes uploads the models. The display
+    /// glass shows `screen`, or is black without one (no frame uploaded
+    /// yet).
     pub fn prepare(
         &mut self,
         device: &wgpu::Device,
@@ -88,6 +94,7 @@ impl WindowScene {
         pipelines: &Pipelines,
         encoder: &mut wgpu::CommandEncoder,
         size: [u32; 2],
+        screen: Option<&ScreenFrame>,
     ) {
         if size.contains(&0) {
             self.target = None;
@@ -101,6 +108,7 @@ impl WindowScene {
             self.target = Some(Target::new(device, pipelines, size));
         }
         let target = self.target.as_ref().expect("created above");
+        let screen = self.screen.update(device, pipelines, screen);
         let spec = &self.spec;
         let models = self
             .models
@@ -123,7 +131,7 @@ impl WindowScene {
         }
         let mut pass = target.begin(encoder, CLEAR_COLOR);
         if let Some(scene) = scene {
-            scene.draw(&mut pass, pipelines);
+            scene.draw(&mut pass, pipelines, screen);
         }
     }
 
@@ -133,6 +141,11 @@ impl WindowScene {
         pass.set_pipeline(&pipelines.composite);
         pass.set_bind_group(0, &target.composite, &[]);
         pass.draw(0..3, 0..1);
+    }
+
+    #[cfg(test)]
+    pub fn screen(&self) -> &ScreenBinding {
+        &self.screen
     }
 
     #[cfg(test)]

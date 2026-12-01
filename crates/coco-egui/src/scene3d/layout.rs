@@ -140,6 +140,8 @@ fn port_position(
 pub struct DrawNode {
     /// Index into the scene's models (and devices).
     pub model: usize,
+    /// Index into the model's nodes.
+    pub node: usize,
     pub mesh: usize,
     pub world: Mat4,
 }
@@ -159,6 +161,7 @@ pub fn draw_nodes(models: &[&Model], placed: &[Placed]) -> Vec<DrawNode> {
             }
             draws.push(DrawNode {
                 model: index,
+                node: node_index,
                 mesh,
                 world,
             });
