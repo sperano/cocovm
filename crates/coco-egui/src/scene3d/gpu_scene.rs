@@ -1,0 +1,259 @@
+//! A loaded scene on the GPU: each model's buffers and textures, a bind
+//! group per material, every mesh node's transform in one uniform buffer
+//! read at a dynamic offset, and the draw list (opaque first, blended
+//! last). Static: the transforms are written once, at upload.
+
+use eframe::wgpu;
+use glam::Vec3;
+use wgpu::util::{BufferInitDescriptor, DeviceExt};
+
+use super::SceneSpec;
+use super::camera::Camera;
+use super::gpu_model::GpuModel;
+use super::layout::{self, DrawNode, LayoutError};
+use super::lighting::{FrameUniforms, MaterialUniforms, NodeUniforms};
+use super::model::{AlphaMode, DEFAULT_MATERIAL, Material, Model};
+use super::model_loader::LoadedModel;
+use super::pipelines::{PipelineKey, Pipelines};
+
+/// One primitive to draw.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Draw {
+    /// The node's slot in the node buffer, in bytes.
+    pub node_offset: u32,
+    pub model: usize,
+    pub mesh: usize,
+    pub primitive: usize,
+    /// Index into the model's material bind groups; the last one is the
+    /// default material.
+    pub material: usize,
+    pub key: PipelineKey,
+}
+
+pub struct GpuScene {
+    models: Vec<GpuModel>,
+    /// Per model, a bind group per material, then the default material's.
+    materials: Vec<Vec<wgpu::BindGroup>>,
+    frame: wgpu::Buffer,
+    frame_group: wgpu::BindGroup,
+    nodes_group: wgpu::BindGroup,
+    pub draws: Vec<Draw>,
+    /// The world-space box around the scene, for the camera framing.
+    pub bounds: Option<(Vec3, Vec3)>,
+}
+
+impl GpuScene {
+    /// Lays out `loaded` (one model per device of `spec`, in its order)
+    /// and uploads it. The models' images must still hold their pixels.
+    pub fn upload(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        pipelines: &Pipelines,
+        spec: &SceneSpec,
+        loaded: &[LoadedModel],
+    ) -> Result<Self, LayoutError> {
+        let models: Vec<&Model> = loaded.iter().map(|loaded| &loaded.model).collect();
+        let placed = layout::place(spec, &models)?;
+        let draw_nodes = layout::draw_nodes(&models, &placed);
+        let stride = node_stride(device);
+        let mut node_bytes = Vec::new();
+        let mut draws = Vec::new();
+        for (slot, node) in draw_nodes.iter().enumerate() {
+            let offset = slot as u64 * stride;
+            node_bytes.resize(offset as usize, 0);
+            node_bytes.extend_from_slice(bytemuck::bytes_of(&NodeUniforms::new(node.world)));
+            let node_offset = u32::try_from(offset).expect("node buffer fits u32 offsets");
+            draws.extend(mesh_draws(models[node.model], node, node_offset));
+        }
+        // Opaque and masked first, so blended surfaces see their depth.
+        draws.sort_by_key(|draw| draw.key.blend);
+        if node_bytes.is_empty() {
+            node_bytes.resize(size_of::<NodeUniforms>(), 0);
+        }
+        let frame = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("scene3d frame"),
+            size: size_of::<FrameUniforms>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let gpu_models: Vec<GpuModel> = loaded
+            .iter()
+            .map(|loaded| GpuModel::upload(device, queue, &loaded.model))
+            .collect();
+        Ok(GpuScene {
+            materials: material_groups(device, pipelines, &models, &gpu_models),
+            models: gpu_models,
+            frame_group: buffer_group(device, &pipelines.frame_layout, &frame, None),
+            frame,
+            nodes_group: nodes_group(device, pipelines, &node_bytes),
+            draws,
+            bounds: layout::scene_bounds(&models, &draw_nodes),
+        })
+    }
+
+    /// Writes this frame's uniforms for a target `aspect` wide.
+    pub fn update(&self, queue: &wgpu::Queue, aspect: f32) {
+        let camera = Camera::framing(self.bounds, aspect);
+        let uniforms = FrameUniforms::new(camera.view_proj(aspect));
+        queue.write_buffer(&self.frame, 0, bytemuck::bytes_of(&uniforms));
+    }
+
+    /// Records the draw list into `pass`.
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, pipelines: &Pipelines) {
+        pass.set_bind_group(0, &self.frame_group, &[]);
+        let mut bound_key = None;
+        for draw in &self.draws {
+            if bound_key != Some(draw.key) {
+                pass.set_pipeline(pipelines.scene(draw.key));
+                bound_key = Some(draw.key);
+            }
+            let primitive = &self.models[draw.model].meshes[draw.mesh][draw.primitive];
+            pass.set_bind_group(1, &self.nodes_group, &[draw.node_offset]);
+            pass.set_bind_group(2, &self.materials[draw.model][draw.material], &[]);
+            pass.set_vertex_buffer(0, primitive.vertices.slice(..));
+            pass.set_index_buffer(primitive.indices.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..primitive.index_count, 0, 0..1);
+        }
+    }
+}
+
+/// The draws of one mesh node, one per primitive.
+fn mesh_draws(model: &Model, node: &DrawNode, node_offset: u32) -> Vec<Draw> {
+    let default_material = model.materials.len();
+    let mirrored = node.world.determinant() < 0.0;
+    model.meshes[node.mesh]
+        .primitives
+        .iter()
+        .enumerate()
+        .filter(|(_, primitive)| !primitive.indices.is_empty())
+        .map(|(index, primitive)| {
+            let material = model.material(primitive);
+            Draw {
+                node_offset,
+                model: node.model,
+                mesh: node.mesh,
+                primitive: index,
+                material: primitive
+                    .material
+                    .filter(|&m| m < default_material)
+                    .unwrap_or(default_material),
+                key: PipelineKey {
+                    double_sided: material.double_sided,
+                    blend: material.alpha == AlphaMode::Blend,
+                    mirrored,
+                },
+            }
+        })
+        .collect()
+}
+
+/// The distance between node slots: a [`NodeUniforms`] rounded up to the
+/// device's dynamic-offset alignment.
+pub fn node_stride(device: &wgpu::Device) -> u64 {
+    let align = u64::from(device.limits().min_uniform_buffer_offset_alignment);
+    (size_of::<NodeUniforms>() as u64).next_multiple_of(align)
+}
+
+fn nodes_group(device: &wgpu::Device, pipelines: &Pipelines, bytes: &[u8]) -> wgpu::BindGroup {
+    let buffer = device.create_buffer_init(&BufferInitDescriptor {
+        label: Some("scene3d nodes"),
+        contents: bytes,
+        usage: wgpu::BufferUsages::UNIFORM,
+    });
+    let size = std::num::NonZeroU64::new(size_of::<NodeUniforms>() as u64);
+    buffer_group(device, &pipelines.node_layout, &buffer, size)
+}
+
+fn buffer_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    buffer: &wgpu::Buffer,
+    size: Option<std::num::NonZeroU64>,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("scene3d uniforms"),
+        layout,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer,
+                offset: 0,
+                size,
+            }),
+        }],
+    })
+}
+
+/// The uniforms of `material`: its alpha cutoff is 0 unless masked.
+pub fn material_uniforms(material: &Material) -> MaterialUniforms {
+    let alpha_cutoff = match material.alpha {
+        AlphaMode::Mask(cutoff) => cutoff,
+        AlphaMode::Opaque | AlphaMode::Blend => 0.0,
+    };
+    MaterialUniforms {
+        base_color: material.base_color,
+        alpha_cutoff,
+        _padding: [0.0; 3],
+    }
+}
+
+/// Per model, a bind group per material and one for the default material.
+fn material_groups(
+    device: &wgpu::Device,
+    pipelines: &Pipelines,
+    models: &[&Model],
+    gpu_models: &[GpuModel],
+) -> Vec<Vec<wgpu::BindGroup>> {
+    models
+        .iter()
+        .zip(gpu_models)
+        .map(|(model, gpu)| {
+            let materials = model.materials.iter().chain([&DEFAULT_MATERIAL]);
+            materials
+                .map(|material| material_group(device, pipelines, gpu, material))
+                .collect()
+        })
+        .collect()
+}
+
+fn material_group(
+    device: &wgpu::Device,
+    pipelines: &Pipelines,
+    gpu: &GpuModel,
+    material: &Material,
+) -> wgpu::BindGroup {
+    let uniforms = device.create_buffer_init(&BufferInitDescriptor {
+        label: Some("scene3d material"),
+        contents: bytemuck::bytes_of(&material_uniforms(material)),
+        usage: wgpu::BufferUsages::UNIFORM,
+    });
+    let texture = material
+        .base_color_texture
+        .and_then(|index| gpu.textures.get(index));
+    let (view, sampler) = match texture {
+        Some(texture) => (&texture.view, &texture.sampler),
+        None => (&pipelines.white, &pipelines.white_sampler),
+    };
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some(&material.name),
+        layout: &pipelines.material_layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniforms.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+        ],
+    })
+}
+
+#[cfg(test)]
+#[path = "gpu_scene_test.rs"]
+mod tests;

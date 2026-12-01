@@ -1,0 +1,234 @@
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
+
+use eframe::wgpu;
+
+use super::*;
+use crate::scene3d::Asset;
+use crate::scene3d::gltf_decode::LoadError;
+use crate::scene3d::model::Model;
+use crate::scene3d::test_scene::{
+    EGUI_FORMAT, by_path, decoded_models, device, pipelines, requests, spec,
+};
+
+const SIZE: [u32; 2] = [64, 48];
+
+/// A window whose models came from `decode`, once decoding is done.
+fn decoded(
+    decode: impl Fn(&Path) -> Result<Model, LoadError> + Sync + Send + 'static,
+) -> (WindowScene, SharedStatus) {
+    let status = Arc::new(Mutex::new(Status::Loading));
+    let window = WindowScene::new(
+        spec(),
+        decoded_models(decode),
+        status.clone(),
+        Box::new(|| ()),
+    );
+    (window, status)
+}
+
+/// A window whose decoders all wait for the returned sender to go; the
+/// receiver hears when decoding is done. It counts its status changes.
+struct Blocked {
+    window: WindowScene,
+    status: SharedStatus,
+    changes: Arc<AtomicUsize>,
+    release: mpsc::Sender<()>,
+    finished: mpsc::Receiver<()>,
+}
+
+impl Blocked {
+    fn new() -> Self {
+        let (release, released) = mpsc::channel::<()>();
+        let released = Mutex::new(released);
+        let (done, finished) = mpsc::channel();
+        let models = SceneModels::spawn_with(
+            requests(),
+            move || done.send(()).unwrap(),
+            move |path| {
+                // Every decoder waits for the test's go (or its hang-up).
+                let _ = released.lock().unwrap().recv();
+                by_path(path)
+            },
+        );
+        let status = Arc::new(Mutex::new(Status::Loading));
+        let changes = Arc::new(AtomicUsize::new(0));
+        let counter = changes.clone();
+        let on_change = Box::new(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+        Blocked {
+            window: WindowScene::new(spec(), models, status.clone(), on_change),
+            status,
+            changes,
+            release,
+            finished,
+        }
+    }
+
+    /// Lets every decoder finish and waits until decoding is done.
+    fn finish_decoding(self) -> (WindowScene, SharedStatus, Arc<AtomicUsize>) {
+        drop(self.release);
+        self.finished.recv().unwrap();
+        (self.window, self.status, self.changes)
+    }
+}
+
+/// One noop device and its pipelines, for every `prepare` of a window.
+struct Gpu {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    pipelines: Pipelines,
+}
+
+impl Gpu {
+    fn new() -> Self {
+        let (device, queue) = device();
+        let pipelines = pipelines(&device, &queue);
+        Gpu {
+            device,
+            queue,
+            pipelines,
+        }
+    }
+
+    /// Runs `prepare` at `size` and submits what it recorded.
+    fn prepare(&self, window: &mut WindowScene, size: [u32; 2]) {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let Gpu {
+            device,
+            queue,
+            pipelines,
+        } = self;
+        window.prepare(device, queue, pipelines, &mut encoder, size);
+        queue.submit([encoder.finish()]);
+    }
+}
+
+fn status(shared: &SharedStatus) -> Status {
+    shared.lock().unwrap().clone()
+}
+
+#[test]
+fn the_scene_is_loading_until_its_models_decode() {
+    let gpu = Gpu::new();
+    let mut blocked = Blocked::new();
+    gpu.prepare(&mut blocked.window, SIZE);
+    assert_eq!(status(&blocked.status), Status::Loading);
+    assert_eq!(blocked.window.target_size(), Some(SIZE));
+    let (mut window, shared, _) = blocked.finish_decoding();
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(status(&shared), Status::Ready);
+}
+
+#[test]
+fn only_a_status_change_asks_for_another_frame() {
+    let gpu = Gpu::new();
+    let mut blocked = Blocked::new();
+    gpu.prepare(&mut blocked.window, SIZE);
+    // Still loading, as the window opened: nothing new to show.
+    assert_eq!(blocked.changes.load(Ordering::SeqCst), 0);
+    let (mut window, _, changes) = blocked.finish_decoding();
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(changes.load(Ordering::SeqCst), 1);
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(changes.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn the_target_follows_the_window_size() {
+    let gpu = Gpu::new();
+    let (mut window, shared) = decoded(by_path);
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(status(&shared), Status::Ready);
+    assert_eq!(window.target_size(), Some(SIZE));
+    gpu.prepare(&mut window, [32, 32]);
+    assert_eq!(window.target_size(), Some([32, 32]));
+}
+
+#[test]
+fn an_empty_area_drops_the_target_and_polls_nothing() {
+    let gpu = Gpu::new();
+    let mut blocked = Blocked::new();
+    gpu.prepare(&mut blocked.window, SIZE);
+    let (mut window, shared, _) = blocked.finish_decoding();
+    gpu.prepare(&mut window, [0, 48]);
+    assert_eq!(window.target_size(), None);
+    // Decoded but not polled: a poll would have made it Ready.
+    assert_eq!(status(&shared), Status::Loading);
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(status(&shared), Status::Ready);
+}
+
+#[test]
+fn a_model_that_fails_to_decode_fails_the_scene() {
+    let gpu = Gpu::new();
+    let (mut window, shared) = decoded(|path| match path.to_str() {
+        Some("tandy-multipak") => Err(LoadError::Truncated),
+        _ => by_path(path),
+    });
+    gpu.prepare(&mut window, SIZE);
+    let expected = crate::scene3d::model_loader::SceneLoadError::Model {
+        asset: Asset::MultiPak,
+        path: PathBuf::from("tandy-multipak"),
+        error: LoadError::Truncated,
+    };
+    assert_eq!(status(&shared), Status::Failed(expected.to_string()));
+}
+
+#[test]
+fn a_scene_that_cannot_be_laid_out_fails_with_the_reason() {
+    let gpu = Gpu::new();
+    let (mut window, shared) = decoded(|path| {
+        let mut model = by_path(path)?;
+        if path.to_str() == Some("tandy-multipak") {
+            model.nodes.truncate(1);
+        }
+        Ok(model)
+    });
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(
+        status(&shared),
+        Status::Failed("3D model tandy-multipak has no port \"cartridge edge\"".to_string())
+    );
+}
+
+#[test]
+fn paint_records_a_composite_pass_wgpu_accepts() {
+    // Validation only: the noop device draws nothing to read back.
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let (mut window, _) = decoded(by_path);
+    let mut encoder = device.create_command_encoder(&Default::default());
+    window.prepare(&device, &queue, &pipelines, &mut encoder, SIZE);
+    let surface = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: 100,
+            height: 80,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: EGUI_FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let view = surface.create_view(&Default::default());
+    {
+        let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations::default(),
+            })],
+            ..Default::default()
+        });
+        let mut pass = pass.forget_lifetime();
+        window.paint(&mut pass, &pipelines);
+    }
+    queue.submit([encoder.finish()]);
+}

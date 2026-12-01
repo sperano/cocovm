@@ -418,6 +418,9 @@ pub struct ManagerApp {
     /// The 3D model directory (`scene3d::assets_root`) the 3D launch gate
     /// checks; `None` when there is none, and in tests unless seeded.
     pub(crate) assets_3d_dir: Option<PathBuf>,
+    /// The wgpu renderer the 3D views draw with, its pipelines installed at
+    /// startup (`manager/run.rs`); `None` in tests.
+    pub(crate) gpu_3d: Option<crate::scene3d::GpuHost>,
     /// The refused 3D launches and switches since the dialog was last
     /// dismissed, oldest first, shown as a modal while non-empty
     /// (`manager/view_3d_gate.rs`).
@@ -517,6 +520,7 @@ impl ManagerApp {
             thumbnail_loads_remaining: thumbnails::THUMBNAIL_LOADS_PER_UPDATE,
             scroll_to_row: None,
             assets_3d_dir: None,
+            gpu_3d: None,
             view_3d_errors: Vec::new(),
             assets_3d_bundle: None,
             assets_3d_dialog: None,

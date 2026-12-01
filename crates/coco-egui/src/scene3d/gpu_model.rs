@@ -25,8 +25,6 @@ pub struct GpuPrimitive {
 #[derive(Debug)]
 pub struct GpuTexture {
     pub view: wgpu::TextureView,
-    // Read by the renderer's bind groups only; no test can read a sampler.
-    #[cfg_attr(test, allow(dead_code))]
     pub sampler: wgpu::Sampler,
 }
 

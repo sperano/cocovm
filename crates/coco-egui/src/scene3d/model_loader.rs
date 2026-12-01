@@ -99,7 +99,7 @@ impl<G> SceneModels<G> {
     }
 
     /// [`Self::spawn`] with the decoder as a parameter.
-    fn spawn_with(
+    pub(super) fn spawn_with(
         requests: Vec<(Asset, PathBuf)>,
         on_decoded: impl FnOnce() + Send + 'static,
         decode: impl Fn(&Path) -> Result<Model, LoadError> + Sync + Send + 'static,

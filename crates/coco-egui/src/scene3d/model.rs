@@ -103,7 +103,7 @@ impl Material {
 }
 
 /// [`Material::DEFAULT`] with a `'static` address to lend out.
-static DEFAULT_MATERIAL: Material = Material::DEFAULT;
+pub static DEFAULT_MATERIAL: Material = Material::DEFAULT;
 
 /// A glTF texture: an image and how it is sampled.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -200,7 +200,9 @@ impl Model {
     }
 
     /// The axis-aligned box around every vertex in root space, `None` for a
-    /// model without geometry.
+    /// model without geometry. Tests check decoded assets with it; the
+    /// scene frames its drawn meshes (`layout::scene_bounds`) instead.
+    #[cfg(test)]
     pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
         let mut bounds: Option<(Vec3, Vec3)> = None;
         for (index, node) in self.nodes.iter().enumerate() {
