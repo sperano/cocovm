@@ -55,7 +55,9 @@ fn show_on(ctx: &egui::Context, view: &View3D, screen: Option<ScreenImage<'_>>) 
     let mut output = ctx.run_ui(input, |ui| {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
-            .show(ui, |ui| rect = view.show(ui, screen));
+            .show(ui, |ui| {
+                rect = view.show(ui, crate::scene3d::DEFAULT_ROOM_STYLE, screen)
+            });
     });
     let shapes = std::mem::take(&mut output.shapes);
     let repaint =

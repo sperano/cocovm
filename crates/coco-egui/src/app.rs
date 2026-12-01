@@ -294,6 +294,9 @@ pub(crate) struct CocoApp {
     /// `app/input.rs` and named in the menus and help. Rewritten every
     /// frame the same way.
     pub(crate) hotkeys: crate::hotkeys::Hotkeys,
+    /// The manager's `room_style` (`config.rs`), the room the 3D view
+    /// draws. Rewritten every frame the same way.
+    pub(crate) room_style: crate::scene3d::RoomStyle,
 }
 
 /// DriveWire launch settings — the payload of [`AppParams::drivewire`],
@@ -411,6 +414,7 @@ impl CocoApp {
             toolbar_icons_only: false,
             status_bar_icons_only: false,
             hotkeys: crate::hotkeys::Hotkeys::default(),
+            room_style: crate::scene3d::DEFAULT_ROOM_STYLE,
         };
         if let Some(path) = cart_path {
             app.insert_cartridge(path);

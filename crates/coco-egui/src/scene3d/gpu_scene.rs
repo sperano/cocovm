@@ -94,9 +94,8 @@ impl GpuScene {
         })
     }
 
-    /// Writes this frame's uniforms for a target `aspect` wide.
-    pub fn update(&self, queue: &wgpu::Queue, aspect: f32) {
-        let camera = Camera::framing(self.bounds, aspect);
+    /// Writes this frame's uniforms for `camera` and a target `aspect` wide.
+    pub fn update(&self, queue: &wgpu::Queue, camera: &Camera, aspect: f32) {
         let uniforms = FrameUniforms::new(camera.view_proj(aspect));
         queue.write_buffer(&self.frame, 0, bytemuck::bytes_of(&uniforms));
     }

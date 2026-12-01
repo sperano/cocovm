@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use eframe::egui;
 use eframe::egui_wgpu;
 
+use super::RoomStyle;
 use super::callback::{GpuHost, WindowGuard};
 use super::model_loader::{SceneModels, model_path};
 use super::screen::ScreenFrame;
@@ -85,12 +86,17 @@ impl View3D {
         }
     }
 
-    /// Fills the rest of `ui` with the scene, `screen` on the display
-    /// glass (black for `None`: no frame uploaded yet); returns the area it
-    /// took. While the renderer has yet to upload the image last set on
+    /// Fills the rest of `ui` with the scene in `room`, `screen` on the
+    /// display glass (black for `None`: no frame uploaded yet); returns the
+    /// area it took. While the renderer has yet to upload the image last set on
     /// `screen` (it is new, resized or set with other options), it asks
     /// for another frame.
-    pub fn show(&self, ui: &mut egui::Ui, screen: Option<ScreenImage<'_>>) -> egui::Rect {
+    pub fn show(
+        &self,
+        ui: &mut egui::Ui,
+        room: RoomStyle,
+        screen: Option<ScreenImage<'_>>,
+    ) -> egui::Rect {
         let rect = ui.available_rect_before_wrap();
         ui.allocate_rect(rect, egui::Sense::hover());
         if let Some(window) = &self.window {
@@ -100,7 +106,7 @@ impl View3D {
             {
                 ui.ctx().request_repaint();
             }
-            let callback = window.callback(rect, frame);
+            let callback = window.callback(rect, room, frame);
             ui.painter()
                 .add(egui_wgpu::Callback::new_paint_callback(rect, callback));
         }

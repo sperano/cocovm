@@ -1,7 +1,7 @@
 //! One 3D window's GPU side, kept in egui_wgpu's `callback_resources`:
 //! its models from the decode to the GPU, its offscreen target and the
-//! bind group of its display glass. Every
-//! paint renders the scene into the target ([`WindowScene::prepare`]) and
+//! bind group of its display glass, and its room's uniforms. Every
+//! paint renders the room and the scene into the target ([`WindowScene::prepare`]) and
 //! composites it into egui's pass ([`WindowScene::paint`]).
 
 use std::collections::HashMap;
@@ -9,16 +9,18 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use eframe::wgpu;
 
-use super::SceneSpec;
+use super::camera::Camera;
 use super::gpu_scene::GpuScene;
 use super::layout::LayoutError;
 use super::model_loader::{SceneModels, Stage};
 use super::pipelines::Pipelines;
+use super::room::{RoomBinding, RoomUniforms};
 use super::screen::{ScreenBinding, ScreenFrame};
 use super::target::Target;
+use super::{DEFAULT_ROOM_STYLE, RoomStyle, SceneSpec};
 
-/// The target's background until the room is drawn: near black, so the
-/// lit models stand out (linear RGB).
+/// The target's background, which the room covers wherever it draws
+/// (linear RGB).
 pub const CLEAR_COLOR: wgpu::Color = wgpu::Color {
     r: 0.004,
     g: 0.004,
@@ -61,6 +63,9 @@ pub struct WindowScene {
     models: Mutex<SceneModels<Uploaded>>,
     target: Option<Target>,
     screen: ScreenBinding,
+    /// Created by the first [`Self::prepare`] that draws.
+    room: Option<RoomBinding>,
+    room_style: RoomStyle,
     status: SharedStatus,
     on_status_change: OnStatusChange,
 }
@@ -77,12 +82,19 @@ impl WindowScene {
             models: Mutex::new(models),
             target: None,
             screen: ScreenBinding::default(),
+            room: None,
+            room_style: DEFAULT_ROOM_STYLE,
             status,
             on_status_change,
         }
     }
 
-    /// Renders the scene into the target, sized `size` pixels (recreated
+    /// The room the next [`Self::prepare`] draws.
+    pub fn set_room_style(&mut self, style: RoomStyle) {
+        self.room_style = style;
+    }
+
+    /// Renders the room and the scene into the target, sized `size` pixels (recreated
     /// when that changes; nothing is drawn while either side is 0). The
     /// first call after decoding finishes uploads the models. The display
     /// glass shows `screen`, or is black without one (no frame uploaded
@@ -107,6 +119,9 @@ impl WindowScene {
         {
             self.target = Some(Target::new(device, pipelines, size));
         }
+        let room = self
+            .room
+            .get_or_insert_with(|| RoomBinding::new(device, &pipelines.room));
         let target = self.target.as_ref().expect("created above");
         let screen = self.screen.update(device, pipelines, screen);
         let spec = &self.spec;
@@ -126,10 +141,15 @@ impl WindowScene {
         if set_status(&self.status, status) {
             (self.on_status_change)();
         }
+        let aspect = target.aspect();
+        // Without models the room still shows, around an empty scene.
+        let camera = Camera::framing(scene.and_then(|scene| scene.bounds), aspect);
+        room.update(queue, &RoomUniforms::new(self.room_style, &camera, aspect));
         if let Some(scene) = scene {
-            scene.update(queue, target.aspect());
+            scene.update(queue, &camera, aspect);
         }
         let mut pass = target.begin(encoder, CLEAR_COLOR);
+        room.draw(&mut pass, &pipelines.room);
         if let Some(scene) = scene {
             scene.draw(&mut pass, pipelines, screen);
         }
@@ -146,6 +166,22 @@ impl WindowScene {
     #[cfg(test)]
     pub fn screen(&self) -> &ScreenBinding {
         &self.screen
+    }
+
+    #[cfg(test)]
+    pub fn room_style(&self) -> RoomStyle {
+        self.room_style
+    }
+
+    /// The room uniforms the last [`Self::prepare`] wrote to the GPU.
+    #[cfg(test)]
+    pub fn room_uniforms(&self) -> Option<&RoomUniforms> {
+        self.room.as_ref().and_then(RoomBinding::written)
+    }
+
+    #[cfg(test)]
+    pub fn has_room(&self) -> bool {
+        self.room.is_some()
     }
 
     #[cfg(test)]

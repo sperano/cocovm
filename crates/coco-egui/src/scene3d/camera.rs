@@ -9,8 +9,9 @@ use glam::{Mat4, Vec3, camera};
 pub const FOV_Y: f32 = std::f32::consts::FRAC_PI_4;
 /// The opening view looks from the right of center…
 pub const DEFAULT_YAW: f32 = 20.0 * std::f32::consts::PI / 180.0;
-/// …and from above, down onto the keyboard.
-pub const DEFAULT_PITCH: f32 = 25.0 * std::f32::consts::PI / 180.0;
+/// …and from above, down onto the keyboard, low enough for the room's
+/// horizon to show along the top of the view (under half of [`FOV_Y`]).
+pub const DEFAULT_PITCH: f32 = 14.0 * std::f32::consts::PI / 180.0;
 /// Room left around the scene's bounding sphere when framing it.
 pub const FRAME_MARGIN: f32 = 1.1;
 /// The near plane, as a fraction of the camera's distance to its target.
