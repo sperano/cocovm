@@ -3,9 +3,10 @@ use eframe::wgpu;
 use super::*;
 use crate::scene3d::Asset;
 use crate::scene3d::model::Mesh;
+use crate::scene3d::screen::ScreenBinding;
 use crate::scene3d::target::Target;
 use crate::scene3d::test_scene::{
-    computer, device, fd502, material, multipak, pipelines, spec, triangle,
+    computer, device, fd502, material, mesh_node, multipak, pipelines, screen_frame, spec, triangle,
 };
 
 const POINTS: [[f32; 3]; 3] = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
@@ -65,6 +66,34 @@ fn with_mirrored_drive(computer: Model) -> Vec<LoadedModel> {
     let mut models = loaded(computer);
     models[2].model.nodes[4].local.scale = Vec3::new(-1.0, 1.0, 1.0);
     models
+}
+
+/// `computer` with a display glass (node 3) drawing its first mesh.
+fn with_glass(mut computer: Model) -> Model {
+    computer
+        .nodes
+        .push(mesh_node(SCREEN_NODE, Some(0), Vec3::ZERO, 0));
+    computer
+}
+
+#[test]
+fn only_the_glass_draws_the_screen() {
+    let scene = upload(&loaded(with_glass(computer()))).unwrap();
+    let screens: Vec<(usize, u32, bool)> = scene
+        .draws
+        .iter()
+        .map(|draw| (draw.model, draw.node_offset / scene_stride(), draw.screen))
+        .collect();
+    // The computer's body and glass, the FD-502's controller and drive.
+    assert_eq!(
+        screens,
+        [(0, 0, false), (0, 1, true), (2, 2, false), (2, 3, false)]
+    );
+}
+
+fn scene_stride() -> u32 {
+    let (device, _) = device();
+    u32::try_from(node_stride(&device)).unwrap()
 }
 
 #[test]
@@ -168,17 +197,23 @@ fn the_draw_list_records_into_the_offscreen_target() {
     // device if anything mismatches; it draws nothing to read back.
     let (device, queue) = device();
     let pipelines = pipelines(&device, &queue);
-    let models = with_mirrored_drive(textured_computer());
+    let models = with_mirrored_drive(with_glass(textured_computer()));
     let scene = GpuScene::upload(&device, &queue, &pipelines, &spec(), &models).unwrap();
-    // The computer's five non-empty primitives and the FD-502's two meshes.
-    assert_eq!(scene.draws.len(), 7);
+    // The computer's five non-empty primitives on its body and as many on
+    // its glass, and the FD-502's two meshes.
+    assert_eq!(scene.draws.len(), 12);
     assert!(scene.draws.iter().any(|draw| draw.key.mirrored));
+    // The glass's blended primitive too: a screen pipeline per key.
+    assert!(scene.draws.iter().any(|draw| draw.screen && draw.key.blend));
+    let frame = screen_frame(&device, &queue, [640, 225]);
+    let mut screen = ScreenBinding::default();
+    let screen = screen.update(&device, &pipelines, Some(&frame));
     let target = Target::new(&device, &pipelines, [64, 48]);
     scene.update(&queue, target.aspect());
     let mut encoder = device.create_command_encoder(&Default::default());
     {
         let mut pass = target.begin(&mut encoder, wgpu::Color::BLACK);
-        scene.draw(&mut pass, &pipelines);
+        scene.draw(&mut pass, &pipelines, screen);
     }
     queue.submit([encoder.finish()]);
 }

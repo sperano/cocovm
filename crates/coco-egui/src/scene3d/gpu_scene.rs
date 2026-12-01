@@ -7,7 +7,6 @@ use eframe::wgpu;
 use glam::Vec3;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 
-use super::SceneSpec;
 use super::camera::Camera;
 use super::gpu_model::GpuModel;
 use super::layout::{self, DrawNode, LayoutError};
@@ -15,6 +14,7 @@ use super::lighting::{FrameUniforms, MaterialUniforms, NodeUniforms};
 use super::model::{AlphaMode, DEFAULT_MATERIAL, Material, Model};
 use super::model_loader::LoadedModel;
 use super::pipelines::{PipelineKey, Pipelines};
+use super::{SCREEN_NODE, SceneSpec};
 
 /// One primitive to draw.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,6 +27,9 @@ pub struct Draw {
     /// Index into the model's material bind groups; the last one is the
     /// default material.
     pub material: usize,
+    /// The display glass: drawn with the emulated frame in place of its
+    /// material.
+    pub screen: bool,
     pub key: PipelineKey,
 }
 
@@ -98,18 +101,34 @@ impl GpuScene {
         queue.write_buffer(&self.frame, 0, bytemuck::bytes_of(&uniforms));
     }
 
-    /// Records the draw list into `pass`.
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, pipelines: &Pipelines) {
+    /// Records the draw list into `pass`, the glass bound to `screen`
+    /// (`screen::ScreenBinding`).
+    pub fn draw(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        pipelines: &Pipelines,
+        screen: &wgpu::BindGroup,
+    ) {
         pass.set_bind_group(0, &self.frame_group, &[]);
-        let mut bound_key = None;
+        let mut bound = None;
         for draw in &self.draws {
-            if bound_key != Some(draw.key) {
-                pass.set_pipeline(pipelines.scene(draw.key));
-                bound_key = Some(draw.key);
+            if bound != Some((draw.screen, draw.key)) {
+                let pipeline = if draw.screen {
+                    pipelines.screen(draw.key)
+                } else {
+                    pipelines.scene(draw.key)
+                };
+                pass.set_pipeline(pipeline);
+                bound = Some((draw.screen, draw.key));
             }
             let primitive = &self.models[draw.model].meshes[draw.mesh][draw.primitive];
             pass.set_bind_group(1, &self.nodes_group, &[draw.node_offset]);
-            pass.set_bind_group(2, &self.materials[draw.model][draw.material], &[]);
+            let surface = if draw.screen {
+                screen
+            } else {
+                &self.materials[draw.model][draw.material]
+            };
+            pass.set_bind_group(2, surface, &[]);
             pass.set_vertex_buffer(0, primitive.vertices.slice(..));
             pass.set_index_buffer(primitive.indices.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..primitive.index_count, 0, 0..1);
@@ -121,6 +140,7 @@ impl GpuScene {
 fn mesh_draws(model: &Model, node: &DrawNode, node_offset: u32) -> Vec<Draw> {
     let default_material = model.materials.len();
     let mirrored = node.world.determinant() < 0.0;
+    let screen = model.nodes[node.node].name == SCREEN_NODE;
     model.meshes[node.mesh]
         .primitives
         .iter()
@@ -137,6 +157,7 @@ fn mesh_draws(model: &Model, node: &DrawNode, node_offset: u32) -> Vec<Draw> {
                     .material
                     .filter(|&m| m < default_material)
                     .unwrap_or(default_material),
+                screen,
                 key: PipelineKey {
                     double_sided: material.double_sided,
                     blend: material.alpha == AlphaMode::Blend,

@@ -228,3 +228,41 @@ pub fn host() -> (super::GpuHost, wgpu::Device, wgpu::Queue) {
     let host = super::GpuHost::with_pipelines(renderer, pipelines(&device, &queue));
     (host, device, queue)
 }
+
+/// Uploads a `size` image to `renderer` as egui texture `id` with
+/// `options`, as egui_wgpu does when it paints a frame that set it.
+pub fn upload_texture(
+    renderer: &mut eframe::egui_wgpu::Renderer,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    id: eframe::egui::TextureId,
+    size: [usize; 2],
+    options: eframe::egui::TextureOptions,
+) {
+    let image = eframe::egui::ColorImage::filled(size, eframe::egui::Color32::WHITE);
+    let delta = eframe::egui::epaint::ImageDelta::full(image, options);
+    renderer.update_texture(device, queue, id, &delta);
+}
+
+/// The frame of a `size` texture uploaded to a renderer of `device`, the
+/// whole of it on the glass.
+pub fn screen_frame(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    size: [usize; 2],
+) -> super::screen::ScreenFrame {
+    use eframe::egui;
+    let options = eframe::egui_wgpu::RendererOptions::default();
+    let mut renderer = eframe::egui_wgpu::Renderer::new(device, EGUI_FORMAT, options);
+    let id = egui::TextureId::Managed(1);
+    upload_texture(
+        &mut renderer,
+        device,
+        queue,
+        id,
+        size,
+        egui::TextureOptions::NEAREST,
+    );
+    let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+    super::screen::ScreenFrame::lookup(&renderer, id, uv).expect("uploaded")
+}

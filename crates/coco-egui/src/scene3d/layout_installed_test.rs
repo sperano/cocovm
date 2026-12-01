@@ -10,8 +10,9 @@ use crate::machine_def::MachineDef;
 use crate::scene3d::gltf_decode::load;
 use crate::scene3d::gpu_scene::GpuScene;
 use crate::scene3d::model_loader::{LoadedModel, model_path};
+use crate::scene3d::screen::ScreenBinding;
 use crate::scene3d::target::Target;
-use crate::scene3d::test_scene::{device, pipelines};
+use crate::scene3d::test_scene::{device, pipelines, screen_frame};
 use crate::scene3d::{ASSETS_DIR_ENV, PortRef, assets_root, compose};
 
 /// Plug and socket within a tenth of a millimeter.
@@ -82,12 +83,19 @@ fn every_mount_of_the_installed_full_desk_is_seated() {
     let pipelines = pipelines(&device, &queue);
     let scene = GpuScene::upload(&device, &queue, &pipelines, &spec, &loaded).unwrap();
     assert!(!scene.draws.is_empty());
+    assert!(
+        scene.draws.iter().any(|draw| draw.screen),
+        "the CM-8's glass"
+    );
+    let frame = screen_frame(&device, &queue, [640, 225]);
+    let mut screen = ScreenBinding::default();
+    let screen = screen.update(&device, &pipelines, Some(&frame));
     let target = Target::new(&device, &pipelines, [320, 240]);
     scene.update(&queue, target.aspect());
     let mut encoder = device.create_command_encoder(&Default::default());
     {
         let mut pass = target.begin(&mut encoder, eframe::wgpu::Color::BLACK);
-        scene.draw(&mut pass, &pipelines);
+        scene.draw(&mut pass, &pipelines, screen);
     }
     queue.submit([encoder.finish()]);
 }

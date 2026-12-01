@@ -339,6 +339,37 @@ fn window_resize_and_overscan_reuse_texture() {
 }
 
 #[test]
+fn same_size_frames_update_the_texture_in_place_and_a_resize_replaces_it() {
+    // In place, egui_wgpu keeps the wgpu texture the 3D view looked up.
+    const PIXEL: [u8; 4] = [80, 120, 160, 255];
+    let mut app = app();
+    let ctx = egui::Context::default();
+    let now = Instant::now();
+    let first = present(&mut app, &ctx, now);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].pos, None);
+    app.machine.framebuffer = PIXEL.repeat(app.machine.framebuffer.len() / PIXEL.len());
+    let next = present(&mut app, &ctx, now);
+    assert_eq!(next.len(), 1);
+    assert_eq!(next[0].pos, Some([0, 0]));
+    app.display = Display::TV(TV::Color);
+    app.tv = TVSettings {
+        scanline_pct: TVSettings::default().scanline_pct,
+        ..STATIC_TV
+    };
+    let doubled = present(&mut app, &ctx, now);
+    assert_eq!(doubled.len(), 1);
+    assert_eq!(doubled[0].pos, None);
+    assert_eq!(
+        doubled[0].image.size(),
+        [
+            app.machine.fb_width as usize,
+            app.machine.fb_height as usize * 2
+        ]
+    );
+}
+
+#[test]
 fn dropped_texture_is_recreated_even_with_cached_pixels() {
     let mut app = app();
     let ctx = egui::Context::default();

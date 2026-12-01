@@ -2,9 +2,10 @@
 //! pipelines into the renderer's `callback_resources` when the app starts;
 //! [`GpuHost::open`] adds a window's scene there under a key of its own,
 //! and the returned [`WindowGuard`] removes it when dropped (the window
-//! closes or leaves 3D). Each frame, the window adds a [`SceneCallback`]:
-//! `prepare` renders into the window's offscreen target, `paint`
-//! composites it.
+//! closes or leaves 3D). Each frame, the window looks its display's frame
+//! up in the renderer ([`WindowGuard::screen_frame`]) and adds a
+//! [`SceneCallback`]: `prepare` renders into the window's offscreen
+//! target, `paint` composites it.
 //!
 //! In eframe 0.37 every native viewport paints with the same wgpu device,
 //! queue and `egui_wgpu::Renderer` (`egui_wgpu::winit::Painter` keeps one
@@ -22,6 +23,7 @@ use eframe::wgpu;
 use super::SceneSpec;
 use super::model_loader::SceneModels;
 use super::pipelines::{Pipelines, supported_samples};
+use super::screen::ScreenFrame;
 use super::window::{OnStatusChange, Scene3DResources, SharedStatus, Uploaded, WindowScene};
 
 /// The key of the next window to open.
@@ -111,12 +113,21 @@ pub struct WindowGuard {
 }
 
 impl WindowGuard {
-    /// This frame's paint callback, for a scene filling `rect`.
-    pub fn callback(&self, rect: egui::Rect) -> SceneCallback {
+    /// This frame's paint callback, for a scene filling `rect` whose
+    /// display shows `screen` (black for `None`).
+    pub fn callback(&self, rect: egui::Rect, screen: Option<ScreenFrame>) -> SceneCallback {
         SceneCallback {
             key: self.key,
             rect,
+            screen,
         }
+    }
+
+    /// The renderer's upload of egui texture `id`, its `uv` part on the
+    /// glass. Locks the renderer for reading: call it in the UI pass,
+    /// never from a callback.
+    pub fn screen_frame(&self, id: egui::TextureId, uv: egui::Rect) -> Option<ScreenFrame> {
+        ScreenFrame::lookup(&self.host.renderer.read(), id, uv)
     }
 
     #[cfg(test)]
@@ -136,6 +147,7 @@ impl Drop for WindowGuard {
 pub struct SceneCallback {
     key: u64,
     rect: egui::Rect,
+    screen: Option<ScreenFrame>,
 }
 
 impl SceneCallback {
@@ -167,7 +179,8 @@ impl CallbackTrait for SceneCallback {
         let Scene3DResources { pipelines, windows } = resources;
         if let Some(window) = windows.get_mut(&self.key) {
             let size = self.size(screen_descriptor);
-            window.prepare(device, queue, pipelines, egui_encoder, size);
+            let screen = self.screen.as_ref();
+            window.prepare(device, queue, pipelines, egui_encoder, size, screen);
         }
         Vec::new()
     }

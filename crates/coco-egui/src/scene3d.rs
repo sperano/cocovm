@@ -33,6 +33,7 @@ mod model;
 mod model_loader;
 mod pipelines;
 mod room_style;
+mod screen;
 mod target;
 #[cfg(test)]
 mod test_glb;
@@ -49,7 +50,7 @@ pub(crate) use launch_check::asset_installed;
 pub use launch_check::{ASSETS_DIR_ENV, ASSETS_SUBDIR, LaunchError, assets_root, check_launch};
 pub(crate) use room_style::{DEFAULT_ROOM_STYLE, RoomStyle};
 pub use unsupported::{CartridgeKind, Component, Printer, Side, Unsupported};
-pub(crate) use view::View3D;
+pub(crate) use view::{ScreenImage, View3D};
 
 /// A device model in the 3D asset bundle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -171,6 +172,9 @@ pub const CARTRIDGE_EDGE_PORT: &str = "cartridge edge";
 /// The Multi-Pak's sockets, slot 1 first.
 pub const MULTIPAK_SLOT_PORTS: [&str; crate::MPI_SLOT_COUNT] =
     ["slot 1", "slot 2", "slot 3", "slot 4"];
+/// The display glass the emulated frame is mapped onto, through its
+/// `Screen UV` layer (`TEXCOORD_0` in the GLB).
+pub const SCREEN_NODE: &str = "CRT Screen | UV mapped curved glass";
 /// The FD-502 sub-assembly that goes into a slot; the drive stays put.
 pub const FD502_CONTROLLER_NODE: &str = "FD-502 Controller | move assembly";
 

@@ -47,7 +47,11 @@ fn each_window_gets_its_own_entry_and_dropping_it_frees_it() {
 #[test]
 fn the_callback_size_is_egui_s_rounded_viewport() {
     let rect = egui::Rect::from_min_max(egui::pos2(10.3, 20.0), egui::pos2(110.6, 95.2));
-    let callback = SceneCallback { key: 0, rect };
+    let callback = SceneCallback {
+        key: 0,
+        rect,
+        screen: None,
+    };
     // At 2 pixels a point: 21..221 wide, 40..190 high.
     assert_eq!(callback.size(&screen([1000, 1000], 2.0)), [200, 150]);
     // Clamped to a screen 150 pixels wide: 21..150.
@@ -59,7 +63,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size() {
     let (host, device, queue) = host();
     let window = open(&host);
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(40.0, 30.0));
-    let callback = window.callback(rect);
+    let callback = window.callback(rect, None);
     let mut encoder = device.create_command_encoder(&Default::default());
     let mut renderer = host.renderer().write();
     let screen = screen([800, 600], 1.5);
@@ -89,7 +93,7 @@ fn a_callback_prepares_its_own_window_among_several() {
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(40.0, 30.0));
     let mut encoder = device.create_command_encoder(&Default::default());
     let mut renderer = host.renderer().write();
-    second.callback(rect).prepare(
+    second.callback(rect, None).prepare(
         &device,
         &queue,
         &screen([800, 600], 1.5),
@@ -113,10 +117,8 @@ fn a_callback_prepares_its_own_window_among_several() {
 fn a_callback_for_a_closed_window_does_nothing() {
     let (host, device, queue) = host();
     let window = open(&host);
-    let callback = window.callback(egui::Rect::from_min_size(
-        egui::Pos2::ZERO,
-        egui::vec2(40.0, 30.0),
-    ));
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(40.0, 30.0));
+    let callback = window.callback(rect, None);
     drop(window);
     let mut encoder = device.create_command_encoder(&Default::default());
     let mut renderer = host.renderer().write();
@@ -143,10 +145,8 @@ fn without_installed_pipelines_callbacks_and_windows_are_inert() {
         renderer: Arc::new(RwLock::new(renderer)),
     };
     let window = open(&host);
-    let callback = window.callback(egui::Rect::from_min_size(
-        egui::Pos2::ZERO,
-        egui::vec2(40.0, 30.0),
-    ));
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(40.0, 30.0));
+    let callback = window.callback(rect, None);
     let mut encoder = device.create_command_encoder(&Default::default());
     let mut renderer = host.renderer().write();
     let buffers = callback.prepare(
