@@ -188,6 +188,22 @@ fn halfway_the_camera_is_between_the_orbit_and_the_glass() {
 }
 
 #[test]
+fn a_quarter_into_the_dolly_the_camera_has_eased_less_than_a_quarter_of_the_way() {
+    let orbit = Orbit {
+        dolly: 0.25,
+        ..Orbit::default()
+    };
+    let orbiting = Orbit::default().camera(&geometry(), ASPECT);
+    let facing = Camera::facing(geometry().screen.unwrap(), ASPECT);
+    // Smoothstep: 0.25² × (3 − 2 × 0.25).
+    const EASED_QUARTER: f32 = 0.15625;
+    assert_eq!(
+        orbit.camera(&geometry(), ASPECT),
+        orbiting.blend(&facing, EASED_QUARTER)
+    );
+}
+
+#[test]
 fn without_a_glass_a_dollied_orbit_stays_on_the_framing() {
     let orbit = Orbit {
         dolly: 1.0,

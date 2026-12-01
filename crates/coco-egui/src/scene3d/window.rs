@@ -45,8 +45,8 @@ pub type SharedStatus = Arc<Mutex<Status>>;
 /// the new status (the VM window's `request_repaint_of`).
 pub type OnStatusChange = Box<dyn Fn() + Send + Sync>;
 
-/// The geometry a window's renderer publishes once its scene is up, for
-/// the UI's double-click test (`orbit.rs`).
+/// The geometry a window's renderer publishes on every prepare, for the
+/// UI's double-click test (`orbit.rs`): empty while the models load.
 pub type SharedGeometry = Arc<Mutex<SceneGeometry>>;
 
 /// What the upload makes of a scene's decoded models.
@@ -182,6 +182,12 @@ impl WindowScene {
     #[cfg(test)]
     pub fn screen(&self) -> &ScreenBinding {
         &self.screen
+    }
+
+    /// Where [`Self::prepare`] publishes the scene's geometry.
+    #[cfg(test)]
+    pub fn geometry(&self) -> &SharedGeometry {
+        &self.geometry
     }
 
     #[cfg(test)]

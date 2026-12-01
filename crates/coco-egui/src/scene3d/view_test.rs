@@ -379,3 +379,18 @@ fn a_same_size_filter_change_asks_for_the_frame_that_uploads_it() {
     assert_eq!(after.mag, eframe::wgpu::FilterMode::Linear);
     assert_eq!(rig.glass(), Some(after));
 }
+
+#[test]
+fn to_ndc_maps_the_corners_of_the_view_with_y_up() {
+    let rect = egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(400.0, 300.0));
+    assert_eq!(to_ndc(rect, rect.left_top()), glam::Vec2::new(-1.0, 1.0));
+    assert_eq!(
+        to_ndc(rect, rect.right_bottom()),
+        glam::Vec2::new(1.0, -1.0)
+    );
+    assert_eq!(to_ndc(rect, rect.center()), glam::Vec2::ZERO);
+    assert_eq!(
+        to_ndc(rect, egui::pos2(200.0, 125.0)),
+        glam::Vec2::new(-0.5, 0.5)
+    );
+}

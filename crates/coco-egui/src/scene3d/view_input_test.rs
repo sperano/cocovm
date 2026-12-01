@@ -24,7 +24,7 @@ impl Pointer {
     fn new(geometry: SceneGeometry) -> Self {
         let (host, _, _) = host();
         let view = open(&coco3(), Some(no_models()), Some(&host));
-        *view.geometry.lock().unwrap() = geometry;
+        publish(&host, &view, geometry);
         Pointer {
             ctx: egui::Context::default(),
             view,
@@ -65,6 +65,18 @@ impl Pointer {
     fn orbit(&self) -> Orbit {
         self.view.controls().orbit()
     }
+}
+
+/// Writes `geometry` where the renderer of `view`'s window publishes it,
+/// as its prepare does, so the view reads what the renderer framed.
+fn publish(host: &GpuHost, view: &View3D, geometry: SceneGeometry) {
+    let key = view.window.as_ref().unwrap().key();
+    let renderer = host.renderer().read();
+    let resources = renderer
+        .callback_resources
+        .get::<crate::scene3d::window::Scene3DResources>()
+        .unwrap();
+    *resources.windows[&key].geometry().lock().unwrap() = geometry;
 }
 
 /// A scene whose glass is the whole scene, so the window's middle is on
