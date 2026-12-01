@@ -88,15 +88,37 @@ fn there_is_no_frame_before_the_upload_or_for_a_native_texture() {
 
 #[test]
 fn a_frame_is_stale_until_the_renderer_has_the_image_s_size() {
+    const NEAREST: TextureOptions = TextureOptions::NEAREST;
     let mut gpu = Gpu::new();
-    assert!(ScreenFrame::is_stale(None, FB_SIZE));
-    gpu.upload(FB_SIZE, TextureOptions::NEAREST);
+    assert!(ScreenFrame::is_stale(None, FB_SIZE, NEAREST));
+    gpu.upload(FB_SIZE, NEAREST);
     let frame = gpu.frame(UNCROPPED);
-    assert!(!ScreenFrame::is_stale(Some(&frame), FB_SIZE));
+    assert!(!ScreenFrame::is_stale(Some(&frame), FB_SIZE, NEAREST));
     // A TV's scanlines double the height: a new image the renderer has
     // yet to paint.
-    assert!(ScreenFrame::is_stale(Some(&frame), [640, 450]));
-    assert!(ScreenFrame::is_stale(Some(&frame), [320, 225]));
+    assert!(ScreenFrame::is_stale(Some(&frame), [640, 450], NEAREST));
+    assert!(ScreenFrame::is_stale(Some(&frame), [320, 225], NEAREST));
+}
+
+#[test]
+fn a_frame_is_stale_until_the_renderer_has_the_image_s_filter() {
+    let mut gpu = Gpu::new();
+    gpu.upload(FB_SIZE, TextureOptions::NEAREST);
+    let frame = gpu.frame(UNCROPPED);
+    // A switch from a monitor to a TV at the same size: set in place with
+    // linear magnification, which the renderer has yet to paint.
+    assert!(ScreenFrame::is_stale(
+        Some(&frame),
+        FB_SIZE,
+        TextureOptions::LINEAR
+    ));
+    gpu.upload(FB_SIZE, TextureOptions::LINEAR);
+    let frame = gpu.frame(UNCROPPED);
+    assert!(!ScreenFrame::is_stale(
+        Some(&frame),
+        FB_SIZE,
+        TextureOptions::LINEAR
+    ));
 }
 
 #[test]

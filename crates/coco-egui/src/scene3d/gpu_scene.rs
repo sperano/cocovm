@@ -112,26 +112,34 @@ impl GpuScene {
         pass.set_bind_group(0, &self.frame_group, &[]);
         let mut bound = None;
         for draw in &self.draws {
+            let (pipeline, surface) = self.surface(draw, pipelines, screen);
             if bound != Some((draw.screen, draw.key)) {
-                let pipeline = if draw.screen {
-                    pipelines.screen(draw.key)
-                } else {
-                    pipelines.scene(draw.key)
-                };
                 pass.set_pipeline(pipeline);
                 bound = Some((draw.screen, draw.key));
             }
             let primitive = &self.models[draw.model].meshes[draw.mesh][draw.primitive];
             pass.set_bind_group(1, &self.nodes_group, &[draw.node_offset]);
-            let surface = if draw.screen {
-                screen
-            } else {
-                &self.materials[draw.model][draw.material]
-            };
             pass.set_bind_group(2, surface, &[]);
             pass.set_vertex_buffer(0, primitive.vertices.slice(..));
             pass.set_index_buffer(primitive.indices.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..primitive.index_count, 0, 0..1);
+        }
+    }
+
+    /// The pipeline and group-2 bind group `draw` records with: the
+    /// screen pipeline and `screen` for the glass, else the scene
+    /// pipeline and the draw's material.
+    fn surface<'a>(
+        &'a self,
+        draw: &Draw,
+        pipelines: &'a Pipelines,
+        screen: &'a wgpu::BindGroup,
+    ) -> (&'a wgpu::RenderPipeline, &'a wgpu::BindGroup) {
+        if draw.screen {
+            (pipelines.screen(draw.key), screen)
+        } else {
+            let material = &self.materials[draw.model][draw.material];
+            (pipelines.scene(draw.key), material)
         }
     }
 }

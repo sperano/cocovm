@@ -27,12 +27,13 @@ const STATUS_TEXT_SIZE: f32 = 16.0;
 const STATUS_COLOR: egui::Color32 = egui::Color32::from_gray(200);
 const ERROR_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 110, 100);
 
-/// The machine's picture: the flat view's texture (`coco-fb`) and the part
-/// of it the flat view shows.
+/// The machine's picture: the flat view's texture (`coco-fb`), the part
+/// of it the flat view shows and the options its image was last set with.
 #[derive(Clone, Copy)]
 pub struct ScreenImage<'a> {
     pub texture: &'a egui::TextureHandle,
     pub uv: egui::Rect,
+    pub options: egui::TextureOptions,
 }
 
 pub struct View3D {
@@ -85,16 +86,17 @@ impl View3D {
     }
 
     /// Fills the rest of `ui` with the scene, `screen` on the display
-    /// glass (black for `None`: the machine is off); returns the area it
+    /// glass (black for `None`: no frame uploaded yet); returns the area it
     /// took. While the renderer has yet to upload the image last set on
-    /// `screen` (it is new or resized), it asks for another frame.
+    /// `screen` (it is new, resized or set with other options), it asks
+    /// for another frame.
     pub fn show(&self, ui: &mut egui::Ui, screen: Option<ScreenImage<'_>>) -> egui::Rect {
         let rect = ui.available_rect_before_wrap();
         ui.allocate_rect(rect, egui::Sense::hover());
         if let Some(window) = &self.window {
             let frame = screen.and_then(|image| window.screen_frame(image.texture.id(), image.uv));
             if let Some(image) = screen
-                && ScreenFrame::is_stale(frame.as_ref(), image.texture.size())
+                && ScreenFrame::is_stale(frame.as_ref(), image.texture.size(), image.options)
             {
                 ui.ctx().request_repaint();
             }

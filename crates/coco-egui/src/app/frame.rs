@@ -282,6 +282,7 @@ impl CocoApp {
                     .map(|texture| crate::scene3d::ScreenImage {
                         texture,
                         uv: crate::display::texture_uv(self.display, self.tv),
+                        options: crate::display::texture_options(self.display),
                     });
                 scene.show(ui, screen)
             }

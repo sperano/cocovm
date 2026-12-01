@@ -8,9 +8,10 @@
 //! its textures. The app updates the texture in place while its size
 //! holds (`TextureHandle::set_partial`), which egui_wgpu writes into the
 //! same wgpu texture before `prepare`, so the glass shows this frame's
-//! pixels. A resized frame gets a new wgpu texture at the next paint, one
-//! frame after the lookup: [`ScreenFrame::is_stale`] tells the UI to ask
-//! for that frame.
+//! pixels. A resized frame gets a new wgpu texture at the next paint, and
+//! new texture options (a display switch at the same size) a new sampler,
+//! one frame after the lookup: [`ScreenFrame::is_stale`] tells the UI to
+//! ask for that frame.
 
 use eframe::egui;
 use eframe::egui_wgpu;
@@ -25,7 +26,7 @@ pub struct ScreenFrame {
     /// The part of the texture the glass spans, as the flat view's UVs.
     uv: egui::Rect,
     /// The sampler's magnification filter, egui's for the texture.
-    mag: wgpu::FilterMode,
+    pub(super) mag: wgpu::FilterMode,
 }
 
 impl ScreenFrame {
@@ -38,25 +39,32 @@ impl ScreenFrame {
         uv: egui::Rect,
     ) -> Option<Self> {
         let texture = renderer.texture(&id)?;
-        let mag = match texture.options?.magnification {
-            egui::TextureFilter::Nearest => wgpu::FilterMode::Nearest,
-            egui::TextureFilter::Linear => wgpu::FilterMode::Linear,
-        };
         Some(ScreenFrame {
             texture: texture.texture.clone()?,
             uv,
-            mag,
+            mag: mag_filter(texture.options?),
         })
     }
 
     /// Whether `frame`, the lookup of a texture whose handle says it is
-    /// `size` (width × height), predates the image last set: it is missing
-    /// or a different size until the renderer's next paint.
-    pub fn is_stale(frame: Option<&Self>, size: [usize; 2]) -> bool {
+    /// `size` (width × height), last set with `options`, predates that
+    /// image: it is missing, a different size or magnified differently
+    /// (a display switch at the same size, written in place) until the
+    /// renderer's next paint.
+    pub fn is_stale(frame: Option<&Self>, size: [usize; 2], options: egui::TextureOptions) -> bool {
         frame.is_none_or(|frame| {
             let extent = frame.texture.size();
             [extent.width as usize, extent.height as usize] != size
+                || frame.mag != mag_filter(options)
         })
+    }
+}
+
+/// The wgpu magnification filter of egui texture `options`.
+fn mag_filter(options: egui::TextureOptions) -> wgpu::FilterMode {
+    match options.magnification {
+        egui::TextureFilter::Nearest => wgpu::FilterMode::Nearest,
+        egui::TextureFilter::Linear => wgpu::FilterMode::Linear,
     }
 }
 

@@ -85,7 +85,8 @@ impl WindowScene {
     /// Renders the scene into the target, sized `size` pixels (recreated
     /// when that changes; nothing is drawn while either side is 0). The
     /// first call after decoding finishes uploads the models. The display
-    /// glass shows `screen`, or is black without one (the machine is off).
+    /// glass shows `screen`, or is black without one (no frame uploaded
+    /// yet).
     pub fn prepare(
         &mut self,
         device: &wgpu::Device,

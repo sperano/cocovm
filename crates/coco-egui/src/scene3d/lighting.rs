@@ -21,7 +21,7 @@ pub const AMBIENT_COLOR: Vec3 = Vec3::new(0.22, 0.22, 0.24);
 /// not depend on the scale, so a tiny but sound node still inverts.
 const SINGULAR_RATIO: f32 = f32::EPSILON;
 
-/// `struct Frame` of `scene.wgsl`: every `vec3` padded to a `vec4`.
+/// `struct Frame` of `common.wgsl`: every `vec3` padded to a `vec4`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct FrameUniforms {
@@ -48,7 +48,7 @@ impl FrameUniforms {
     }
 }
 
-/// `struct Node` of `scene.wgsl`: a mesh node's world transform and the
+/// `struct Node` of `common.wgsl`: a mesh node's world transform and the
 /// matrix its normals go through.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]

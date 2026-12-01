@@ -166,6 +166,8 @@ fn a_failed_view_shows_its_reason_without_a_callback() {
 }
 
 const FB_SIZE: [usize; 2] = [640, 225];
+/// The magnification the app sets on a monitor's frame.
+const NEAREST: egui::TextureOptions = egui::TextureOptions::NEAREST;
 /// More passes than egui takes to settle after a change.
 const SETTLE_PASSES: usize = 4;
 /// A TV's overscan crop, as `display::texture_uv` makes it.
@@ -219,10 +221,10 @@ impl Rig {
         panic!("egui still repaints after {SETTLE_PASSES} passes");
     }
 
-    /// What egui_wgpu does when it paints `texture`'s last image.
-    fn upload(&self, texture: &egui::TextureHandle) {
+    /// What egui_wgpu does when it paints `texture`'s last image, set
+    /// with `options`.
+    fn upload(&self, texture: &egui::TextureHandle, options: egui::TextureOptions) {
         let mut renderer = self.host.renderer().write();
-        let options = egui::TextureOptions::NEAREST;
         let (device, queue) = (&self.device, &self.queue);
         upload_texture(
             &mut renderer,
@@ -283,10 +285,11 @@ fn with_the_machine_off_the_glass_is_black_and_nothing_waits() {
 fn the_glass_shows_the_renderer_s_upload_of_the_framebuffer() {
     let rig = Rig::new();
     let texture = rig.framebuffer(FB_SIZE);
-    rig.upload(&texture);
+    rig.upload(&texture, NEAREST);
     let screen = ScreenImage {
         texture: &texture,
         uv: CROPPED,
+        options: NEAREST,
     };
     assert!(!rig.frame(Some(screen)));
     assert_eq!(rig.glass(), Some(rig.uploaded(&texture, CROPPED)));
@@ -299,13 +302,14 @@ fn a_framebuffer_not_uploaded_yet_leaves_the_glass_black_for_one_frame() {
     let screen = ScreenImage {
         texture: &texture,
         uv: CROPPED,
+        options: NEAREST,
     };
     assert!(
         rig.frame(Some(screen)),
         "asks for the frame after the upload"
     );
     assert_eq!(rig.glass(), None);
-    rig.upload(&texture);
+    rig.upload(&texture, NEAREST);
     rig.settle();
     assert!(!rig.frame(Some(screen)));
     assert_eq!(rig.glass(), Some(rig.uploaded(&texture, CROPPED)));
@@ -315,23 +319,51 @@ fn a_framebuffer_not_uploaded_yet_leaves_the_glass_black_for_one_frame() {
 fn a_resized_framebuffer_asks_for_the_frame_that_uploads_it() {
     let rig = Rig::new();
     let mut texture = rig.framebuffer(FB_SIZE);
-    rig.upload(&texture);
+    rig.upload(&texture, NEAREST);
     let before = rig.uploaded(&texture, CROPPED);
     // A TV's scanlines double the height; the renderer has the old size
     // until the next paint.
     let doubled = egui::ColorImage::filled([640, 450], egui::Color32::BLACK);
-    texture.set(doubled, egui::TextureOptions::NEAREST);
+    texture.set(doubled, NEAREST);
     rig.settle();
     let screen = |texture| ScreenImage {
         texture,
         uv: CROPPED,
+        options: NEAREST,
     };
     assert!(rig.frame(Some(screen(&texture))));
     assert_eq!(rig.glass(), Some(before.clone()));
-    rig.upload(&texture);
+    rig.upload(&texture, NEAREST);
     rig.settle();
     assert!(!rig.frame(Some(screen(&texture))));
     let after = rig.uploaded(&texture, CROPPED);
     assert_ne!(after, before);
+    assert_eq!(rig.glass(), Some(after));
+}
+
+#[test]
+fn a_same_size_filter_change_asks_for_the_frame_that_uploads_it() {
+    const LINEAR: egui::TextureOptions = egui::TextureOptions::LINEAR;
+    let rig = Rig::new();
+    let mut texture = rig.framebuffer(FB_SIZE);
+    rig.upload(&texture, NEAREST);
+    let before = rig.uploaded(&texture, CROPPED);
+    // A switch from a monitor to a TV at the same size: written in place
+    // with linear magnification, which the renderer has yet to paint.
+    let image = egui::ColorImage::filled(FB_SIZE, egui::Color32::BLACK);
+    texture.set_partial([0, 0], image, LINEAR);
+    rig.settle();
+    let screen = ScreenImage {
+        texture: &texture,
+        uv: CROPPED,
+        options: LINEAR,
+    };
+    assert!(rig.frame(Some(screen)));
+    assert_eq!(rig.glass(), Some(before));
+    rig.upload(&texture, LINEAR);
+    rig.settle();
+    assert!(!rig.frame(Some(screen)));
+    let after = rig.uploaded(&texture, CROPPED);
+    assert_eq!(after.mag, eframe::wgpu::FilterMode::Linear);
     assert_eq!(rig.glass(), Some(after));
 }

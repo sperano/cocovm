@@ -77,7 +77,7 @@ fn with_glass(mut computer: Model) -> Model {
 }
 
 #[test]
-fn only_the_glass_draws_the_screen() {
+fn only_the_glass_is_flagged_as_the_screen() {
     let scene = upload(&loaded(with_glass(computer()))).unwrap();
     let screens: Vec<(usize, u32, bool)> = scene
         .draws
@@ -88,6 +88,28 @@ fn only_the_glass_draws_the_screen() {
     assert_eq!(
         screens,
         [(0, 0, false), (0, 1, true), (2, 2, false), (2, 3, false)]
+    );
+}
+
+#[test]
+fn the_glass_records_with_the_screen_pipeline_and_group() {
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let models = loaded(with_glass(computer()));
+    let scene = GpuScene::upload(&device, &queue, &pipelines, &spec(), &models).unwrap();
+    let frame = screen_frame(&device, &queue, [640, 225]);
+    let mut binding = ScreenBinding::default();
+    let screen = binding.update(&device, &pipelines, Some(&frame));
+    let glass = scene.draws.iter().find(|draw| draw.screen).unwrap();
+    assert_eq!(
+        scene.surface(glass, &pipelines, screen),
+        (pipelines.screen(glass.key), screen)
+    );
+    let body = scene.draws.iter().find(|draw| !draw.screen).unwrap();
+    let material = &scene.materials[body.model][body.material];
+    assert_eq!(
+        scene.surface(body, &pipelines, screen),
+        (pipelines.scene(body.key), material)
     );
 }
 

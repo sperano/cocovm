@@ -352,6 +352,14 @@ fn same_size_frames_update_the_texture_in_place_and_a_resize_replaces_it() {
     let next = present(&mut app, &ctx, now);
     assert_eq!(next.len(), 1);
     assert_eq!(next[0].pos, Some([0, 0]));
+    let egui::ImageData::Color(image) = &next[0].image;
+    let [r, g, b, _] = PIXEL;
+    assert!(
+        image
+            .pixels
+            .iter()
+            .all(|&pixel| pixel == egui::Color32::from_rgb(r, g, b))
+    );
     app.display = Display::TV(TV::Color);
     app.tv = TVSettings {
         scanline_pct: TVSettings::default().scanline_pct,
@@ -367,6 +375,24 @@ fn same_size_frames_update_the_texture_in_place_and_a_resize_replaces_it() {
             app.machine.fb_height as usize * 2
         ]
     );
+}
+
+#[test]
+fn a_same_size_display_switch_updates_in_place_with_the_new_filter() {
+    let mut app = app();
+    app.display = Display::Monitor(coco_core::MonitorType::RGB);
+    let ctx = egui::Context::default();
+    let now = Instant::now();
+    let first = present(&mut app, &ctx, now);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].options, egui::TextureOptions::NEAREST);
+    // Without scanlines a TV's frame is the monitor's size.
+    app.display = Display::TV(TV::Color);
+    app.tv = STATIC_TV;
+    let tv = present(&mut app, &ctx, now);
+    assert_eq!(tv.len(), 1);
+    assert_eq!(tv[0].pos, Some([0, 0]));
+    assert_eq!(tv[0].options, egui::TextureOptions::LINEAR);
 }
 
 #[test]
