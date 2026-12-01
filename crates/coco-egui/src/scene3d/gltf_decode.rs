@@ -131,18 +131,30 @@ fn decode_nodes(document: &gltf::Document) -> Result<Vec<Node>, LoadError> {
             *parent = Some(node.index());
         }
     }
+    refuse_cycles(&nodes)?;
+    Ok(nodes)
+}
+
+/// Refuses `nodes` (one parent at most each) when walking up from one
+/// loops, naming the first node whose walk does. Each walk stops at a
+/// node an earlier walk passed, which reached a root, so every node is
+/// stepped on once.
+fn refuse_cycles(nodes: &[Node]) -> Result<(), LoadError> {
+    let mut walked_from: Vec<Option<usize>> = vec![None; nodes.len()];
     for start in 0..nodes.len() {
-        // With one parent each, a walk longer than the node count loops.
-        let mut parent = nodes[start].parent;
-        for _ in 0..nodes.len() {
-            let Some(index) = parent else { break };
-            parent = nodes[index].parent;
-        }
-        if parent.is_some() {
-            return Err(LoadError::NodeGraph(start));
+        let mut current = Some(start);
+        while let Some(index) = current {
+            match walked_from[index] {
+                Some(walk) if walk == start => return Err(LoadError::NodeGraph(start)),
+                Some(_) => break,
+                None => {
+                    walked_from[index] = Some(start);
+                    current = nodes[index].parent;
+                }
+            }
         }
     }
-    Ok(nodes)
+    Ok(())
 }
 
 fn decode_node(node: &gltf::Node) -> Node {

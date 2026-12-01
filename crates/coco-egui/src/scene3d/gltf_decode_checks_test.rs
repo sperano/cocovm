@@ -1,10 +1,10 @@
 //! Flat normals, alpha modes, and the GLBs the decoder refuses.
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::tests::single;
 use super::*;
-use crate::scene3d::test_glb::{Bin, FLOAT, UNSIGNED_INT, glb};
+use crate::scene3d::test_glb::{Bin, FLOAT, UNSIGNED_INT, glb, png};
 
 const PLUS_X: [f32; 3] = [1.0, 0.0, 0.0];
 const PLUS_Z: [f32; 3] = [0.0, 0.0, 1.0];
@@ -17,22 +17,52 @@ const FOLDED: [[f32; 3]; 4] = [
     [0.0, 0.0, 1.0],
 ];
 const FOLDED_INDICES: [u32; 6] = [0, 1, 2, 0, 2, 3];
+/// A distinct texture coordinate and color for each `FOLDED` corner.
+const FOLDED_UVS: [[f32; 2]; 4] = [[0.0, 0.0], [0.25, 0.0], [0.5, 0.5], [0.75, 1.0]];
+const FOLDED_COLORS: [[f32; 4]; 4] = [
+    [1.0, 0.0, 0.0, 1.0],
+    [0.0, 1.0, 0.0, 1.0],
+    [0.0, 0.0, 1.0, 1.0],
+    [1.0, 1.0, 1.0, 0.5],
+];
+/// One opaque texel.
+const TEXEL: [u8; 4] = [1, 2, 3, 4];
 
 /// The only primitive of `model`.
 fn primitive(model: &Model) -> &Primitive {
     &model.meshes[0].primitives[0]
 }
 
-/// A primitive of `positions` drawn by `indices`, without normals.
+/// A GLB of one primitive with `attributes`, its material's base color
+/// texture (`bin`'s first view, a PNG) read through `TEXCOORD_0`;
+/// `extra` adds fields to the primitive.
+fn textured(bin: Bin, attributes: Value, extra: Value) -> Vec<u8> {
+    let mut primitive = json!({ "attributes": attributes, "material": 0 });
+    if let Value::Object(extra) = extra {
+        primitive.as_object_mut().unwrap().extend(extra);
+    }
+    bin.finish(json!({
+        "asset": { "version": "2.0" },
+        "nodes": [{ "mesh": 0 }],
+        "meshes": [{ "primitives": [primitive] }],
+        "materials": [{ "pbrMetallicRoughness": { "baseColorTexture": { "index": 0 } } }],
+        "textures": [{ "source": 0 }],
+        "images": [{ "bufferView": 0, "mimeType": PNG_MIME }],
+    }))
+}
+
+/// A textured primitive of `positions` drawn by `indices`, with the
+/// first `FOLDED_UVS` and `FOLDED_COLORS` and without normals.
 fn without_normals(positions: &[[f32; 3]], indices: &[u32]) -> Model {
     let mut bin = Bin::default();
-    let position = bin.floats("VEC3", positions);
+    bin.view(&png(1, 1, &TEXEL));
+    let attributes = json!({
+        "POSITION": bin.floats("VEC3", positions),
+        "TEXCOORD_0": bin.floats("VEC2", &FOLDED_UVS[..positions.len()]),
+        "COLOR_0": bin.floats("VEC4", &FOLDED_COLORS[..positions.len()]),
+    });
     let indices = bin.indices(indices);
-    decode(&single(
-        bin,
-        json!({ "attributes": { "POSITION": position }, "indices": indices }),
-    ))
-    .unwrap()
+    decode(&textured(bin, attributes, json!({ "indices": indices }))).unwrap()
 }
 
 #[test]
@@ -45,6 +75,55 @@ fn missing_normals_are_flat_per_triangle() {
     assert_eq!(positions, [p0, p1, p2, p0, p2, p3]);
     let normals: Vec<[f32; 3]> = primitive.vertices.iter().map(|v| v.normal).collect();
     assert_eq!(normals, [PLUS_Z, PLUS_Z, PLUS_Z, PLUS_X, PLUS_X, PLUS_X]);
+}
+
+#[test]
+fn flat_shading_keeps_each_corners_uv_and_color() {
+    let model = without_normals(&FOLDED, &FOLDED_INDICES);
+    let vertices = &primitive(&model).vertices;
+    let uvs: Vec<[f32; 2]> = vertices.iter().map(|v| v.uv).collect();
+    let [t0, t1, t2, t3] = FOLDED_UVS;
+    assert_eq!(uvs, [t0, t1, t2, t0, t2, t3]);
+    let colors: Vec<[f32; 4]> = vertices.iter().map(|v| v.color).collect();
+    let [c0, c1, c2, c3] = FOLDED_COLORS;
+    assert_eq!(colors, [c0, c1, c2, c0, c2, c3]);
+}
+
+/// Decodes a textured triangle whose `attribute` (`N` floats of glTF
+/// `kind` a vertex) is declared on a view past the binary chunk.
+fn with_unreadable<const N: usize>(attribute: &str, kind: &str) -> Result<Model, LoadError> {
+    let mut bin = Bin::default();
+    bin.view(&png(1, 1, &TEXEL));
+    let mut attributes = json!({
+        "POSITION": bin.floats("VEC3", &FOLDED[..3]),
+        "TEXCOORD_0": bin.floats("VEC2", &FOLDED_UVS[..3]),
+    });
+    attributes[attribute] = json!(bin.floats_past_chunk::<N>(kind, 3));
+    decode(&textured(bin, attributes, json!({})))
+}
+
+#[test]
+fn unreadable_normals_are_truncated_not_absent() {
+    assert_eq!(
+        with_unreadable::<3>("NORMAL", "VEC3"),
+        Err(LoadError::Truncated)
+    );
+}
+
+#[test]
+fn an_unreadable_texture_uv_set_is_truncated_not_absent() {
+    assert_eq!(
+        with_unreadable::<2>("TEXCOORD_0", "VEC2"),
+        Err(LoadError::Truncated)
+    );
+}
+
+#[test]
+fn unreadable_colors_are_truncated_not_absent() {
+    assert_eq!(
+        with_unreadable::<4>("COLOR_0", "VEC4"),
+        Err(LoadError::Truncated)
+    );
 }
 
 #[test]
@@ -157,7 +236,7 @@ fn a_primitive_without_positions_is_not_valid_gltf() {
 #[test]
 fn a_texture_uv_set_the_primitive_lacks_is_refused() {
     let mut bin = Bin::default();
-    let image = bin.view(&crate::scene3d::test_glb::png(1, 1, &[1, 2, 3, 4]));
+    let image = bin.view(&png(1, 1, &TEXEL));
     let position = bin.floats("VEC3", &FOLDED[..3]);
     let uv = bin.floats("VEC2", &[[0.0, 0.0]; 3]);
     let glb = bin.finish(json!({
@@ -195,6 +274,21 @@ fn a_node_cycle_is_refused() {
 #[test]
 fn a_node_with_two_parents_is_refused() {
     assert_eq!(nodes(&[&[2], &[2], &[]]), Err(LoadError::NodeGraph(2)));
+}
+
+#[test]
+fn a_cycle_beside_a_tree_names_its_first_node() {
+    // Node 1's walk stops at node 0, which node 0's walk reached.
+    assert_eq!(
+        nodes(&[&[1], &[], &[3], &[2]]),
+        Err(LoadError::NodeGraph(2))
+    );
+}
+
+#[test]
+fn a_node_reaching_a_cycle_from_below_is_refused() {
+    // Node 0 hangs under the 1-2 cycle: walking up from it loops.
+    assert_eq!(nodes(&[&[], &[2, 0], &[1]]), Err(LoadError::NodeGraph(0)));
 }
 
 #[test]

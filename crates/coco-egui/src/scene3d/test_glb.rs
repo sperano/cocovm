@@ -44,11 +44,14 @@ pub struct Bin {
     bytes: Vec<u8>,
     views: Vec<Value>,
     accessors: Vec<Value>,
+    /// Bytes the buffer declares past the end of the binary chunk.
+    past_chunk: usize,
 }
 
 impl Bin {
     /// Appends `data` as a buffer view; returns its index.
     pub fn view(&mut self, data: &[u8]) -> usize {
+        assert_eq!(self.past_chunk, 0, "add in-chunk views first");
         self.bytes.resize(self.bytes.len().next_multiple_of(4), 0);
         let offset = self.bytes.len();
         self.bytes.extend_from_slice(data);
@@ -87,6 +90,26 @@ impl Bin {
         self.accessors.len() - 1
     }
 
+    /// Appends a float accessor of `count` items of glTF `kind` (`N`
+    /// floats each) on a view the buffer declares past the end of the
+    /// binary chunk; returns its index.
+    pub fn floats_past_chunk<const N: usize>(&mut self, kind: &str, count: usize) -> usize {
+        let len = count * N * size_of::<f32>();
+        let offset = self.chunk_len() + self.past_chunk;
+        self.past_chunk += len;
+        self.views
+            .push(json!({ "buffer": 0, "byteOffset": offset, "byteLength": len }));
+        self.accessors.push(json!({
+            "bufferView": self.views.len() - 1, "componentType": FLOAT, "count": count, "type": kind
+        }));
+        self.accessors.len() - 1
+    }
+
+    /// The binary chunk's length, padded as [`glb`] pads it.
+    fn chunk_len(&self) -> usize {
+        self.bytes.len().next_multiple_of(4)
+    }
+
     /// Appends `indices` as a scalar accessor; returns its index.
     pub fn indices(&mut self, indices: &[u32]) -> usize {
         let data: Vec<u8> = indices.iter().flat_map(|i| i.to_le_bytes()).collect();
@@ -100,7 +123,11 @@ impl Bin {
     /// The GLB of `doc` with this binary chunk, its views and accessors.
     pub fn finish(self, mut doc: Value) -> Vec<u8> {
         if !self.bytes.is_empty() {
-            doc["buffers"] = json!([{ "byteLength": self.bytes.len() }]);
+            let declared = match self.past_chunk {
+                0 => self.bytes.len(),
+                past => self.chunk_len() + past,
+            };
+            doc["buffers"] = json!([{ "byteLength": declared }]);
             doc["bufferViews"] = Value::Array(self.views);
             doc["accessors"] = Value::Array(self.accessors);
         }
