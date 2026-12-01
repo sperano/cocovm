@@ -20,8 +20,9 @@ fn ndc_of_direction(camera: &Camera, aspect: f32, dir: Vec3) -> Option<Vec3> {
     (clip.w > 0.0).then(|| clip.xyz() / clip.w)
 }
 
-/// A Rust copy of `room.wgsl`'s `view_ray`: the ray cast through `ndc`.
-fn shader_ray(uniforms: &RoomUniforms, ndc: [f32; 2]) -> Vec3 {
+/// The ray through `ndc` that `uniforms` unproject to, the formula
+/// `room.wgsl`'s `view_ray` uses. This checks the uniforms, not the WGSL.
+fn unprojected_ray(uniforms: &RoomUniforms, ndc: [f32; 2]) -> Vec3 {
     let far = uniforms.inv_view_proj() * glam::Vec4::new(ndc[0], ndc[1], 1.0, 1.0);
     (far.xyz() / far.w - Vec3::from_slice(&uniforms.eye[..3])).normalize()
 }
@@ -123,16 +124,16 @@ fn the_uniforms_carry_the_style_s_shape_and_colors() {
 }
 
 #[test]
-fn the_uniform_matrix_inverts_the_view_projection_and_rays_leave_the_eye_through_the_view() {
+fn the_uniform_matrix_inverts_the_view_projection() {
     let camera = Camera::framing(Some(bounds()), WIDE);
     let uniforms = RoomUniforms::new(RoomStyle::NeonFloor, &camera, WIDE);
     assert_eq!(uniforms.eye, camera.eye().extend(1.0).to_array());
     let product = uniforms.inv_view_proj() * camera.view_proj(WIDE);
     assert!(product.abs_diff_eq(Mat4::IDENTITY, TOLERANCE), "{product}");
     let center = (camera.target - camera.eye()).normalize();
-    assert!(shader_ray(&uniforms, [0.0, 0.0]).abs_diff_eq(center, TOLERANCE));
-    // The top edge looks up by half the field of view.
-    let up = shader_ray(&uniforms, [0.0, 1.0]);
+    assert!(unprojected_ray(&uniforms, [0.0, 0.0]).abs_diff_eq(center, TOLERANCE));
+    // Unprojected through it, the top edge looks up by half the field of view.
+    let up = unprojected_ray(&uniforms, [0.0, 1.0]);
     assert!((up.angle_between(center) - crate::scene3d::camera::FOV_Y / 2.0).abs() < TOLERANCE);
 }
 
