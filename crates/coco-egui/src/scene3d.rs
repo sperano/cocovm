@@ -31,6 +31,7 @@ mod layout;
 mod lighting;
 mod model;
 mod model_loader;
+mod orbit;
 mod pipelines;
 mod room;
 mod room_style;

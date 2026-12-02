@@ -13,6 +13,7 @@ use super::layout::{self, DrawNode, LayoutError};
 use super::lighting::{FrameUniforms, MaterialUniforms, NodeUniforms};
 use super::model::{AlphaMode, DEFAULT_MATERIAL, Material, Model};
 use super::model_loader::LoadedModel;
+use super::orbit::SceneGeometry;
 use super::pipelines::{PipelineKey, Pipelines};
 use super::{SCREEN_NODE, SceneSpec};
 
@@ -43,6 +44,8 @@ pub struct GpuScene {
     pub draws: Vec<Draw>,
     /// The world-space box around the scene, for the camera framing.
     pub bounds: Option<(Vec3, Vec3)>,
+    /// The world-space box around the display glass, for the dolly to it.
+    pub screen_bounds: Option<(Vec3, Vec3)>,
 }
 
 impl GpuScene {
@@ -91,7 +94,16 @@ impl GpuScene {
             nodes_group: nodes_group(device, pipelines, &node_bytes),
             draws,
             bounds: layout::scene_bounds(&models, &draw_nodes),
+            screen_bounds: layout::node_bounds(&models, &draw_nodes, SCREEN_NODE),
         })
+    }
+
+    /// What the camera frames.
+    pub fn geometry(&self) -> SceneGeometry {
+        SceneGeometry {
+            bounds: self.bounds,
+            screen: self.screen_bounds,
+        }
     }
 
     /// Writes this frame's uniforms for `camera` and a target `aspect` wide.

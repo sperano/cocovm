@@ -187,6 +187,23 @@ fn is_under(model: &Model, node: usize, ancestor: usize) -> bool {
 /// carried sub-assembly counts where it was moved to; a primitive without
 /// indices is not drawn, so its vertices do not count.
 pub fn scene_bounds(models: &[&Model], draws: &[DrawNode]) -> Option<(Vec3, Vec3)> {
+    bounds_of(models, draws)
+}
+
+/// The world-space box around the drawn vertices of the nodes named
+/// `name` (the display glass, [`super::SCREEN_NODE`]), as
+/// [`scene_bounds`] counts them; `None` when no such node is drawn.
+pub fn node_bounds(models: &[&Model], draws: &[DrawNode], name: &str) -> Option<(Vec3, Vec3)> {
+    let named = draws
+        .iter()
+        .filter(|draw| models[draw.model].nodes[draw.node].name == name);
+    bounds_of(models, named)
+}
+
+fn bounds_of<'a>(
+    models: &[&Model],
+    draws: impl IntoIterator<Item = &'a DrawNode>,
+) -> Option<(Vec3, Vec3)> {
     let mut bounds: Option<(Vec3, Vec3)> = None;
     for draw in draws {
         let vertices = models[draw.model].meshes[draw.mesh]

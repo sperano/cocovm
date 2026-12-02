@@ -274,7 +274,7 @@ impl CocoApp {
     /// else the letterboxed 4:3 framebuffer texture. Requires
     /// [`Self::step_emulation`] to have already run this frame.
     pub(crate) fn draw_display(&mut self, ui: &mut egui::Ui) {
-        let rect = match &self.scene_3d {
+        let rect = match &mut self.scene_3d {
             Some(scene) => {
                 let screen = self
                     .texture

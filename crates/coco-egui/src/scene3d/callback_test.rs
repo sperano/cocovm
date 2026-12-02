@@ -7,7 +7,13 @@ use crate::scene3d::{DEFAULT_ROOM_STYLE, RoomStyle};
 
 fn open(host: &GpuHost) -> WindowGuard {
     let status = Arc::new(std::sync::Mutex::new(Status::Loading));
-    host.open(spec(), decoded_models(by_path), status, Box::new(|| ()))
+    host.open(
+        spec(),
+        decoded_models(by_path),
+        status,
+        Box::new(|| ()),
+        Default::default(),
+    )
 }
 
 fn keys(host: &GpuHost) -> Vec<u64> {
@@ -52,6 +58,7 @@ fn the_callback_size_is_egui_s_rounded_viewport() {
         key: 0,
         rect,
         room: DEFAULT_ROOM_STYLE,
+        orbit: Orbit::default(),
         screen: None,
     };
     // At 2 pixels a point: 21..221 wide, 40..190 high.
@@ -61,11 +68,17 @@ fn the_callback_size_is_egui_s_rounded_viewport() {
 }
 
 #[test]
-fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room() {
+fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_and_orbit() {
     let (host, device, queue) = host();
     let window = open(&host);
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(40.0, 30.0));
-    let callback = window.callback(rect, RoomStyle::SunsetGrid, None);
+    let orbit = Orbit {
+        yaw: 1.0,
+        pitch: 0.5,
+        zoom: 2.0,
+        dolly: 0.25,
+    };
+    let callback = window.callback(rect, RoomStyle::SunsetGrid, orbit, None);
     let mut encoder = device.create_command_encoder(&Default::default());
     let mut renderer = host.renderer().write();
     let screen = screen([800, 600], 1.5);
@@ -84,6 +97,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room() {
     let scene = &resources.windows[&window.key()];
     assert_eq!(scene.target_size(), Some([60, 45]));
     assert_eq!(scene.room_style(), RoomStyle::SunsetGrid);
+    assert_eq!(scene.orbit(), orbit);
     assert!(scene.has_room(), "the room's uniforms are on the GPU");
     drop(renderer);
     queue.submit([encoder.finish()]);
@@ -97,13 +111,15 @@ fn a_callback_prepares_its_own_window_among_several() {
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(40.0, 30.0));
     let mut encoder = device.create_command_encoder(&Default::default());
     let mut renderer = host.renderer().write();
-    second.callback(rect, DEFAULT_ROOM_STYLE, None).prepare(
-        &device,
-        &queue,
-        &screen([800, 600], 1.5),
-        &mut encoder,
-        &mut renderer.callback_resources,
-    );
+    second
+        .callback(rect, DEFAULT_ROOM_STYLE, Orbit::default(), None)
+        .prepare(
+            &device,
+            &queue,
+            &screen([800, 600], 1.5),
+            &mut encoder,
+            &mut renderer.callback_resources,
+        );
     let resources = renderer
         .callback_resources
         .get::<Scene3DResources>()
@@ -122,7 +138,7 @@ fn a_callback_for_a_closed_window_does_nothing() {
     let (host, device, queue) = host();
     let window = open(&host);
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(40.0, 30.0));
-    let callback = window.callback(rect, DEFAULT_ROOM_STYLE, None);
+    let callback = window.callback(rect, DEFAULT_ROOM_STYLE, Orbit::default(), None);
     drop(window);
     let mut encoder = device.create_command_encoder(&Default::default());
     let mut renderer = host.renderer().write();
@@ -150,7 +166,7 @@ fn without_installed_pipelines_callbacks_and_windows_are_inert() {
     };
     let window = open(&host);
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(40.0, 30.0));
-    let callback = window.callback(rect, DEFAULT_ROOM_STYLE, None);
+    let callback = window.callback(rect, DEFAULT_ROOM_STYLE, Orbit::default(), None);
     let mut encoder = device.create_command_encoder(&Default::default());
     let mut renderer = host.renderer().write();
     let buffers = callback.prepare(

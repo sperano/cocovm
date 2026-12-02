@@ -1,9 +1,11 @@
 //! A VM window's 3D view on the UI side: opened when the window switches
 //! to 3D, it starts decoding the scene's models and registers the window
 //! with the [`GpuHost`]; dropping it (the window closes or goes flat)
-//! frees the window's GPU resources. Each frame, [`View3D::show`] fills
-//! the display area with the scene, the machine's picture on the display
-//! glass, and writes what it waits for, or why nothing is drawn, over it.
+//! frees the window's GPU resources. Each frame, [`View3D::show`] steers
+//! the camera with the pointer (`orbit.rs`), fills the display area with
+//! the scene, the machine's picture on the display glass, and writes what
+//! it waits for, or why nothing is drawn, over it. The view never takes
+//! keyboard focus, so the keys still go to the emulated machine.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -14,8 +16,9 @@ use eframe::egui_wgpu;
 use super::RoomStyle;
 use super::callback::{GpuHost, WindowGuard};
 use super::model_loader::{SceneModels, model_path};
+use super::orbit::OrbitControls;
 use super::screen::ScreenFrame;
-use super::window::{SharedStatus, Status};
+use super::window::{SharedGeometry, SharedStatus, Status};
 use crate::machine_def::MachineDef;
 
 /// Shown while the models decode.
@@ -41,6 +44,9 @@ pub struct View3D {
     /// `None` when nothing can be drawn; `status` says why.
     window: Option<WindowGuard>,
     status: SharedStatus,
+    /// What the renderer last framed, for the double-click test.
+    geometry: SharedGeometry,
+    controls: OrbitControls,
 }
 
 impl View3D {
@@ -59,6 +65,8 @@ impl View3D {
         let failed = |message: String| View3D {
             window: None,
             status: Arc::new(Mutex::new(Status::Failed(message))),
+            geometry: SharedGeometry::default(),
+            controls: OrbitControls::default(),
         };
         let Some(host) = host else {
             return failed(NO_WGPU_TEXT.to_string());
@@ -80,25 +88,38 @@ impl View3D {
             move || ctx.request_repaint_of(viewport)
         };
         let models = SceneModels::spawn(requests, repaint.clone());
+        let geometry = SharedGeometry::default();
+        let on_status_change = Box::new(repaint);
+        let window = host.open(
+            spec,
+            models,
+            status.clone(),
+            on_status_change,
+            geometry.clone(),
+        );
         View3D {
-            window: Some(host.open(spec, models, status.clone(), Box::new(repaint))),
+            window: Some(window),
             status,
+            geometry,
+            controls: OrbitControls::default(),
         }
     }
 
     /// Fills the rest of `ui` with the scene in `room`, `screen` on the
     /// display glass (black for `None`: no frame uploaded yet); returns the
     /// area it took. While the renderer has yet to upload the image last set on
-    /// `screen` (it is new, resized or set with other options), it asks
-    /// for another frame.
+    /// `screen` (it is new, resized or set with other options), or the
+    /// camera dollies, it asks for another frame.
     pub fn show(
-        &self,
+        &mut self,
         ui: &mut egui::Ui,
         room: RoomStyle,
         screen: Option<ScreenImage<'_>>,
     ) -> egui::Rect {
         let rect = ui.available_rect_before_wrap();
-        ui.allocate_rect(rect, egui::Sense::hover());
+        // Not focusable: a click must not take the keys from the machine.
+        let response = ui.allocate_rect(rect, egui::Sense::CLICK | egui::Sense::DRAG);
+        self.steer(ui, &response);
         if let Some(window) = &self.window {
             let frame = screen.and_then(|image| window.screen_frame(image.texture.id(), image.uv));
             if let Some(image) = screen
@@ -106,7 +127,7 @@ impl View3D {
             {
                 ui.ctx().request_repaint();
             }
-            let callback = window.callback(rect, room, frame);
+            let callback = window.callback(rect, room, self.controls.orbit(), frame);
             ui.painter()
                 .add(egui_wgpu::Callback::new_paint_callback(rect, callback));
         }
@@ -126,12 +147,52 @@ impl View3D {
         rect
     }
 
+    /// Applies this frame's pointer input over `response` to the camera.
+    fn steer(&mut self, ui: &egui::Ui, response: &egui::Response) {
+        if response.dragged_by(egui::PointerButton::Primary) {
+            let delta = response.drag_delta();
+            self.controls.drag(glam::Vec2::new(delta.x, delta.y));
+        }
+        if response.hovered() {
+            self.controls
+                .scroll(ui.input(|input| input.smooth_scroll_delta.y));
+        }
+        let rect = response.rect;
+        if response.double_clicked()
+            && let Some(pos) = response.interact_pointer_pos()
+        {
+            let geometry = *self.geometry.lock().unwrap_or_else(PoisonError::into_inner);
+            let ndc = to_ndc(rect, pos);
+            self.controls
+                .double_click(ndc, &geometry, rect.aspect_ratio());
+        }
+        if self.controls.advance(ui.input(|input| input.stable_dt)) {
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// Where the camera is and where it heads.
+    #[cfg(test)]
+    pub fn controls(&self) -> &OrbitControls {
+        &self.controls
+    }
+
     /// What the view waits for, or why it draws nothing.
     pub fn status(&self) -> std::sync::MutexGuard<'_, Status> {
         self.status.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
+/// `pos` in `rect` as normalized device coordinates: -1 to 1, +Y up.
+fn to_ndc(rect: egui::Rect, pos: egui::Pos2) -> glam::Vec2 {
+    let unit = (pos - rect.min) / rect.size();
+    glam::Vec2::new(unit.x * 2.0 - 1.0, 1.0 - unit.y * 2.0)
+}
+
 #[cfg(test)]
 #[path = "view_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "view_input_test.rs"]
+mod input_tests;
