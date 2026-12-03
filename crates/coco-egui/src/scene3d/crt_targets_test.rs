@@ -114,20 +114,21 @@ fn the_glow_quad_records_into_the_scene_target() {
 fn the_glass_magnifies_as_the_last_frame_did() {
     let (device, queue) = device();
     let pipelines = pipelines(&device, &queue);
+    let crt = &pipelines.crt;
     let mut targets = CrtTargets::new(&device, &pipelines);
     assert_eq!(targets.mag(), wgpu::FilterMode::Linear);
-    assert_eq!(targets.glass_sampled_with(), wgpu::FilterMode::Linear);
+    assert_eq!(targets.glass_sampler(), &crt.sampler);
     assert_eq!(targets.glass(), &targets.glass[0].shows[0]);
     targets.set_filter(Some(wgpu::FilterMode::Nearest));
-    assert_eq!(targets.glass_sampled_with(), wgpu::FilterMode::Nearest);
+    assert_eq!(targets.glass_sampler(), &crt.nearest_sampler);
     assert_eq!(targets.glass(), &targets.glass[1].shows[0]);
     // No frame: the fading image keeps its filter.
     targets.set_filter(None);
     assert_eq!(targets.mag(), wgpu::FilterMode::Nearest);
-    assert_eq!(targets.glass_sampled_with(), wgpu::FilterMode::Nearest);
+    assert_eq!(targets.glass_sampler(), &crt.nearest_sampler);
     assert_eq!(targets.glass(), &targets.glass[1].shows[0]);
     targets.set_filter(Some(wgpu::FilterMode::Linear));
-    assert_eq!(targets.glass_sampled_with(), wgpu::FilterMode::Linear);
+    assert_eq!(targets.glass_sampler(), &crt.sampler);
     assert_eq!(targets.glass(), &targets.glass[0].shows[0]);
 }
 

@@ -61,13 +61,8 @@ impl CrtTargets {
             )
         });
         let blur_source = [0, 1].map(|i| texture_group(device, pipelines, &phosphor[i]));
-        let glass = GLASS_FILTERS.map(|mag| {
-            let sampler = crt.sampler_for(mag);
-            GlassGroups {
-                mag,
-                shows: [0, 1].map(|i| glass_group(device, pipelines, &phosphor[i], sampler)),
-            }
-        });
+        let glass = GLASS_FILTERS
+            .map(|mag| GlassGroups::new(device, pipelines, &phosphor, crt.sampler_for(mag)));
         let quad_uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene3d glow quad"),
             size: size_of::<GlowQuadUniforms>() as u64,
@@ -183,10 +178,10 @@ impl CrtTargets {
         self.mag
     }
 
-    /// The filter whose sampler built the groups [`Self::glass`] picks.
+    /// The sampler bound in the groups [`Self::glass`] picks.
     #[cfg(test)]
-    pub fn glass_sampled_with(&self) -> wgpu::FilterMode {
-        self.glass[filter_index(self.mag)].mag
+    pub fn glass_sampler(&self) -> &wgpu::Sampler {
+        &self.glass[filter_index(self.mag)].sampler
     }
 
     /// The glow quad's uniforms this frame, `None` when none is drawn.
@@ -206,11 +201,24 @@ struct PassSurfaces<'a> {
     blur_source: &'a wgpu::BindGroup,
 }
 
-/// The glass's group 2 showing each phosphor surface through the sampler
-/// magnifying with `mag`.
+/// The glass's group 2 showing each phosphor surface through `sampler`.
 struct GlassGroups {
-    mag: wgpu::FilterMode,
+    /// The sampler every group in `shows` binds.
+    sampler: wgpu::Sampler,
     shows: [wgpu::BindGroup; 2],
+}
+
+impl GlassGroups {
+    fn new(
+        device: &wgpu::Device,
+        pipelines: &Pipelines,
+        phosphor: &[wgpu::TextureView; 2],
+        sampler: &wgpu::Sampler,
+    ) -> Self {
+        let sampler = sampler.clone();
+        let shows = [0, 1].map(|i| glass_group(device, pipelines, &phosphor[i], &sampler));
+        GlassGroups { sampler, shows }
+    }
 }
 
 /// The filters the glass has groups for, at [`filter_index`].
