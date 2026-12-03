@@ -1,0 +1,97 @@
+//! Validation only: the noop device draws nothing to read back.
+
+use eframe::wgpu;
+use glam::{Mat4, Vec3};
+
+use super::*;
+use crate::scene3d::screen::ScreenBinding;
+use crate::scene3d::target::Target;
+use crate::scene3d::test_scene::{device, pipelines, screen_frame};
+
+const GLASS: (Vec3, Vec3) = (Vec3::new(-0.1, 0.1, -0.2), Vec3::new(0.1, 0.25, -0.19));
+
+/// Runs the passes once over `frame` (black for `None`) and submits them.
+fn run(
+    targets: &mut CrtTargets,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    pipelines: &Pipelines,
+    binding: &mut ScreenBinding,
+    frame: Option<&crate::scene3d::screen::ScreenFrame>,
+) {
+    let frame = binding.update(device, pipelines, frame);
+    let mut encoder = device.create_command_encoder(&Default::default());
+    targets.run(queue, &mut encoder, pipelines, frame, CrtParams::default());
+    queue.submit([encoder.finish()]);
+}
+
+#[test]
+fn each_run_writes_the_surface_the_last_one_did_not_and_the_glass_shows_it() {
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let mut targets = CrtTargets::new(&device, &pipelines);
+    let mut binding = ScreenBinding::default();
+    let frame = screen_frame(&device, &queue, [640, 225]);
+    assert_eq!(targets.latest(), 0);
+    run(
+        &mut targets,
+        &device,
+        &queue,
+        &pipelines,
+        &mut binding,
+        Some(&frame),
+    );
+    assert_eq!(targets.latest(), 1);
+    assert_eq!(targets.glass(), &targets.glass[1]);
+    run(
+        &mut targets,
+        &device,
+        &queue,
+        &pipelines,
+        &mut binding,
+        None,
+    );
+    assert_eq!(targets.latest(), 0);
+    assert_eq!(targets.glass(), &targets.glass[0]);
+}
+
+#[test]
+fn a_placed_quad_writes_its_uniforms_and_none_clears_them() {
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let mut targets = CrtTargets::new(&device, &pipelines);
+    let quad = GlowQuad::over(GLASS, -0.18);
+    let view_proj = Mat4::from_scale(Vec3::splat(2.0));
+    targets.set_quad(&queue, Some((&quad, view_proj, 0.25)));
+    assert_eq!(
+        targets.quad(),
+        Some(&GlowQuadUniforms::new(&quad, view_proj, 0.25))
+    );
+    targets.set_quad(&queue, None);
+    assert_eq!(targets.quad(), None);
+}
+
+#[test]
+fn the_glass_and_the_quad_record_into_the_scene_target() {
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let mut targets = CrtTargets::new(&device, &pipelines);
+    let mut binding = ScreenBinding::default();
+    run(
+        &mut targets,
+        &device,
+        &queue,
+        &pipelines,
+        &mut binding,
+        None,
+    );
+    let quad = GlowQuad::over(GLASS, -0.18);
+    targets.set_quad(&queue, Some((&quad, Mat4::IDENTITY, 0.5)));
+    let target = Target::new(&device, &pipelines, [64, 48]);
+    let mut encoder = device.create_command_encoder(&Default::default());
+    {
+        let mut pass = target.begin(&mut encoder, wgpu::Color::BLACK);
+        targets.draw_quad(&mut pass, &pipelines);
+    }
+    queue.submit([encoder.finish()]);
+}

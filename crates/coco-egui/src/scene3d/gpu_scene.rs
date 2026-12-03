@@ -8,6 +8,7 @@ use glam::Vec3;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 
 use super::camera::Camera;
+use super::crt::GlowQuad;
 use super::gpu_model::GpuModel;
 use super::layout::{self, DrawNode, LayoutError};
 use super::lighting::{FrameUniforms, MaterialUniforms, NodeUniforms};
@@ -46,6 +47,8 @@ pub struct GpuScene {
     pub bounds: Option<(Vec3, Vec3)>,
     /// The world-space box around the display glass, for the dolly to it.
     pub screen_bounds: Option<(Vec3, Vec3)>,
+    /// Where the tube's glow spills onto the bezel; `None` without glass.
+    pub glow_quad: Option<GlowQuad>,
 }
 
 impl GpuScene {
@@ -86,6 +89,8 @@ impl GpuScene {
             .iter()
             .map(|loaded| GpuModel::upload(device, queue, &loaded.model))
             .collect();
+        let screen_bounds = layout::node_bounds(&models, &draw_nodes, SCREEN_NODE);
+        let glow_quad = screen_bounds.map(|glass| glow_quad(&models, &draw_nodes, glass));
         Ok(GpuScene {
             materials: material_groups(device, pipelines, &models, &gpu_models),
             models: gpu_models,
@@ -94,7 +99,8 @@ impl GpuScene {
             nodes_group: nodes_group(device, pipelines, &node_bytes),
             draws,
             bounds: layout::scene_bounds(&models, &draw_nodes),
-            screen_bounds: layout::node_bounds(&models, &draw_nodes, SCREEN_NODE),
+            screen_bounds,
+            glow_quad,
         })
     }
 
@@ -153,6 +159,17 @@ impl GpuScene {
             (pipelines.scene(draw.key), material)
         }
     }
+}
+
+/// The glow quad over the glass in box `glass`, in front of whatever of
+/// the glass's own device stands under it (the bezel's lip stands in
+/// front of the glass); other devices may still hide it.
+fn glow_quad(models: &[&Model], draw_nodes: &[DrawNode], glass: (Vec3, Vec3)) -> GlowQuad {
+    let footprint = GlowQuad::footprint(glass);
+    let front = layout::node_model(models, draw_nodes, SCREEN_NODE)
+        .and_then(|model| layout::front_z(models, draw_nodes, model, footprint))
+        .unwrap_or(glass.1.z);
+    GlowQuad::over(glass, front)
 }
 
 /// The draws of one mesh node, one per primitive.

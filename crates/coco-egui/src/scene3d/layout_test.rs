@@ -227,3 +227,64 @@ fn node_bounds_cover_only_the_named_nodes_where_they_are_drawn() {
     assert_near(max, Vec3::new(1.44, 0.0, 0.88));
     assert_eq!(node_bounds(&models, &draws, "no such node"), None);
 }
+
+/// The computer (model 0) with a mesh at the origin and another, its
+/// triangle spanning 0..1 on X and Z, raised to `z` (node 3).
+fn computer_with_mesh_at(z: f32) -> Model {
+    let mut model = computer();
+    model.nodes.push(crate::scene3d::test_scene::mesh_node(
+        "lip",
+        Some(0),
+        Vec3::new(0.0, 0.0, z),
+        0,
+    ));
+    model
+}
+
+#[test]
+fn node_model_finds_the_model_drawing_the_node() {
+    let models = models();
+    let refs = refs(&models);
+    let placed = place(&spec(), &refs).unwrap();
+    let draws = draw_nodes(&refs, &placed);
+    assert_eq!(node_model(&refs, &draws, "drive"), Some(2));
+    assert_eq!(node_model(&refs, &draws, "body"), Some(0));
+    assert_eq!(node_model(&refs, &draws, "absent"), None);
+}
+
+#[test]
+fn front_z_is_the_model_s_frontmost_vertex_inside_the_footprint() {
+    let models = [computer_with_mesh_at(0.5), multipak(), fd502()];
+    let refs = refs(&models);
+    let placed = place(&spec(), &refs).unwrap();
+    let draws = draw_nodes(&refs, &placed);
+    // Both computer meshes span z 0..1 at y = 0; the raised one 0.5..1.5.
+    assert_eq!(
+        front_z(&refs, &draws, 0, ([0.0, 0.0], [1.0, 0.0])),
+        Some(1.5)
+    );
+    // Only the vertices at x = 0 fall inside: (0, 0, 0)/(0, 0, 1) and the
+    // raised (0, 0, 0.5)/(0, 0, 1.5).
+    assert_eq!(
+        front_z(&refs, &draws, 0, ([-0.1, -0.1], [0.1, 0.1])),
+        Some(1.5)
+    );
+    assert_eq!(front_z(&refs, &draws, 0, ([2.0, 2.0], [3.0, 3.0])), None);
+}
+
+#[test]
+fn front_z_ignores_the_other_models() {
+    let models = models();
+    let refs = refs(&models);
+    let placed = place(&spec(), &refs).unwrap();
+    let draws = draw_nodes(&refs, &placed);
+    // Over the FD-502 drive's near corners, (x, z) (0.44, -0.12) and
+    // (0.44, 0.88): no vertex of the computer (x 0 or 1) falls there.
+    let x = DRIVES_AT.x;
+    let footprint = ([x - 0.01, -0.01], [x + 0.01, 0.01]);
+    assert_eq!(
+        front_z(&refs, &draws, 2, footprint),
+        Some(DRIVES_AT.z + 1.0)
+    );
+    assert_eq!(front_z(&refs, &draws, 0, footprint), None);
+}

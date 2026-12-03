@@ -200,6 +200,41 @@ pub fn node_bounds(models: &[&Model], draws: &[DrawNode], name: &str) -> Option<
     bounds_of(models, named)
 }
 
+/// The model drawing the node named `name`; the first, if several do.
+pub fn node_model(models: &[&Model], draws: &[DrawNode], name: &str) -> Option<usize> {
+    draws
+        .iter()
+        .find(|draw| models[draw.model].nodes[draw.node].name == name)
+        .map(|draw| draw.model)
+}
+
+/// The largest world Z of model `model`'s drawn vertices whose X and Y
+/// fall within `footprint` (low and high corners, inclusive): what of
+/// the model stands frontmost there, devices facing +Z. `None` when no
+/// vertex does.
+pub fn front_z(
+    models: &[&Model],
+    draws: &[DrawNode],
+    model: usize,
+    footprint: ([f32; 2], [f32; 2]),
+) -> Option<f32> {
+    let ([low_x, low_y], [high_x, high_y]) = footprint;
+    draws
+        .iter()
+        .filter(|draw| draw.model == model)
+        .flat_map(|draw| {
+            models[model].meshes[draw.mesh]
+                .primitives
+                .iter()
+                .filter(|primitive| !primitive.indices.is_empty())
+                .flat_map(|primitive| &primitive.vertices)
+                .map(|vertex| draw.world.transform_point3(Vec3::from(vertex.position)))
+        })
+        .filter(|point| (low_x..=high_x).contains(&point.x) && (low_y..=high_y).contains(&point.y))
+        .map(|point| point.z)
+        .reduce(f32::max)
+}
+
 fn bounds_of<'a>(
     models: &[&Model],
     draws: impl IntoIterator<Item = &'a DrawNode>,

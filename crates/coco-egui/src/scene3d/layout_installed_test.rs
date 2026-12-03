@@ -87,6 +87,16 @@ fn every_mount_of_the_installed_full_desk_is_seated() {
         scene.draws.iter().any(|draw| draw.screen),
         "the CM-8's glass"
     );
+    // The CM-8's bezel lip stands in front of its glass; the glow floats
+    // in front of both.
+    let (_, glass_high) = scene.screen_bounds.unwrap();
+    let glow = scene.glow_quad.expect("a glow quad over the glass");
+    assert!(
+        glow.center.z > glass_high.z + crate::scene3d::crt::GLOW_QUAD_LIFT,
+        "glow at {}, glass front at {}",
+        glow.center.z,
+        glass_high.z
+    );
     let frame = screen_frame(&device, &queue, [640, 225]);
     let mut screen = ScreenBinding::default();
     let screen = screen.update(&device, &pipelines, Some(&frame));

@@ -1,13 +1,15 @@
 //! The GPU state every 3D window shares: the bind group layouts, the scene
 //! pipelines (one per culling, blending and winding combination) drawing into the
 //! offscreen target, the same set for the display glass showing the
-//! emulated frame, the procedural room (`room.rs`), and the composite pipeline copying that target into
+//! CRT's phosphor surface, the CRT passes (`crt_pipelines.rs`), the
+//! procedural room (`room.rs`), and the composite pipeline copying that target into
 //! egui's render pass. Built once, when the app starts on wgpu.
 
 use std::num::NonZeroU64;
 
 use eframe::wgpu;
 
+use super::crt_pipelines::CrtPipelines;
 use super::lighting::{FrameUniforms, MaterialUniforms, NodeUniforms};
 use super::model::Vertex;
 use super::room::RoomPipeline;
@@ -105,13 +107,17 @@ pub struct Pipelines {
     pub frame_layout: wgpu::BindGroupLayout,
     pub node_layout: wgpu::BindGroupLayout,
     pub material_layout: wgpu::BindGroupLayout,
-    /// Group 2 of the glass: [`ScreenUniforms`] and the frame's texture.
+    /// Group 2 of the glass (the phosphor surface it shows) and group 0 of
+    /// the phosphor pass (the emulated frame): [`ScreenUniforms`] and the
+    /// texture.
     pub screen_layout: wgpu::BindGroupLayout,
     pub composite_layout: wgpu::BindGroupLayout,
     scene: Vec<wgpu::RenderPipeline>,
     screen: Vec<wgpu::RenderPipeline>,
     /// The room behind the models.
     pub room: RoomPipeline,
+    /// The phosphor and glow passes of the display glass.
+    pub crt: CrtPipelines,
     pub composite: wgpu::RenderPipeline,
     /// Samples the offscreen target at its own size.
     pub composite_sampler: wgpu::Sampler,
@@ -154,6 +160,7 @@ impl Pipelines {
         }
         .pipelines(device, shared, &screen_layout, samples);
         let composite = composite_pipeline(device, &composite_layout, target_format, egui_samples);
+        let crt = CrtPipelines::new(device, &screen_layout, &composite_layout, samples);
         Pipelines {
             frame_layout,
             node_layout,
@@ -163,6 +170,7 @@ impl Pipelines {
             scene,
             screen,
             room: RoomPipeline::new(device, samples),
+            crt,
             composite,
             composite_sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("scene3d composite"),
@@ -323,7 +331,7 @@ fn uniform_entry(binding: u32, size: usize, dynamic: bool) -> wgpu::BindGroupLay
     }
 }
 
-fn texture_entries(first: u32) -> [wgpu::BindGroupLayoutEntry; 2] {
+pub(super) fn texture_entries(first: u32) -> [wgpu::BindGroupLayoutEntry; 2] {
     [
         wgpu::BindGroupLayoutEntry {
             binding: first,
@@ -346,7 +354,7 @@ fn texture_entries(first: u32) -> [wgpu::BindGroupLayoutEntry; 2] {
 
 /// A surface's group 2: its uniforms of `uniform_size` bytes, a texture
 /// and its sampler.
-fn surface_layout(
+pub(super) fn surface_layout(
     device: &wgpu::Device,
     label: &str,
     uniform_size: usize,

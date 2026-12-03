@@ -1,7 +1,9 @@
-//! The emulated frame on the display glass. egui uploads the `coco-fb`
-//! texture, as it does for the flat view; the 3D view looks that upload up
-//! in egui_wgpu's renderer by its [`egui::TextureId`] ([`ScreenFrame::lookup`])
-//! and samples it, so the frame is never uploaded twice.
+//! The emulated frame on its way to the display glass. egui uploads the
+//! `coco-fb` texture, as it does for the flat view; the 3D view looks that
+//! upload up in egui_wgpu's renderer by its [`egui::TextureId`]
+//! ([`ScreenFrame::lookup`]) and its CRT phosphor pass (`crt.rs`) samples
+//! it, so the frame is never uploaded twice. The glass shows the phosphor
+//! surface through the same layout ([`ScreenUniforms`]).
 //!
 //! The lookup runs in the UI pass: egui_wgpu holds the renderer locked
 //! for writing while it prepares the callbacks, so `prepare` cannot read
@@ -68,7 +70,8 @@ fn mag_filter(options: egui::TextureOptions) -> wgpu::FilterMode {
     }
 }
 
-/// `struct Screen` of `screen.wgsl`.
+/// `struct Screen` of `phosphor.wgsl` (the frame) and `screen.wgsl` (the
+/// phosphor surface on the glass).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct ScreenUniforms {
@@ -97,8 +100,9 @@ impl ScreenUniforms {
     };
 }
 
-/// A window's bind group for the glass, rebuilt only when the frame it
-/// shows changes (another texture, crop or filter, or on and off).
+/// A window's bind group for the frame the phosphor pass reads, rebuilt
+/// only when that frame changes (another texture, crop or filter, or on
+/// and off).
 #[derive(Default)]
 pub struct ScreenBinding {
     bound: Option<(Option<ScreenFrame>, wgpu::BindGroup)>,
