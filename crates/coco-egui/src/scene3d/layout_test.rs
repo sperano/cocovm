@@ -288,3 +288,23 @@ fn front_z_ignores_the_other_models() {
     );
     assert_eq!(front_z(&refs, &draws, 0, footprint), None);
 }
+
+#[test]
+fn front_z_skips_primitives_that_are_not_drawn() {
+    let mut model = computer();
+    let mut near = triangle([[0.0, 0.0, 3.0], [1.0, 0.0, 3.0], [0.0, 0.0, 3.0]], None);
+    near.indices.clear();
+    model.meshes[0].primitives.push(near);
+    let models = [model];
+    let models = refs(&models);
+    let placed = [Placed {
+        root: Mat4::IDENTITY,
+        carried: None,
+    }];
+    let draws = draw_nodes(&models, &placed);
+    // The drawn triangle spans z 0..1; the undrawn one at z 3 is ignored.
+    assert_eq!(
+        front_z(&models, &draws, 0, ([-0.1, -0.1], [1.1, 0.1])),
+        Some(1.0)
+    );
+}

@@ -109,7 +109,8 @@ pub struct ScreenBinding {
 }
 
 impl ScreenBinding {
-    /// The bind group showing `frame`, or black glass for `None`.
+    /// The bind group of the frame the phosphor pass reads, or black for
+    /// `None`.
     pub fn update(
         &mut self,
         device: &wgpu::Device,
@@ -128,7 +129,7 @@ impl ScreenBinding {
     }
 
     /// What the bind group shows: `None` before the first update,
-    /// `Some(None)` for black glass.
+    /// `Some(None)` for a black frame.
     #[cfg(test)]
     pub fn shown(&self) -> Option<Option<&ScreenFrame>> {
         self.bound.as_ref().map(|(frame, _)| frame.as_ref())

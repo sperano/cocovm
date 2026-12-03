@@ -29,8 +29,8 @@ pub struct Draw {
     /// Index into the model's material bind groups; the last one is the
     /// default material.
     pub material: usize,
-    /// The display glass: drawn with the emulated frame in place of its
-    /// material.
+    /// The display glass: drawn with the CRT phosphor surface in place of
+    /// its material.
     pub screen: bool,
     pub key: PipelineKey,
 }

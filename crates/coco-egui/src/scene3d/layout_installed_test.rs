@@ -18,6 +18,10 @@ use crate::scene3d::{ASSETS_DIR_ENV, PortRef, assets_root, compose};
 /// Plug and socket within a tenth of a millimeter.
 const SEATED_M: f32 = 1e-4;
 
+/// The world Z of the installed CM-8's bezel lip over its glass in
+/// [`FULL_DESK`], measured from the asset: 13 mm in front of the glass.
+const CM8_LIP_FRONT_Z: f32 = -0.2241;
+
 /// A CoCo 3 on its CM-8 with a Multi-Pak holding the FD-502 controller in
 /// slot 4, and a tape (the CCR-81): every installed model.
 const FULL_DESK: &str = "schema = 1\nname = \"t\"\n[hardware]\nram = \"128k\"\n\
@@ -90,12 +94,16 @@ fn every_mount_of_the_installed_full_desk_is_seated() {
     // The CM-8's bezel lip stands in front of its glass; the glow floats
     // in front of both.
     let (_, glass_high) = scene.screen_bounds.unwrap();
+    assert!(
+        glass_high.z < CM8_LIP_FRONT_Z,
+        "glass front at {}",
+        glass_high.z
+    );
     let glow = scene.glow_quad.expect("a glow quad over the glass");
     assert!(
-        glow.center.z > glass_high.z + crate::scene3d::crt::GLOW_QUAD_LIFT,
-        "glow at {}, glass front at {}",
-        glow.center.z,
-        glass_high.z
+        glow.center.z > CM8_LIP_FRONT_Z,
+        "glow at {}, lip front at {CM8_LIP_FRONT_Z}",
+        glow.center.z
     );
     let frame = screen_frame(&device, &queue, [640, 225]);
     let mut screen = ScreenBinding::default();

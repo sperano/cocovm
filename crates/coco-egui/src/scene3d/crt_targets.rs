@@ -27,8 +27,11 @@ pub struct CrtTargets {
     previous: [wgpu::BindGroup; 2],
     /// The blur's group reading surface `i`.
     blur_source: [wgpu::BindGroup; 2],
-    /// The glass's group 2 showing surface `i`.
-    glass: [wgpu::BindGroup; 2],
+    /// The glass's group 2 showing surface `i`, per magnification filter
+    /// ([`filter_index`]).
+    glass: [[wgpu::BindGroup; 2]; 2],
+    /// The magnification filter the glass shows the surface with.
+    mag: wgpu::FilterMode,
     quad_uniforms: wgpu::Buffer,
     quad_group: wgpu::BindGroup,
     /// What [`Self::set_quad`] wrote last; `None` draws no quad.
@@ -58,7 +61,8 @@ impl CrtTargets {
             )
         });
         let blur_source = [0, 1].map(|i| texture_group(device, pipelines, &phosphor[i]));
-        let glass = [0, 1].map(|i| glass_group(device, pipelines, &phosphor[i]));
+        let glass = [&pipelines.crt.sampler, &pipelines.crt.nearest_sampler]
+            .map(|sampler| [0, 1].map(|i| glass_group(device, pipelines, &phosphor[i], sampler)));
         let quad_uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene3d glow quad"),
             size: size_of::<GlowQuadUniforms>() as u64,
@@ -80,6 +84,7 @@ impl CrtTargets {
             previous,
             blur_source,
             glass,
+            mag: wgpu::FilterMode::Linear,
             quad_uniforms,
             quad_group,
             quad: None,
@@ -115,9 +120,19 @@ impl CrtTargets {
         pass.draw(0..3, 0..1);
     }
 
-    /// The glass's group 2: the surface the last [`Self::run`] wrote.
+    /// The glass's group 2: the surface the last [`Self::run`] wrote,
+    /// magnified as [`Self::set_filter`] set.
     pub fn glass(&self) -> &wgpu::BindGroup {
-        &self.glass[self.ping_pong.latest()]
+        &self.glass[filter_index(self.mag)][self.ping_pong.latest()]
+    }
+
+    /// Magnifies the surface on the glass with `mag`, the frame's filter,
+    /// so the glass looks as egui shows the frame. `None` (no frame)
+    /// keeps the last filter, so a fading image keeps its look.
+    pub fn set_filter(&mut self, mag: Option<wgpu::FilterMode>) {
+        if let Some(mag) = mag {
+            self.mag = mag;
+        }
     }
 
     /// Places the glow quad for this frame, `quad` seen through
@@ -144,6 +159,12 @@ impl CrtTargets {
     #[cfg(test)]
     pub fn latest(&self) -> usize {
         self.ping_pong.latest()
+    }
+
+    /// The magnification filter the glass shows the surface with.
+    #[cfg(test)]
+    pub fn mag(&self) -> wgpu::FilterMode {
+        self.mag
     }
 
     /// The glow quad's uniforms this frame, `None` when none is drawn.
@@ -243,11 +264,21 @@ fn texture_group(
     })
 }
 
-/// The glass showing the whole of phosphor surface `view`.
+/// Index of the glass's bind groups magnifying with `mag`.
+fn filter_index(mag: wgpu::FilterMode) -> usize {
+    match mag {
+        wgpu::FilterMode::Linear => 0,
+        wgpu::FilterMode::Nearest => 1,
+    }
+}
+
+/// The glass showing the whole of phosphor surface `view` through
+/// `sampler`.
 fn glass_group(
     device: &wgpu::Device,
     pipelines: &Pipelines,
     view: &wgpu::TextureView,
+    sampler: &wgpu::Sampler,
 ) -> wgpu::BindGroup {
     let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
     let uniforms = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -255,7 +286,6 @@ fn glass_group(
         contents: bytemuck::bytes_of(&ScreenUniforms::on(whole)),
         usage: wgpu::BufferUsages::UNIFORM,
     });
-    let sampler = &pipelines.crt.sampler;
     surface_group(device, &pipelines.screen_layout, &uniforms, view, sampler)
 }
 

@@ -26,7 +26,7 @@ fn run(
 }
 
 #[test]
-fn each_run_writes_the_surface_the_last_one_did_not_and_the_glass_shows_it() {
+fn each_run_flips_the_latest_surface_and_the_glass_shows_it() {
     let (device, queue) = device();
     let pipelines = pipelines(&device, &queue);
     let mut targets = CrtTargets::new(&device, &pipelines);
@@ -42,7 +42,7 @@ fn each_run_writes_the_surface_the_last_one_did_not_and_the_glass_shows_it() {
         Some(&frame),
     );
     assert_eq!(targets.latest(), 1);
-    assert_eq!(targets.glass(), &targets.glass[1]);
+    assert_eq!(targets.glass(), &targets.glass[0][1]);
     run(
         &mut targets,
         &device,
@@ -52,7 +52,7 @@ fn each_run_writes_the_surface_the_last_one_did_not_and_the_glass_shows_it() {
         None,
     );
     assert_eq!(targets.latest(), 0);
-    assert_eq!(targets.glass(), &targets.glass[0]);
+    assert_eq!(targets.glass(), &targets.glass[0][0]);
 }
 
 #[test]
@@ -72,7 +72,7 @@ fn a_placed_quad_writes_its_uniforms_and_none_clears_them() {
 }
 
 #[test]
-fn the_glass_and_the_quad_record_into_the_scene_target() {
+fn the_glow_quad_records_into_the_scene_target() {
     let (device, queue) = device();
     let pipelines = pipelines(&device, &queue);
     let mut targets = CrtTargets::new(&device, &pipelines);
@@ -94,4 +94,21 @@ fn the_glass_and_the_quad_record_into_the_scene_target() {
         targets.draw_quad(&mut pass, &pipelines);
     }
     queue.submit([encoder.finish()]);
+}
+
+#[test]
+fn the_glass_magnifies_as_the_last_frame_did() {
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let mut targets = CrtTargets::new(&device, &pipelines);
+    assert_eq!(targets.mag(), wgpu::FilterMode::Linear);
+    assert_eq!(targets.glass(), &targets.glass[0][0]);
+    targets.set_filter(Some(wgpu::FilterMode::Nearest));
+    assert_eq!(targets.glass(), &targets.glass[1][0]);
+    // No frame: the fading image keeps its filter.
+    targets.set_filter(None);
+    assert_eq!(targets.mag(), wgpu::FilterMode::Nearest);
+    assert_eq!(targets.glass(), &targets.glass[1][0]);
+    targets.set_filter(Some(wgpu::FilterMode::Linear));
+    assert_eq!(targets.glass(), &targets.glass[0][0]);
 }

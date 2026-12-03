@@ -116,7 +116,8 @@ pub struct GlowQuad {
 impl GlowQuad {
     /// The quad over a glass whose world box is `glass`, its X and Y
     /// extent grown by [`GLOW_QUAD_SCALE`], [`GLOW_QUAD_LIFT`] in front of
-    /// `front_z`, the display's frontmost Z under the quad.
+    /// the larger of `front_z` (the display's frontmost Z under the quad)
+    /// and the glass's own front Z.
     pub fn over(glass: (Vec3, Vec3), front_z: f32) -> Self {
         let (low, high) = glass;
         let center = (low + high) * 0.5;

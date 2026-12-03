@@ -171,6 +171,21 @@ fn the_glass_shows_each_prepare_s_frame_and_is_black_without_one() {
     assert_eq!(window.screen().shown(), Some(Some(&frame)));
 }
 
+#[test]
+fn the_glass_magnifies_as_the_last_frame_shown() {
+    let gpu = Gpu::new();
+    // Magnified with the nearest texel, as egui shows the CoCo's screen.
+    let frame = screen_frame(&gpu.device, &gpu.queue, [640, 225]);
+    let (mut window, _, _) = Blocked::new().finish_decoding();
+    gpu.prepare(&mut window, SIZE);
+    let mag = |window: &WindowScene| window.crt().expect("created by prepare").mag();
+    assert_eq!(mag(&window), wgpu::FilterMode::Linear);
+    gpu.prepare_showing(&mut window, SIZE, Some(&frame));
+    assert_eq!(mag(&window), wgpu::FilterMode::Nearest);
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(mag(&window), wgpu::FilterMode::Nearest);
+}
+
 /// Whether `window`'s last prepare wrote `style`'s room to the GPU.
 fn assert_drawn_in(window: &WindowScene, style: RoomStyle) {
     let look = style.look();

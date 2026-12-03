@@ -148,6 +148,7 @@ impl WindowScene {
             .crt
             .get_or_insert_with(|| CrtTargets::new(device, pipelines));
         crt.run(queue, encoder, pipelines, frame, self.crt_params);
+        crt.set_filter(screen.map(|screen| screen.mag));
         let scene = poll_models(
             &self.spec,
             &mut self.models,

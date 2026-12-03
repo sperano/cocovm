@@ -352,8 +352,9 @@ pub(super) fn texture_entries(first: u32) -> [wgpu::BindGroupLayoutEntry; 2] {
     ]
 }
 
-/// A surface's group 2: its uniforms of `uniform_size` bytes, a texture
-/// and its sampler.
+/// A surface's bind group (group 2 of the glass, group 1 of the phosphor
+/// pass, group 0 of the glow quad): its uniforms of `uniform_size` bytes,
+/// a texture and its sampler.
 pub(super) fn surface_layout(
     device: &wgpu::Device,
     label: &str,

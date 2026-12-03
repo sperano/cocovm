@@ -47,6 +47,9 @@ pub struct CrtPipelines {
     pub glow_quad: wgpu::RenderPipeline,
     /// Linear and clamped to the edge, for every surface the passes read.
     pub sampler: wgpu::Sampler,
+    /// [`Self::sampler`] magnifying with the nearest texel, for the glass
+    /// of a frame egui magnifies so (`screen::ScreenFrame::mag`).
+    pub nearest_sampler: wgpu::Sampler,
 }
 
 impl CrtPipelines {
@@ -89,14 +92,20 @@ impl CrtPipelines {
             phosphor,
             blur,
             glow_quad_layout,
-            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("scene3d crt"),
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                ..Default::default()
-            }),
+            sampler: crt_sampler(device, wgpu::FilterMode::Linear),
+            nearest_sampler: crt_sampler(device, wgpu::FilterMode::Nearest),
         }
     }
+}
+
+/// Clamped to the edge, minifying linearly and magnifying with `mag`.
+fn crt_sampler(device: &wgpu::Device, mag: wgpu::FilterMode) -> wgpu::Sampler {
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("scene3d crt"),
+        mag_filter: mag,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    })
 }
 
 /// One offscreen pass: [`Pass::fragment`] of `source` over one triangle.
