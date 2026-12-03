@@ -98,6 +98,16 @@ impl CrtPipelines {
     }
 }
 
+impl CrtPipelines {
+    /// The sampler magnifying with `mag`, for the glass.
+    pub fn sampler_for(&self, mag: wgpu::FilterMode) -> &wgpu::Sampler {
+        match mag {
+            wgpu::FilterMode::Linear => &self.sampler,
+            wgpu::FilterMode::Nearest => &self.nearest_sampler,
+        }
+    }
+}
+
 /// Clamped to the edge, minifying linearly and magnifying with `mag`.
 fn crt_sampler(device: &wgpu::Device, mag: wgpu::FilterMode) -> wgpu::Sampler {
     device.create_sampler(&wgpu::SamplerDescriptor {

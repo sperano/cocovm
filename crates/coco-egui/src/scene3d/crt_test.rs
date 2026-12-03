@@ -32,6 +32,69 @@ fn the_phosphor_uniforms_carry_the_clamped_decay() {
     assert_eq!(PhosphorUniforms::new(with(2.0, 0.0)).decay, PERSISTENCE_MAX);
 }
 
+/// The largest byte of the surfaces' 8-bit encoding.
+const BYTE_MAX: f32 = 255.0;
+/// The byte the fade without [`FADE_STEP`] stalls at, at the largest decay.
+const STALLED_BYTE: u8 = 9;
+
+/// `phosphor.wgsl`'s `srgb_to_linear`, on one channel.
+fn srgb_to_linear(encoded: f32) -> f32 {
+    if encoded <= 0.04045 {
+        encoded / 12.92
+    } else {
+        ((encoded + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// `phosphor.wgsl`'s `linear_to_srgb`, on one channel.
+fn linear_to_srgb(linear: f32) -> f32 {
+    if linear <= 0.0031308 {
+        linear * 12.92
+    } else {
+        1.055 * linear.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// One frame of `phosphor.wgsl`'s `fade` over a black frame, on a
+/// surface channel holding `byte`, through the surface's 8-bit sRGB
+/// round trip.
+fn fade_byte(byte: u8, uniforms: &PhosphorUniforms) -> u8 {
+    let previous = srgb_to_linear(f32::from(byte) / BYTE_MAX);
+    let encoded = (linear_to_srgb(previous * uniforms.decay) - uniforms.fade_step).max(0.0);
+    let stored = linear_to_srgb(srgb_to_linear(encoded));
+    (stored * BYTE_MAX).round() as u8
+}
+
+#[test]
+fn the_phosphor_uniforms_carry_one_encoded_step_of_fade() {
+    let uniforms = PhosphorUniforms::new(CrtParams::default());
+    assert_eq!(uniforms.fade_step, 1.0 / BYTE_MAX);
+}
+
+#[test]
+fn at_the_largest_decay_a_white_surface_fades_to_black() {
+    let uniforms = PhosphorUniforms::new(with(PERSISTENCE_MAX, 0.0));
+    let mut byte = u8::MAX;
+    // Each frame darkens by at least one byte, so 255 frames reach black.
+    for _ in 0..u8::MAX {
+        let faded = fade_byte(byte, &uniforms);
+        assert!(faded < byte || faded == 0, "{byte} faded to {faded}");
+        byte = faded;
+    }
+    assert_eq!(byte, 0);
+}
+
+#[test]
+fn without_the_step_the_fade_stalls_above_black() {
+    let uniforms = PhosphorUniforms {
+        fade_step: 0.0,
+        ..PhosphorUniforms::new(with(PERSISTENCE_MAX, 0.0))
+    };
+    assert_eq!(fade_byte(STALLED_BYTE, &uniforms), STALLED_BYTE);
+    let with_step = PhosphorUniforms::new(with(PERSISTENCE_MAX, 0.0));
+    assert!(fade_byte(STALLED_BYTE, &with_step) < STALLED_BYTE);
+}
+
 #[test]
 fn a_glow_of_zero_or_less_draws_nothing() {
     assert_eq!(with(0.3, 0.0).glow_strength(), None);

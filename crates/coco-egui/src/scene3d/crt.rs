@@ -28,6 +28,11 @@ pub const PERSISTENCE_MAX: f32 = 0.95;
 pub const DEFAULT_PERSISTENCE: f32 = 0.30;
 /// The glow strength the experiment settled on: barely visible on its own.
 pub const DEFAULT_GLOW: f32 = 0.12;
+/// The least the fade darkens a surface each frame: one step of its
+/// 8-bit sRGB encoding. Near black, `previous × decay` re-encodes to the
+/// same byte (up to 9/255 at [`PERSISTENCE_MAX`]), so without the step a
+/// faded image never reaches black.
+pub const FADE_STEP: f32 = 1.0 / 255.0;
 
 /// How strong the CRT passes are. Subtle by default: the tube should read
 /// as a tube, not as a filter.
@@ -91,14 +96,17 @@ impl PingPong {
 pub struct PhosphorUniforms {
     /// The share of the previous surface kept, [`CrtParams::decay`].
     pub decay: f32,
-    pub _padding: [f32; 3],
+    /// What the fade takes off the encoded value at least, [`FADE_STEP`].
+    pub fade_step: f32,
+    pub _padding: [f32; 2],
 }
 
 impl PhosphorUniforms {
     pub fn new(params: CrtParams) -> Self {
         PhosphorUniforms {
             decay: params.decay(),
-            _padding: [0.0; 3],
+            fade_step: FADE_STEP,
+            _padding: [0.0; 2],
         }
     }
 }

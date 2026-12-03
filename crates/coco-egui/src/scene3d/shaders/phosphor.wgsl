@@ -15,6 +15,8 @@ struct Screen {
 
 struct Phosphor {
     decay: f32,
+    // One step of the surfaces' 8-bit sRGB encoding (`crt::FADE_STEP`).
+    fade_step: f32,
 };
 
 @group(0) @binding(0) var<uniform> screen: Screen;
@@ -38,15 +40,13 @@ fn linear_to_srgb(linear: vec3<f32>) -> vec3<f32> {
     return select(high, low, linear <= vec3<f32>(0.0031308));
 }
 
-// One step of the surface's 8-bit sRGB encoding.
-const ENCODED_STEP: f32 = 1.0 / 255.0;
-
 // `previous` faded by `decay`, at least one encoded step darker: near
 // black, `previous × decay` re-encodes to the same byte (up to 9/255 at
 // the largest decay), so without the step a faded image never reaches
-// black.
+// black. `crt_test.rs` checks a CPU copy of this fade against the
+// surfaces' 8-bit round trip.
 fn fade(previous: vec3<f32>) -> vec3<f32> {
-    let encoded = linear_to_srgb(previous * phosphor.decay) - vec3<f32>(ENCODED_STEP);
+    let encoded = linear_to_srgb(previous * phosphor.decay) - vec3<f32>(phosphor.fade_step);
     return srgb_to_linear(max(encoded, vec3<f32>(0.0)));
 }
 

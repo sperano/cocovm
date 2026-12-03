@@ -42,7 +42,7 @@ fn each_run_flips_the_latest_surface_and_the_glass_shows_it() {
         Some(&frame),
     );
     assert_eq!(targets.latest(), 1);
-    assert_eq!(targets.glass(), &targets.glass[0][1]);
+    assert_eq!(targets.glass(), &targets.glass[0].shows[1]);
     run(
         &mut targets,
         &device,
@@ -52,7 +52,21 @@ fn each_run_flips_the_latest_surface_and_the_glass_shows_it() {
         None,
     );
     assert_eq!(targets.latest(), 0);
-    assert_eq!(targets.glass(), &targets.glass[0][0]);
+    assert_eq!(targets.glass(), &targets.glass[0].shows[0]);
+}
+
+#[test]
+fn a_run_writes_one_surface_and_reads_the_other() {
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let targets = CrtTargets::new(&device, &pipelines);
+    for (read, write) in [(0, 1), (1, 0)] {
+        let surfaces = targets.surfaces((read, write));
+        assert_eq!(surfaces.target, &targets.phosphor[write]);
+        assert_ne!(surfaces.target, &targets.phosphor[read]);
+        assert_eq!(surfaces.previous, &targets.previous[read]);
+        assert_eq!(surfaces.blur_source, &targets.blur_source[write]);
+    }
 }
 
 #[test]
@@ -102,13 +116,29 @@ fn the_glass_magnifies_as_the_last_frame_did() {
     let pipelines = pipelines(&device, &queue);
     let mut targets = CrtTargets::new(&device, &pipelines);
     assert_eq!(targets.mag(), wgpu::FilterMode::Linear);
-    assert_eq!(targets.glass(), &targets.glass[0][0]);
+    assert_eq!(targets.glass_sampled_with(), wgpu::FilterMode::Linear);
+    assert_eq!(targets.glass(), &targets.glass[0].shows[0]);
     targets.set_filter(Some(wgpu::FilterMode::Nearest));
-    assert_eq!(targets.glass(), &targets.glass[1][0]);
+    assert_eq!(targets.glass_sampled_with(), wgpu::FilterMode::Nearest);
+    assert_eq!(targets.glass(), &targets.glass[1].shows[0]);
     // No frame: the fading image keeps its filter.
     targets.set_filter(None);
     assert_eq!(targets.mag(), wgpu::FilterMode::Nearest);
-    assert_eq!(targets.glass(), &targets.glass[1][0]);
+    assert_eq!(targets.glass_sampled_with(), wgpu::FilterMode::Nearest);
+    assert_eq!(targets.glass(), &targets.glass[1].shows[0]);
     targets.set_filter(Some(wgpu::FilterMode::Linear));
-    assert_eq!(targets.glass(), &targets.glass[0][0]);
+    assert_eq!(targets.glass_sampled_with(), wgpu::FilterMode::Linear);
+    assert_eq!(targets.glass(), &targets.glass[0].shows[0]);
+}
+
+#[test]
+fn each_filter_has_its_own_sampler() {
+    let (device, queue) = device();
+    let crt = pipelines(&device, &queue).crt;
+    assert_eq!(crt.sampler_for(wgpu::FilterMode::Linear), &crt.sampler);
+    assert_eq!(
+        crt.sampler_for(wgpu::FilterMode::Nearest),
+        &crt.nearest_sampler
+    );
+    assert_ne!(crt.sampler, crt.nearest_sampler);
 }

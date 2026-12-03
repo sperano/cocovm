@@ -27,9 +27,9 @@ pub struct CrtTargets {
     previous: [wgpu::BindGroup; 2],
     /// The blur's group reading surface `i`.
     blur_source: [wgpu::BindGroup; 2],
-    /// The glass's group 2 showing surface `i`, per magnification filter
+    /// The glass's groups, one set per magnification filter
     /// ([`filter_index`]).
-    glass: [[wgpu::BindGroup; 2]; 2],
+    glass: [GlassGroups; 2],
     /// The magnification filter the glass shows the surface with.
     mag: wgpu::FilterMode,
     quad_uniforms: wgpu::Buffer,
@@ -61,8 +61,13 @@ impl CrtTargets {
             )
         });
         let blur_source = [0, 1].map(|i| texture_group(device, pipelines, &phosphor[i]));
-        let glass = [&pipelines.crt.sampler, &pipelines.crt.nearest_sampler]
-            .map(|sampler| [0, 1].map(|i| glass_group(device, pipelines, &phosphor[i], sampler)));
+        let glass = GLASS_FILTERS.map(|mag| {
+            let sampler = crt.sampler_for(mag);
+            GlassGroups {
+                mag,
+                shows: [0, 1].map(|i| glass_group(device, pipelines, &phosphor[i], sampler)),
+            }
+        });
         let quad_uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene3d glow quad"),
             size: size_of::<GlowQuadUniforms>() as u64,
@@ -105,25 +110,36 @@ impl CrtTargets {
     ) {
         let uniforms = PhosphorUniforms::new(params);
         queue.write_buffer(&self.phosphor_uniforms, 0, bytemuck::bytes_of(&uniforms));
-        let (read, write) = self.ping_pong.advance();
+        let read_write = self.ping_pong.advance();
+        let surfaces = self.surfaces(read_write);
         let crt = &pipelines.crt;
         {
-            let mut pass = begin(encoder, &self.phosphor[write], "scene3d phosphor");
+            let mut pass = begin(encoder, surfaces.target, "scene3d phosphor");
             pass.set_pipeline(&crt.phosphor);
             pass.set_bind_group(0, frame, &[]);
-            pass.set_bind_group(1, &self.previous[read], &[]);
+            pass.set_bind_group(1, surfaces.previous, &[]);
             pass.draw(0..3, 0..1);
         }
         let mut pass = begin(encoder, &self.glow, "scene3d glow blur");
         pass.set_pipeline(&crt.blur);
-        pass.set_bind_group(0, &self.blur_source[write], &[]);
+        pass.set_bind_group(0, surfaces.blur_source, &[]);
         pass.draw(0..3, 0..1);
+    }
+
+    /// What a run reading phosphor surface `read` and writing `write`
+    /// (`PingPong::advance`) binds.
+    fn surfaces(&self, (read, write): (usize, usize)) -> PassSurfaces<'_> {
+        PassSurfaces {
+            target: &self.phosphor[write],
+            previous: &self.previous[read],
+            blur_source: &self.blur_source[write],
+        }
     }
 
     /// The glass's group 2: the surface the last [`Self::run`] wrote,
     /// magnified as [`Self::set_filter`] set.
     pub fn glass(&self) -> &wgpu::BindGroup {
-        &self.glass[filter_index(self.mag)][self.ping_pong.latest()]
+        &self.glass[filter_index(self.mag)].shows[self.ping_pong.latest()]
     }
 
     /// Magnifies the surface on the glass with `mag`, the frame's filter,
@@ -167,12 +183,38 @@ impl CrtTargets {
         self.mag
     }
 
+    /// The filter whose sampler built the groups [`Self::glass`] picks.
+    #[cfg(test)]
+    pub fn glass_sampled_with(&self) -> wgpu::FilterMode {
+        self.glass[filter_index(self.mag)].mag
+    }
+
     /// The glow quad's uniforms this frame, `None` when none is drawn.
     #[cfg(test)]
     pub fn quad(&self) -> Option<&GlowQuadUniforms> {
         self.quad.as_ref()
     }
 }
+
+/// The bind groups and target of one phosphor run ([`CrtTargets::surfaces`]).
+struct PassSurfaces<'a> {
+    /// The phosphor surface the run writes.
+    target: &'a wgpu::TextureView,
+    /// The phosphor pass's group 1, reading the other surface.
+    previous: &'a wgpu::BindGroup,
+    /// The blur's group, reading the surface the run writes.
+    blur_source: &'a wgpu::BindGroup,
+}
+
+/// The glass's group 2 showing each phosphor surface through the sampler
+/// magnifying with `mag`.
+struct GlassGroups {
+    mag: wgpu::FilterMode,
+    shows: [wgpu::BindGroup; 2],
+}
+
+/// The filters the glass has groups for, at [`filter_index`].
+const GLASS_FILTERS: [wgpu::FilterMode; 2] = [wgpu::FilterMode::Linear, wgpu::FilterMode::Nearest];
 
 /// A pass over all of `view`, which it clears first.
 fn begin<'e>(

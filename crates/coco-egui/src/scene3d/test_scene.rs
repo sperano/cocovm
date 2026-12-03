@@ -251,18 +251,21 @@ pub fn screen_frame(
     queue: &wgpu::Queue,
     size: [usize; 2],
 ) -> super::screen::ScreenFrame {
+    screen_frame_with(device, queue, size, eframe::egui::TextureOptions::NEAREST)
+}
+
+/// [`screen_frame`] uploaded with `texture` options.
+pub fn screen_frame_with(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    size: [usize; 2],
+    texture: eframe::egui::TextureOptions,
+) -> super::screen::ScreenFrame {
     use eframe::egui;
     let options = eframe::egui_wgpu::RendererOptions::default();
     let mut renderer = eframe::egui_wgpu::Renderer::new(device, EGUI_FORMAT, options);
     let id = egui::TextureId::Managed(1);
-    upload_texture(
-        &mut renderer,
-        device,
-        queue,
-        id,
-        size,
-        egui::TextureOptions::NEAREST,
-    );
+    upload_texture(&mut renderer, device, queue, id, size, texture);
     let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
     super::screen::ScreenFrame::lookup(&renderer, id, uv).expect("uploaded")
 }

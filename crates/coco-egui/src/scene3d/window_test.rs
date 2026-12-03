@@ -9,7 +9,8 @@ use crate::scene3d::Asset;
 use crate::scene3d::gltf_decode::LoadError;
 use crate::scene3d::model::Model;
 use crate::scene3d::test_scene::{
-    EGUI_FORMAT, by_path, decoded_models, device, pipelines, requests, screen_frame, spec,
+    EGUI_FORMAT, by_path, decoded_models, device, pipelines, requests, screen_frame,
+    screen_frame_with, spec,
 };
 
 const SIZE: [u32; 2] = [64, 48];
@@ -184,6 +185,15 @@ fn the_glass_magnifies_as_the_last_frame_shown() {
     assert_eq!(mag(&window), wgpu::FilterMode::Nearest);
     gpu.prepare(&mut window, SIZE);
     assert_eq!(mag(&window), wgpu::FilterMode::Nearest);
+    // A frame egui magnifies linearly switches the glass back.
+    let linear = screen_frame_with(
+        &gpu.device,
+        &gpu.queue,
+        [640, 225],
+        eframe::egui::TextureOptions::LINEAR,
+    );
+    gpu.prepare_showing(&mut window, SIZE, Some(&linear));
+    assert_eq!(mag(&window), wgpu::FilterMode::Linear);
 }
 
 /// Whether `window`'s last prepare wrote `style`'s room to the GPU.
