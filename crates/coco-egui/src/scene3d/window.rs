@@ -1,14 +1,18 @@
 //! One 3D window's GPU side, kept in egui_wgpu's `callback_resources`:
-//! its models from the decode to the GPU, its offscreen target and the
-//! bind group of its display glass, and its room's uniforms. Every
-//! paint renders the room and the scene into the target ([`WindowScene::prepare`]) and
-//! composites it into egui's pass ([`WindowScene::paint`]).
+//! its models from the decode to the GPU, its offscreen target, the bind
+//! group of the emulated frame, its CRT surfaces, and its room's
+//! uniforms. Every paint runs the CRT passes, renders the room and the
+//! scene into the target ([`WindowScene::prepare`]) and composites it
+//! into egui's pass ([`WindowScene::paint`]).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use eframe::wgpu;
 
+use super::camera::Camera;
+use super::crt::CrtParams;
+use super::crt_targets::CrtTargets;
 use super::gpu_scene::GpuScene;
 use super::layout::LayoutError;
 use super::model_loader::{SceneModels, Stage};
@@ -66,7 +70,11 @@ pub struct WindowScene {
     /// requires; [`Self::prepare`] has it exclusively and never locks.
     models: Mutex<SceneModels<Uploaded>>,
     target: Option<Target>,
+    /// The emulated frame, which the CRT's phosphor pass reads.
     screen: ScreenBinding,
+    /// Created by the first [`Self::prepare`] that draws.
+    crt: Option<CrtTargets>,
+    crt_params: CrtParams,
     /// Created by the first [`Self::prepare`] that draws.
     room: Option<RoomBinding>,
     room_style: RoomStyle,
@@ -89,6 +97,8 @@ impl WindowScene {
             models: Mutex::new(models),
             target: None,
             screen: ScreenBinding::default(),
+            crt: None,
+            crt_params: CrtParams::default(),
             room: None,
             room_style: DEFAULT_ROOM_STYLE,
             orbit: Orbit::default(),
@@ -111,8 +121,8 @@ impl WindowScene {
     /// Renders the room and the scene into the target, sized `size` pixels (recreated
     /// when that changes; nothing is drawn while either side is 0). The
     /// first call after decoding finishes uploads the models. The display
-    /// glass shows `screen`, or is black without one (no frame uploaded
-    /// yet).
+    /// glass shows `screen` through the CRT passes, fading to black
+    /// without one (machine off, or no frame uploaded yet).
     pub fn prepare(
         &mut self,
         device: &wgpu::Device,
@@ -133,42 +143,42 @@ impl WindowScene {
         {
             self.target = Some(Target::new(device, pipelines, size));
         }
-        let room = self
-            .room
-            .get_or_insert_with(|| RoomBinding::new(device, &pipelines.room));
+        let frame = self.screen.update(device, pipelines, screen);
+        let crt = self
+            .crt
+            .get_or_insert_with(|| CrtTargets::new(device, pipelines));
+        crt.run(queue, encoder, pipelines, frame, self.crt_params);
+        crt.set_filter(screen.map(|screen| screen.mag));
+        let scene = poll_models(
+            &self.spec,
+            &mut self.models,
+            &self.status,
+            &self.on_status_change,
+            device,
+            queue,
+            pipelines,
+        );
         let target = self.target.as_ref().expect("created above");
-        let screen = self.screen.update(device, pipelines, screen);
-        let spec = &self.spec;
-        let models = self
-            .models
-            .get_mut()
-            .unwrap_or_else(PoisonError::into_inner);
-        let stage = models.poll(|loaded| GpuScene::upload(device, queue, pipelines, spec, loaded));
-        let (status, scene) = match stage {
-            Stage::Placeholder => (Status::Loading, None),
-            Stage::Ready { gpu: Ok(scene), .. } => (Status::Ready, Some(scene)),
-            Stage::Ready {
-                gpu: Err(error), ..
-            } => (Status::Failed(error.to_string()), None),
-            Stage::Failed(error) => (Status::Failed(error.to_string()), None),
-        };
-        if set_status(&self.status, status) {
-            (self.on_status_change)();
-        }
         let aspect = target.aspect();
         // Without models the room still shows, around an empty scene.
         let geometry = scene.map(GpuScene::geometry).unwrap_or_default();
         *self.geometry.lock().unwrap_or_else(PoisonError::into_inner) = geometry;
         let camera = self.orbit.camera(&geometry, aspect);
+        let room = self
+            .room
+            .get_or_insert_with(|| RoomBinding::new(device, &pipelines.room));
         room.update(queue, &RoomUniforms::new(self.room_style, &camera, aspect));
+        let crt = self.crt.as_mut().expect("created above");
         if let Some(scene) = scene {
             scene.update(queue, &camera, aspect);
         }
+        place_glow(crt, queue, scene, &camera, aspect, self.crt_params);
         let mut pass = target.begin(encoder, CLEAR_COLOR);
         room.draw(&mut pass, &pipelines.room);
         if let Some(scene) = scene {
-            scene.draw(&mut pass, pipelines, screen);
+            scene.draw(&mut pass, pipelines, crt.glass());
         }
+        crt.draw_quad(&mut pass, pipelines);
     }
 
     /// Copies the target into egui's pass, over the callback's viewport.
@@ -182,6 +192,16 @@ impl WindowScene {
     #[cfg(test)]
     pub fn screen(&self) -> &ScreenBinding {
         &self.screen
+    }
+
+    #[cfg(test)]
+    pub fn crt(&self) -> Option<&CrtTargets> {
+        self.crt.as_ref()
+    }
+
+    #[cfg(test)]
+    pub fn set_crt_params(&mut self, params: CrtParams) {
+        self.crt_params = params;
     }
 
     /// Where [`Self::prepare`] publishes the scene's geometry.
@@ -215,6 +235,51 @@ impl WindowScene {
     pub fn target_size(&self) -> Option<[u32; 2]> {
         self.target.as_ref().map(|target| target.size)
     }
+}
+
+/// The window's scene once `models` are decoded and uploaded (laid out
+/// as `spec`), uploading them on the first call after; writes the status
+/// it leaves the scene in to `status`, calling `on_change` when it moves.
+fn poll_models<'w>(
+    spec: &SceneSpec,
+    models: &'w mut Mutex<SceneModels<Uploaded>>,
+    status: &SharedStatus,
+    on_change: &OnStatusChange,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    pipelines: &Pipelines,
+) -> Option<&'w GpuScene> {
+    let models = models.get_mut().unwrap_or_else(PoisonError::into_inner);
+    let stage = models.poll(|loaded| GpuScene::upload(device, queue, pipelines, spec, loaded));
+    let (new_status, scene) = match stage {
+        Stage::Placeholder => (Status::Loading, None),
+        Stage::Ready { gpu: Ok(scene), .. } => (Status::Ready, Some(scene)),
+        Stage::Ready {
+            gpu: Err(error), ..
+        } => (Status::Failed(error.to_string()), None),
+        Stage::Failed(error) => (Status::Failed(error.to_string()), None),
+    };
+    if set_status(status, new_status) {
+        on_change();
+    }
+    scene
+}
+
+/// Places the glow quad over `scene`'s glass for `camera`, or none while
+/// the scene is not ready, has no glass or the glow is off.
+fn place_glow(
+    crt: &mut CrtTargets,
+    queue: &wgpu::Queue,
+    scene: Option<&GpuScene>,
+    camera: &Camera,
+    aspect: f32,
+    params: CrtParams,
+) {
+    let quad = scene.and_then(|scene| scene.glow_quad.as_ref());
+    let placed = quad
+        .zip(params.glow_strength())
+        .map(|(quad, strength)| (quad, camera.view_proj(aspect), strength));
+    crt.set_quad(queue, placed);
 }
 
 /// Stores `status`; whether it differs from the one it replaced.

@@ -9,7 +9,8 @@ use crate::scene3d::Asset;
 use crate::scene3d::gltf_decode::LoadError;
 use crate::scene3d::model::Model;
 use crate::scene3d::test_scene::{
-    EGUI_FORMAT, by_path, decoded_models, device, pipelines, requests, screen_frame, spec,
+    EGUI_FORMAT, by_path, decoded_models, device, pipelines, requests, screen_frame,
+    screen_frame_with, spec,
 };
 
 const SIZE: [u32; 2] = [64, 48];
@@ -169,6 +170,30 @@ fn the_glass_shows_each_prepare_s_frame_and_is_black_without_one() {
     // The draw list's glass pipeline validates against the bound frame.
     gpu.prepare_showing(&mut window, SIZE, Some(&frame));
     assert_eq!(window.screen().shown(), Some(Some(&frame)));
+}
+
+#[test]
+fn the_glass_magnifies_as_the_last_frame_shown() {
+    let gpu = Gpu::new();
+    // Magnified with the nearest texel, as egui shows the CoCo's screen.
+    let frame = screen_frame(&gpu.device, &gpu.queue, [640, 225]);
+    let (mut window, _, _) = Blocked::new().finish_decoding();
+    gpu.prepare(&mut window, SIZE);
+    let mag = |window: &WindowScene| window.crt().expect("created by prepare").mag();
+    assert_eq!(mag(&window), wgpu::FilterMode::Linear);
+    gpu.prepare_showing(&mut window, SIZE, Some(&frame));
+    assert_eq!(mag(&window), wgpu::FilterMode::Nearest);
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(mag(&window), wgpu::FilterMode::Nearest);
+    // A frame egui magnifies linearly switches the glass back.
+    let linear = screen_frame_with(
+        &gpu.device,
+        &gpu.queue,
+        [640, 225],
+        eframe::egui::TextureOptions::LINEAR,
+    );
+    gpu.prepare_showing(&mut window, SIZE, Some(&linear));
+    assert_eq!(mag(&window), wgpu::FilterMode::Linear);
 }
 
 /// Whether `window`'s last prepare wrote `style`'s room to the GPU.
@@ -342,4 +367,83 @@ fn paint_records_a_composite_pass_wgpu_accepts() {
         window.paint(&mut pass, &pipelines);
     }
     queue.submit([encoder.finish()]);
+}
+
+/// [`by_path`] with a display glass on the computer, at its origin.
+fn with_glass(path: &Path) -> Result<Model, LoadError> {
+    let mut model = by_path(path)?;
+    if path == Path::new(Asset::CoCo3.id()) {
+        let glass = crate::scene3d::test_scene::mesh_node(
+            crate::scene3d::SCREEN_NODE,
+            Some(0),
+            glam::Vec3::ZERO,
+            0,
+        );
+        model.nodes.push(glass);
+    }
+    Ok(model)
+}
+
+#[test]
+fn each_prepare_moves_the_glass_to_the_other_phosphor_surface() {
+    let gpu = Gpu::new();
+    let frame = screen_frame(&gpu.device, &gpu.queue, [640, 225]);
+    let (mut window, _) = decoded(with_glass);
+    assert!(window.crt().is_none());
+    gpu.prepare_showing(&mut window, SIZE, Some(&frame));
+    assert_eq!(window.crt().unwrap().latest(), 1);
+    // The machine off: the phosphor pass still runs, fading to black.
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(window.crt().unwrap().latest(), 0);
+}
+
+#[test]
+fn an_empty_area_runs_no_crt_pass() {
+    let gpu = Gpu::new();
+    let (mut window, _) = decoded(with_glass);
+    gpu.prepare(&mut window, [64, 0]);
+    assert!(window.crt().is_none());
+}
+
+#[test]
+fn the_glow_quad_sits_in_front_of_the_ready_glass_seen_by_the_camera() {
+    use crate::scene3d::crt::{DEFAULT_GLOW, GLOW_QUAD_LIFT};
+    let gpu = Gpu::new();
+    let (mut window, shared) = decoded(with_glass);
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(status(&shared), Status::Ready);
+    let published = geometry(&window);
+    let (low, high) = published.screen.expect("the glass");
+    let uniforms = *window.crt().unwrap().quad().expect("a glow quad");
+    let mid = (low + high) * 0.5;
+    // The computer stands no further forward than its glass.
+    let front = high.z + GLOW_QUAD_LIFT;
+    assert_eq!(
+        uniforms.center_strength,
+        [mid.x, mid.y, front, DEFAULT_GLOW]
+    );
+    let aspect = SIZE[0] as f32 / SIZE[1] as f32;
+    let camera = window.orbit().camera(&published, aspect);
+    assert_eq!(
+        uniforms.view_proj,
+        camera.view_proj(aspect).to_cols_array_2d()
+    );
+}
+
+#[test]
+fn no_glow_quad_while_loading_without_glass_or_with_the_glow_off() {
+    let gpu = Gpu::new();
+    let mut blocked = Blocked::new();
+    gpu.prepare(&mut blocked.window, SIZE);
+    assert_eq!(blocked.window.crt().unwrap().quad(), None, "loading");
+    let (mut window, _, _) = blocked.finish_decoding();
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(window.crt().unwrap().quad(), None, "no glass");
+    let (mut window, _) = decoded(with_glass);
+    window.set_crt_params(crate::scene3d::crt::CrtParams {
+        glow: 0.0,
+        ..Default::default()
+    });
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(window.crt().unwrap().quad(), None, "glow off");
 }

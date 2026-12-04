@@ -258,3 +258,29 @@ fn the_draw_list_records_into_the_offscreen_target() {
     }
     queue.submit([encoder.finish()]);
 }
+
+#[test]
+fn a_scene_without_glass_has_no_glow_quad() {
+    let scene = upload(&loaded(computer())).unwrap();
+    assert_eq!(scene.glow_quad, None);
+}
+
+#[test]
+fn the_glow_quad_floats_in_front_of_the_display_s_lip() {
+    use crate::scene3d::crt::{GLOW_QUAD_LIFT, GLOW_QUAD_SCALE};
+    // The glass spans x 0..1, z 0..1 at y = 0; a lip of the same model
+    // stands 0.5 further forward, over it.
+    let mut model = with_glass(computer());
+    model
+        .nodes
+        .push(mesh_node("lip", Some(0), Vec3::new(0.0, 0.0, 0.5), 0));
+    let scene = upload(&loaded(model)).unwrap();
+    let (low, high) = scene.screen_bounds.unwrap();
+    let quad = scene.glow_quad.unwrap();
+    assert_eq!(quad.center.z, 1.5 + GLOW_QUAD_LIFT);
+    assert_eq!(quad.center.x, (low.x + high.x) * 0.5);
+    assert_eq!(
+        quad.half_extent[0],
+        (high.x - low.x) * 0.5 * GLOW_QUAD_SCALE
+    );
+}

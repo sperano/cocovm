@@ -106,10 +106,10 @@ impl View3D {
     }
 
     /// Fills the rest of `ui` with the scene in `room`, `screen` on the
-    /// display glass (black for `None`: no frame uploaded yet); returns the
-    /// area it took. While the renderer has yet to upload the image last set on
-    /// `screen` (it is new, resized or set with other options), or the
-    /// camera dollies, it asks for another frame.
+    /// display glass (fading to black for `None`: no frame uploaded yet);
+    /// returns the area it took. While the renderer has yet to upload the
+    /// image last set on `screen` (it is new, resized or set with other
+    /// options), or the camera dollies, it asks for another frame.
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
