@@ -3,10 +3,9 @@ use eframe::wgpu;
 use super::*;
 use crate::scene3d::Asset;
 use crate::scene3d::model::Mesh;
-use crate::scene3d::screen::ScreenBinding;
 use crate::scene3d::target::Target;
 use crate::scene3d::test_scene::{
-    computer, device, fd502, material, mesh_node, multipak, pipelines, screen_frame, spec, triangle,
+    computer, device, fd502, material, mesh_node, multipak, pipelines, spec, triangle,
 };
 
 const POINTS: [[f32; 3]; 3] = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
@@ -97,9 +96,8 @@ fn the_glass_records_with_the_screen_pipeline_and_group() {
     let pipelines = pipelines(&device, &queue);
     let models = loaded(with_glass(computer()));
     let scene = GpuScene::upload(&device, &queue, &pipelines, &spec(), &models).unwrap();
-    let frame = screen_frame(&device, &queue, [640, 225]);
-    let mut binding = ScreenBinding::default();
-    let screen = binding.update(&device, &pipelines, Some(&frame));
+    let crt = crate::scene3d::crt_targets::CrtTargets::new(&device, &pipelines);
+    let screen = crt.glass();
     let glass = scene.draws.iter().find(|draw| draw.screen).unwrap();
     assert_eq!(
         scene.surface(glass, &pipelines, screen),
@@ -245,16 +243,14 @@ fn the_draw_list_records_into_the_offscreen_target() {
     assert!(scene.draws.iter().any(|draw| draw.key.mirrored));
     // The glass's blended primitive too: a screen pipeline per key.
     assert!(scene.draws.iter().any(|draw| draw.screen && draw.key.blend));
-    let frame = screen_frame(&device, &queue, [640, 225]);
-    let mut screen = ScreenBinding::default();
-    let screen = screen.update(&device, &pipelines, Some(&frame));
+    let crt = crate::scene3d::crt_targets::CrtTargets::new(&device, &pipelines);
     let target = Target::new(&device, &pipelines, [64, 48]);
     let camera = crate::scene3d::camera::Camera::framing(scene.bounds, target.aspect());
     scene.update(&queue, &camera, target.aspect());
     let mut encoder = device.create_command_encoder(&Default::default());
     {
         let mut pass = target.begin(&mut encoder, wgpu::Color::BLACK);
-        scene.draw(&mut pass, &pipelines, screen);
+        scene.draw(&mut pass, &pipelines, crt.glass());
     }
     queue.submit([encoder.finish()]);
 }

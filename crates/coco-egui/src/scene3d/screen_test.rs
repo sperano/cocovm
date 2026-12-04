@@ -169,3 +169,12 @@ fn the_bind_group_is_rebuilt_only_when_the_shown_frame_changes() {
     binding.update(&gpu.device, &pipelines, None);
     assert_eq!(binding.shown(), Some(None));
 }
+
+#[test]
+fn the_glass_spans_the_scanlines_of_the_frame_s_visible_part() {
+    let mut gpu = Gpu::new();
+    gpu.upload(FB_SIZE, TextureOptions::NEAREST);
+    assert_eq!(gpu.frame(UNCROPPED).scanlines(), 225.0);
+    // 90 % of 225 lines.
+    assert!((gpu.frame(CROPPED).scanlines() - 202.5).abs() < 1e-3);
+}

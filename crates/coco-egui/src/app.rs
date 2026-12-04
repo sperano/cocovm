@@ -227,6 +227,13 @@ pub(crate) struct CocoApp {
     /// a request like [`Self::pending_suspend`], which
     /// `manager::view_3d_gate::switch_view_3d` checks and records.
     pub(crate) pending_view_3d: Option<bool>,
+    /// How strong the 3D view's CRT effects are, edited in the CRT
+    /// Settings window and handed to [`Self::scene_3d`] every frame. Kept
+    /// here, not in the view, so a switch to flat and back keeps them.
+    pub(crate) crt_params: crate::scene3d::CrtParams,
+    /// The Display menu's "CRT Settings…" window toggle; the window shows
+    /// only while [`Self::scene_3d`] is open.
+    pub(crate) show_crt_settings: bool,
     /// Mirror of the manager's Suspended flag for this VM, set every frame
     /// before the window draws (`manager::vm_windows`). While set the chrome
     /// is a read-only view: nothing may change the machine, which would
@@ -404,6 +411,8 @@ impl CocoApp {
             view_3d: false,
             scene_3d: None,
             pending_view_3d: None,
+            crt_params: crate::scene3d::CrtParams::default(),
+            show_crt_settings: false,
             suspended: false,
             drew_suspended: false,
             remote_type_ahead: TypeAhead::default(),

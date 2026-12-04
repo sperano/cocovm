@@ -9,6 +9,7 @@ use std::num::NonZeroU64;
 
 use eframe::wgpu;
 
+use super::crt::FaceUniforms;
 use super::crt_pipelines::CrtPipelines;
 use super::lighting::{FrameUniforms, MaterialUniforms, NodeUniforms};
 use super::model::Vertex;
@@ -107,10 +108,11 @@ pub struct Pipelines {
     pub frame_layout: wgpu::BindGroupLayout,
     pub node_layout: wgpu::BindGroupLayout,
     pub material_layout: wgpu::BindGroupLayout,
-    /// Group 2 of the glass (the phosphor surface it shows) and group 0 of
-    /// the phosphor pass (the emulated frame): [`ScreenUniforms`] and the
-    /// texture.
+    /// Group 0 of the phosphor pass (the emulated frame):
+    /// [`ScreenUniforms`] and the texture.
     pub screen_layout: wgpu::BindGroupLayout,
+    /// Group 2 of the glass, the CRT face ([`glass_layout`]).
+    pub glass_layout: wgpu::BindGroupLayout,
     pub composite_layout: wgpu::BindGroupLayout,
     scene: Vec<wgpu::RenderPipeline>,
     screen: Vec<wgpu::RenderPipeline>,
@@ -145,6 +147,7 @@ impl Pipelines {
         let material_layout =
             surface_layout(device, "scene3d material", size_of::<MaterialUniforms>());
         let screen_layout = surface_layout(device, "scene3d screen", size_of::<ScreenUniforms>());
+        let glass_layout = glass_layout(device);
         let composite_layout = composite_layout(device);
         let shared = [&frame_layout, &node_layout];
         let scene = SurfaceShader {
@@ -158,7 +161,7 @@ impl Pipelines {
             source: SCREEN_SHADER,
             fragment: "fs_screen",
         }
-        .pipelines(device, shared, &screen_layout, samples);
+        .pipelines(device, shared, &glass_layout, samples);
         let composite = composite_pipeline(device, &composite_layout, target_format, egui_samples);
         let crt = CrtPipelines::new(device, &screen_layout, &composite_layout, samples);
         Pipelines {
@@ -166,6 +169,7 @@ impl Pipelines {
             node_layout,
             material_layout,
             screen_layout,
+            glass_layout,
             composite_layout,
             scene,
             screen,
@@ -352,8 +356,8 @@ pub(super) fn texture_entries(first: u32) -> [wgpu::BindGroupLayoutEntry; 2] {
     ]
 }
 
-/// A surface's bind group (group 2 of the glass, group 1 of the phosphor
-/// pass, group 0 of the glow quad): its uniforms of `uniform_size` bytes,
+/// A surface's bind group (group 2 of a material, groups 0 and 1 of the
+/// phosphor pass, group 0 of the glow quad): its uniforms of `uniform_size` bytes,
 /// a texture and its sampler.
 pub(super) fn surface_layout(
     device: &wgpu::Device,
@@ -364,6 +368,23 @@ pub(super) fn surface_layout(
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(label),
         entries: &[uniform_entry(0, uniform_size, false), texture, sampler],
+    })
+}
+
+/// The CRT face's group (`screen.wgsl`): [`FaceUniforms`], the phosphor
+/// surface and its sampler, and the glow target and its sampler.
+fn glass_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let [phosphor, phosphor_sampler] = texture_entries(1);
+    let [glow, glow_sampler] = texture_entries(3);
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("scene3d glass"),
+        entries: &[
+            uniform_entry(0, size_of::<FaceUniforms>(), false),
+            phosphor,
+            phosphor_sampler,
+            glow,
+            glow_sampler,
+        ],
     })
 }
 

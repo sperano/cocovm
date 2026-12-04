@@ -25,6 +25,7 @@ mod callback;
 mod camera;
 mod crt;
 mod crt_pipelines;
+mod crt_settings;
 mod crt_targets;
 mod gltf_decode;
 mod gpu_model;
@@ -51,6 +52,8 @@ mod view;
 mod window;
 
 pub(crate) use callback::GpuHost;
+pub(crate) use crt::CrtParams;
+pub(crate) use crt_settings::window as crt_settings_window;
 pub(crate) use launch_check::asset_installed;
 pub use launch_check::{ASSETS_DIR_ENV, ASSETS_SUBDIR, LaunchError, assets_root, check_launch};
 pub(crate) use room_style::{DEFAULT_ROOM_STYLE, RoomStyle};

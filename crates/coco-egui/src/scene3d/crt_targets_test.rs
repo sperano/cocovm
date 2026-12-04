@@ -143,3 +143,24 @@ fn each_filter_has_its_own_sampler() {
     );
     assert_ne!(crt.sampler, crt.nearest_sampler);
 }
+
+#[test]
+fn the_face_writes_the_params_and_keeps_the_count_without_a_frame() {
+    use crate::scene3d::crt::{DEFAULT_SCANLINE_COUNT, Effect, FaceUniforms};
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let mut targets = CrtTargets::new(&device, &pipelines);
+    let defaults = CrtParams::default();
+    assert_eq!(
+        targets.face(),
+        &FaceUniforms::new(defaults, DEFAULT_SCANLINE_COUNT)
+    );
+    let params = CrtParams {
+        barrel: Effect::on(0.6),
+        ..defaults
+    };
+    targets.set_face(&queue, params, Some(192.0));
+    assert_eq!(targets.face(), &FaceUniforms::new(params, 192.0));
+    targets.set_face(&queue, defaults, None);
+    assert_eq!(targets.face(), &FaceUniforms::new(defaults, 192.0));
+}

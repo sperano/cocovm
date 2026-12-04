@@ -2,21 +2,21 @@
 //! glow target, and the bind groups each pass and the glass read them
 //! through. Every frame [`CrtTargets::run`] blends the frame into the
 //! phosphor surface the previous frame did not write and blurs the
-//! result into the glow target; the glass then shows that surface
-//! ([`CrtTargets::glass`]) and the glow quad ([`CrtTargets::draw_quad`])
+//! result into the glow target; the glass then shows that surface through
+//! the face shader ([`CrtTargets::glass`], strengths from
+//! [`CrtTargets::set_face`]) and the glow quad ([`CrtTargets::draw_quad`])
 //! adds the glow onto the scene.
 
-use eframe::egui;
 use eframe::wgpu;
 use glam::Mat4;
 use wgpu::util::DeviceExt;
 
 use super::crt::{
-    CrtParams, GLOW_SIZE, GlowQuad, GlowQuadUniforms, PHOSPHOR_SIZE, PhosphorUniforms, PingPong,
+    CrtParams, DEFAULT_SCANLINE_COUNT, FaceUniforms, GLOW_SIZE, GlowQuad, GlowQuadUniforms,
+    PHOSPHOR_SIZE, PhosphorUniforms, PingPong,
 };
 use super::crt_pipelines::SURFACE_FORMAT;
 use super::pipelines::Pipelines;
-use super::screen::ScreenUniforms;
 
 pub struct CrtTargets {
     phosphor: [wgpu::TextureView; 2],
@@ -32,6 +32,10 @@ pub struct CrtTargets {
     glass: [GlassGroups; 2],
     /// The magnification filter the glass shows the surface with.
     mag: wgpu::FilterMode,
+    /// The face's strengths, which every glass group binds.
+    face_uniforms: wgpu::Buffer,
+    /// What [`Self::set_face`] wrote last.
+    face: FaceUniforms,
     quad_uniforms: wgpu::Buffer,
     quad_group: wgpu::BindGroup,
     /// What [`Self::set_quad`] wrote last; `None` draws no quad.
@@ -61,8 +65,19 @@ impl CrtTargets {
             )
         });
         let blur_source = [0, 1].map(|i| texture_group(device, pipelines, &phosphor[i]));
+        let face = FaceUniforms::new(CrtParams::default(), DEFAULT_SCANLINE_COUNT);
+        let face_uniforms = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("scene3d glass"),
+            contents: bytemuck::bytes_of(&face),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        let surfaces = GlassSurfaces {
+            face: &face_uniforms,
+            phosphor: &phosphor,
+            glow: &glow,
+        };
         let glass = GLASS_FILTERS
-            .map(|mag| GlassGroups::new(device, pipelines, &phosphor, crt.sampler_for(mag)));
+            .map(|mag| GlassGroups::new(device, pipelines, &surfaces, crt.sampler_for(mag)));
         let quad_uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene3d glow quad"),
             size: size_of::<GlowQuadUniforms>() as u64,
@@ -85,6 +100,8 @@ impl CrtTargets {
             blur_source,
             glass,
             mag: wgpu::FilterMode::Linear,
+            face_uniforms,
+            face,
             quad_uniforms,
             quad_group,
             quad: None,
@@ -146,6 +163,17 @@ impl CrtTargets {
         }
     }
 
+    /// Shows the face with `params`' strengths over a frame of
+    /// `scanlines` lines; `None` (no frame) keeps the last count, so a
+    /// fading image keeps its lines.
+    pub fn set_face(&mut self, queue: &wgpu::Queue, params: CrtParams, scanlines: Option<f32>) {
+        let face = FaceUniforms::new(params, scanlines.unwrap_or(self.face.glass[1]));
+        if face != self.face {
+            self.face = face;
+            queue.write_buffer(&self.face_uniforms, 0, bytemuck::bytes_of(&face));
+        }
+    }
+
     /// Places the glow quad for this frame, `quad` seen through
     /// `view_proj` at `strength`, or draws none for `None`.
     pub fn set_quad(&mut self, queue: &wgpu::Queue, quad: Option<(&GlowQuad, Mat4, f32)>) {
@@ -184,6 +212,12 @@ impl CrtTargets {
         &self.glass[filter_index(self.mag)].sampler
     }
 
+    /// The face's uniforms [`Self::set_face`] wrote last.
+    #[cfg(test)]
+    pub fn face(&self) -> &FaceUniforms {
+        &self.face
+    }
+
     /// The glow quad's uniforms this frame, `None` when none is drawn.
     #[cfg(test)]
     pub fn quad(&self) -> Option<&GlowQuadUniforms> {
@@ -201,6 +235,13 @@ struct PassSurfaces<'a> {
     blur_source: &'a wgpu::BindGroup,
 }
 
+/// What every glass group binds but the sampler.
+struct GlassSurfaces<'a> {
+    face: &'a wgpu::Buffer,
+    phosphor: &'a [wgpu::TextureView; 2],
+    glow: &'a wgpu::TextureView,
+}
+
 /// The glass's group 2 showing each phosphor surface through `sampler`.
 struct GlassGroups {
     /// The sampler every group in `shows` binds.
@@ -212,11 +253,11 @@ impl GlassGroups {
     fn new(
         device: &wgpu::Device,
         pipelines: &Pipelines,
-        phosphor: &[wgpu::TextureView; 2],
+        surfaces: &GlassSurfaces<'_>,
         sampler: &wgpu::Sampler,
     ) -> Self {
         let sampler = sampler.clone();
-        let shows = [0, 1].map(|i| glass_group(device, pipelines, &phosphor[i], &sampler));
+        let shows = [0, 1].map(|i| glass_group(device, pipelines, surfaces, i, &sampler));
         GlassGroups { sampler, shows }
     }
 }
@@ -322,21 +363,37 @@ fn filter_index(mag: wgpu::FilterMode) -> usize {
     }
 }
 
-/// The glass showing the whole of phosphor surface `view` through
-/// `sampler`.
+/// The face showing phosphor surface `index` through `sampler`, its
+/// bloom from the glow target through the CRT sampler.
 fn glass_group(
     device: &wgpu::Device,
     pipelines: &Pipelines,
-    view: &wgpu::TextureView,
+    surfaces: &GlassSurfaces<'_>,
+    index: usize,
     sampler: &wgpu::Sampler,
 ) -> wgpu::BindGroup {
-    let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
-    let uniforms = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+    let texture = |binding, view| wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    };
+    let sampler_entry = |binding, sampler| wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::Sampler(sampler),
+    };
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("scene3d glass"),
-        contents: bytemuck::bytes_of(&ScreenUniforms::on(whole)),
-        usage: wgpu::BufferUsages::UNIFORM,
-    });
-    surface_group(device, &pipelines.screen_layout, &uniforms, view, sampler)
+        layout: &pipelines.glass_layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: surfaces.face.as_entire_binding(),
+            },
+            texture(1, &surfaces.phosphor[index]),
+            sampler_entry(2, sampler),
+            texture(3, surfaces.glow),
+            sampler_entry(4, &pipelines.crt.sampler),
+        ],
+    })
 }
 
 #[cfg(test)]

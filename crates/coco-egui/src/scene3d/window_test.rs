@@ -407,7 +407,7 @@ fn an_empty_area_runs_no_crt_pass() {
 
 #[test]
 fn the_glow_quad_sits_in_front_of_the_ready_glass_seen_by_the_camera() {
-    use crate::scene3d::crt::{DEFAULT_GLOW, GLOW_QUAD_LIFT};
+    use crate::scene3d::crt::{DEFAULT_BLOOM, GLOW_QUAD_LIFT};
     let gpu = Gpu::new();
     let (mut window, shared) = decoded(with_glass);
     gpu.prepare(&mut window, SIZE);
@@ -420,7 +420,7 @@ fn the_glow_quad_sits_in_front_of_the_ready_glass_seen_by_the_camera() {
     let front = high.z + GLOW_QUAD_LIFT;
     assert_eq!(
         uniforms.center_strength,
-        [mid.x, mid.y, front, DEFAULT_GLOW]
+        [mid.x, mid.y, front, DEFAULT_BLOOM]
     );
     let aspect = SIZE[0] as f32 / SIZE[1] as f32;
     let camera = window.orbit().camera(&published, aspect);
@@ -431,7 +431,7 @@ fn the_glow_quad_sits_in_front_of_the_ready_glass_seen_by_the_camera() {
 }
 
 #[test]
-fn no_glow_quad_while_loading_without_glass_or_with_the_glow_off() {
+fn no_glow_quad_while_loading_without_glass_or_with_the_bloom_off() {
     let gpu = Gpu::new();
     let mut blocked = Blocked::new();
     gpu.prepare(&mut blocked.window, SIZE);
@@ -440,10 +440,26 @@ fn no_glow_quad_while_loading_without_glass_or_with_the_glow_off() {
     gpu.prepare(&mut window, SIZE);
     assert_eq!(window.crt().unwrap().quad(), None, "no glass");
     let (mut window, _) = decoded(with_glass);
-    window.set_crt_params(crate::scene3d::crt::CrtParams {
-        glow: 0.0,
-        ..Default::default()
-    });
+    let mut params = crate::scene3d::crt::CrtParams::default();
+    params.bloom.on = false;
+    window.set_crt_params(params);
     gpu.prepare(&mut window, SIZE);
-    assert_eq!(window.crt().unwrap().quad(), None, "glow off");
+    assert_eq!(window.crt().unwrap().quad(), None, "bloom off");
+}
+
+#[test]
+fn the_face_follows_the_params_and_keeps_the_last_frame_s_scanlines() {
+    use crate::scene3d::crt::{CrtParams, FaceUniforms};
+    let gpu = Gpu::new();
+    let (mut window, _) = decoded(with_glass);
+    let mut params = CrtParams::default();
+    params.grille.on = false;
+    window.set_crt_params(params);
+    let frame = screen_frame(&gpu.device, &gpu.queue, [640, 225]);
+    gpu.prepare_showing(&mut window, SIZE, Some(&frame));
+    let face = |window: &WindowScene| *window.crt().unwrap().face();
+    assert_eq!(face(&window), FaceUniforms::new(params, 225.0));
+    // The machine turned off: the fading image keeps its lines.
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(face(&window), FaceUniforms::new(params, 225.0));
 }

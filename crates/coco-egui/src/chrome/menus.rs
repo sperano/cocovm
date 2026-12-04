@@ -20,6 +20,12 @@ const VIEW_3D_LABEL: &str = "3D view";
 /// Hover text of [`VIEW_3D_LABEL`].
 const VIEW_3D_HOVER: &str =
     "Switch this machine between the flat and the 3D view without restarting it";
+/// The Display menu's toggle for the CRT Settings window.
+const CRT_SETTINGS_LABEL: &str = "CRT Settings…";
+/// Hover text of [`CRT_SETTINGS_LABEL`].
+const CRT_SETTINGS_HOVER: &str = "Tune the 3D view's CRT effects";
+/// Hover text of [`CRT_SETTINGS_LABEL`] while the window is flat.
+const CRT_SETTINGS_DISABLED_HOVER: &str = "The CRT effects apply to the 3D view only";
 
 impl CocoApp {
     /// The Keyboard menu, popped up from the status bar's keyboard entry.
@@ -56,9 +62,10 @@ impl CocoApp {
         }
     }
 
-    /// Display choice, TV chain knobs and the 3D view toggle, popped up from
-    /// the status bar's display entry. Applies live — swapping the cable
-    /// doesn't erase machine state.
+    /// Display choice, TV chain knobs, the 3D view toggle and the CRT
+    /// Settings window toggle (live in 3D only), popped up from the status
+    /// bar's display entry. Applies live — swapping the cable doesn't
+    /// erase machine state.
     pub(super) fn display_menu_ui(&mut self, ui: &mut egui::Ui) {
         self.display_choice_ui(ui);
         ui.separator();
@@ -71,6 +78,18 @@ impl CocoApp {
             .clicked()
         {
             self.pending_view_3d = Some(view_3d);
+        }
+        if ui
+            .add_enabled(
+                self.scene_3d.is_some(),
+                egui::Button::new(CRT_SETTINGS_LABEL),
+            )
+            .on_hover_text(CRT_SETTINGS_HOVER)
+            .on_disabled_hover_text(CRT_SETTINGS_DISABLED_HOVER)
+            .clicked()
+        {
+            self.show_crt_settings = !self.show_crt_settings;
+            ui.close();
         }
     }
 

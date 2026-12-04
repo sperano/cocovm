@@ -66,7 +66,12 @@ pub(super) fn show_input(
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                rect = view.show(ui, crate::scene3d::DEFAULT_ROOM_STYLE, screen)
+                rect = view.show(
+                    ui,
+                    crate::scene3d::DEFAULT_ROOM_STYLE,
+                    crate::scene3d::CrtParams::default(),
+                    screen,
+                )
             });
     });
     let shapes = std::mem::take(&mut output.shapes);
