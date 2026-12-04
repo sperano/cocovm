@@ -10,9 +10,8 @@ use crate::machine_def::MachineDef;
 use crate::scene3d::gltf_decode::load;
 use crate::scene3d::gpu_scene::GpuScene;
 use crate::scene3d::model_loader::{LoadedModel, model_path};
-use crate::scene3d::screen::ScreenBinding;
 use crate::scene3d::target::Target;
-use crate::scene3d::test_scene::{device, pipelines, screen_frame};
+use crate::scene3d::test_scene::{device, pipelines};
 use crate::scene3d::{ASSETS_DIR_ENV, PortRef, assets_root, compose};
 
 /// Plug and socket within a tenth of a millimeter.
@@ -105,16 +104,14 @@ fn every_mount_of_the_installed_full_desk_is_seated() {
         "glow at {}, lip front at {CM8_LIP_FRONT_Z}",
         glow.center.z
     );
-    let frame = screen_frame(&device, &queue, [640, 225]);
-    let mut screen = ScreenBinding::default();
-    let screen = screen.update(&device, &pipelines, Some(&frame));
+    let crt = crate::scene3d::crt_targets::CrtTargets::new(&device, &pipelines);
     let target = Target::new(&device, &pipelines, [320, 240]);
     let camera = crate::scene3d::camera::Camera::framing(scene.bounds, target.aspect());
     scene.update(&queue, &camera, target.aspect());
     let mut encoder = device.create_command_encoder(&Default::default());
     {
         let mut pass = target.begin(&mut encoder, eframe::wgpu::Color::BLACK);
-        scene.draw(&mut pass, &pipelines, screen);
+        scene.draw(&mut pass, &pipelines, crt.glass());
     }
     queue.submit([encoder.finish()]);
 }

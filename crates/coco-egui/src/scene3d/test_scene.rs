@@ -269,3 +269,37 @@ pub fn screen_frame_with(
     let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
     super::screen::ScreenFrame::lookup(&renderer, id, uv).expect("uploaded")
 }
+
+/// Prepares the scene callbacks among `shapes` on `host`'s renderer, as
+/// egui_wgpu does when it paints them, and returns the CRT params of each
+/// window `host` has open afterwards.
+pub fn prepared_crt_params(
+    host: &super::GpuHost,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    ctx: &eframe::egui::Context,
+    shapes: Vec<eframe::egui::epaint::ClippedShape>,
+) -> Vec<super::CrtParams> {
+    let pixels_per_point = ctx.pixels_per_point();
+    let primitives = ctx.tessellate(shapes, pixels_per_point);
+    let descriptor = eframe::egui_wgpu::ScreenDescriptor {
+        size_in_pixels: PREPARED_SCREEN_PIXELS,
+        pixels_per_point,
+    };
+    let mut encoder = device.create_command_encoder(&Default::default());
+    let mut renderer = host.renderer().write();
+    renderer.update_buffers(device, queue, &mut encoder, &primitives, &descriptor);
+    queue.submit([encoder.finish()]);
+    let resources = renderer
+        .callback_resources
+        .get::<super::window::Scene3DResources>()
+        .unwrap();
+    resources
+        .windows
+        .values()
+        .map(super::window::WindowScene::crt_params)
+        .collect()
+}
+
+/// The screen [`prepared_crt_params`] prepares for.
+const PREPARED_SCREEN_PIXELS: [u32; 2] = [800, 600];

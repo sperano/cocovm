@@ -113,6 +113,11 @@ impl WindowScene {
         self.room_style = style;
     }
 
+    /// How strong the CRT effects of the next [`Self::prepare`] are.
+    pub fn set_crt_params(&mut self, params: CrtParams) {
+        self.crt_params = params;
+    }
+
     /// Where the camera of the next [`Self::prepare`] is.
     pub fn set_orbit(&mut self, orbit: Orbit) {
         self.orbit = orbit;
@@ -149,6 +154,7 @@ impl WindowScene {
             .get_or_insert_with(|| CrtTargets::new(device, pipelines));
         crt.run(queue, encoder, pipelines, frame, self.crt_params);
         crt.set_filter(screen.map(|screen| screen.mag));
+        crt.set_face(queue, self.crt_params, screen.map(ScreenFrame::scanlines));
         let scene = poll_models(
             &self.spec,
             &mut self.models,
@@ -199,15 +205,15 @@ impl WindowScene {
         self.crt.as_ref()
     }
 
-    #[cfg(test)]
-    pub fn set_crt_params(&mut self, params: CrtParams) {
-        self.crt_params = params;
-    }
-
     /// Where [`Self::prepare`] publishes the scene's geometry.
     #[cfg(test)]
     pub fn geometry(&self) -> &SharedGeometry {
         &self.geometry
+    }
+
+    #[cfg(test)]
+    pub fn crt_params(&self) -> CrtParams {
+        self.crt_params
     }
 
     #[cfg(test)]

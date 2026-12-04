@@ -119,7 +119,7 @@ impl GpuScene {
     }
 
     /// Records the draw list into `pass`, the glass bound to `screen`
-    /// (`screen::ScreenBinding`).
+    /// (the CRT face's group, `crt_targets::CrtTargets::glass`).
     pub fn draw(
         &self,
         pass: &mut wgpu::RenderPass<'_>,

@@ -9,6 +9,13 @@ impl CocoApp {
         {
             orch90_meters::window(ctx, &mut self.show_orch90, orch90.left(), orch90.right());
         }
+        if self.show_crt_settings && self.scene_3d.is_some() {
+            crate::scene3d::crt_settings_window(
+                ctx,
+                &mut self.show_crt_settings,
+                &mut self.crt_params,
+            );
+        }
         let was_running = self.running;
         self.debugger.windows_ui(
             ctx,

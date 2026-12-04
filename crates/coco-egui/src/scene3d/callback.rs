@@ -20,6 +20,7 @@ use eframe::egui::mutex::RwLock;
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor};
 use eframe::wgpu;
 
+use super::crt::CrtParams;
 use super::model_loader::SceneModels;
 use super::orbit::Orbit;
 use super::pipelines::{Pipelines, supported_samples};
@@ -119,12 +120,13 @@ pub struct WindowGuard {
 impl WindowGuard {
     /// This frame's paint callback, for a scene filling `rect` in
     /// `room`, seen from `orbit`, whose display shows `screen` (black for
-    /// `None`).
+    /// `None`) through the CRT effects of `crt`.
     pub fn callback(
         &self,
         rect: egui::Rect,
         room: RoomStyle,
         orbit: Orbit,
+        crt: CrtParams,
         screen: Option<ScreenFrame>,
     ) -> SceneCallback {
         SceneCallback {
@@ -132,6 +134,7 @@ impl WindowGuard {
             rect,
             room,
             orbit,
+            crt,
             screen,
         }
     }
@@ -162,6 +165,7 @@ pub struct SceneCallback {
     rect: egui::Rect,
     room: RoomStyle,
     orbit: Orbit,
+    crt: CrtParams,
     screen: Option<ScreenFrame>,
 }
 
@@ -197,6 +201,7 @@ impl CallbackTrait for SceneCallback {
             let screen = self.screen.as_ref();
             window.set_room_style(self.room);
             window.set_orbit(self.orbit);
+            window.set_crt_params(self.crt);
             window.prepare(device, queue, pipelines, egui_encoder, size, screen);
         }
         Vec::new()

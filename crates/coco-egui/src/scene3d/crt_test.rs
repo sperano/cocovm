@@ -11,25 +11,102 @@ fn assert_near(actual: f32, expected: f32) {
     );
 }
 
-fn with(persistence: f32, glow: f32) -> CrtParams {
-    CrtParams { persistence, glow }
+fn with_persistence(persistence: Effect) -> CrtParams {
+    CrtParams {
+        persistence,
+        ..CrtParams::default()
+    }
+}
+
+const OFF: Effect = Effect {
+    on: false,
+    strength: 0.5,
+};
+
+#[test]
+fn the_defaults_are_the_experiment_s_subtle_ones_all_on() {
+    let on = Effect::on;
+    assert_eq!(
+        CrtParams::default(),
+        CrtParams {
+            barrel: on(0.10),
+            scanlines: on(0.12),
+            grille: on(0.08),
+            persistence: on(0.30),
+            bloom: on(0.12),
+            reflection: on(0.08),
+        }
+    );
 }
 
 #[test]
-fn the_defaults_are_the_experiment_s_subtle_ones() {
-    assert_eq!(CrtParams::default(), with(0.30, 0.12));
+fn an_effect_s_level_is_its_clamped_strength_or_zero_while_off() {
+    assert_eq!(Effect::on(0.4).level(1.0), 0.4);
+    assert_eq!(Effect::on(1.5).level(1.0), 1.0);
+    assert_eq!(Effect::on(-0.2).level(1.0), 0.0);
+    assert_eq!(OFF.level(1.0), 0.0);
 }
 
 #[test]
 fn the_decay_is_the_persistence_kept_below_one() {
-    assert_eq!(with(0.3, 0.0).decay(), 0.3);
-    assert_eq!(with(1.5, 0.0).decay(), PERSISTENCE_MAX);
-    assert_eq!(with(-0.2, 0.0).decay(), 0.0);
+    assert_eq!(with_persistence(Effect::on(0.3)).decay(), 0.3);
+    assert_eq!(with_persistence(Effect::on(1.5)).decay(), PERSISTENCE_MAX);
+    assert_eq!(with_persistence(Effect::on(-0.2)).decay(), 0.0);
+    assert_eq!(with_persistence(OFF).decay(), 0.0);
+}
+
+#[test]
+fn the_glow_quad_draws_at_the_bloom_s_level_and_not_at_all_without_it() {
+    let bloom = |bloom| CrtParams {
+        bloom,
+        ..CrtParams::default()
+    };
+    assert_eq!(bloom(Effect::on(0.5)).glow_strength(), Some(0.5));
+    assert_eq!(bloom(Effect::on(2.0)).glow_strength(), Some(STRENGTH_MAX));
+    assert_eq!(bloom(Effect::on(0.0)).glow_strength(), None);
+    assert_eq!(bloom(OFF).glow_strength(), None);
+}
+
+#[test]
+fn the_face_uniforms_carry_each_effect_s_level_and_the_scanline_count() {
+    let params = CrtParams {
+        barrel: Effect::on(0.1),
+        scanlines: Effect::on(0.2),
+        grille: Effect::on(0.3),
+        persistence: Effect::on(0.9),
+        bloom: Effect::on(0.4),
+        reflection: Effect::on(0.5),
+    };
+    let face = FaceUniforms::new(params, 225.0);
+    assert_eq!(face.strengths, [0.1, 0.2, 0.3, 0.4]);
+    assert_eq!(face.glass, [0.5, 225.0, 0.0, 0.0]);
+}
+
+#[test]
+fn the_face_uniforms_turn_off_effects_and_clamp_strengths() {
+    let params = CrtParams {
+        barrel: OFF,
+        scanlines: Effect::on(3.0),
+        grille: OFF,
+        persistence: OFF,
+        bloom: Effect::on(-1.0),
+        reflection: OFF,
+    };
+    let face = FaceUniforms::new(params, 192.0);
+    assert_eq!(face.strengths, [0.0, STRENGTH_MAX, 0.0, 0.0]);
+    assert_eq!(face.glass, [0.0, 192.0, 0.0, 0.0]);
+}
+
+#[test]
+fn the_face_uniforms_match_the_wgsl_struct_size() {
+    // Two vec4<f32>.
+    assert_eq!(size_of::<FaceUniforms>(), 32);
 }
 
 #[test]
 fn the_phosphor_uniforms_carry_the_clamped_decay() {
-    assert_eq!(PhosphorUniforms::new(with(2.0, 0.0)).decay, PERSISTENCE_MAX);
+    let params = with_persistence(Effect::on(2.0));
+    assert_eq!(PhosphorUniforms::new(params).decay, PERSISTENCE_MAX);
 }
 
 /// The largest byte of the surfaces' 8-bit encoding.
@@ -73,7 +150,7 @@ fn the_phosphor_uniforms_carry_one_encoded_step_of_fade() {
 
 #[test]
 fn at_the_largest_decay_a_white_surface_fades_to_black() {
-    let uniforms = PhosphorUniforms::new(with(PERSISTENCE_MAX, 0.0));
+    let uniforms = PhosphorUniforms::new(with_persistence(Effect::on(PERSISTENCE_MAX)));
     let mut byte = u8::MAX;
     // Each frame darkens by at least one byte, so 255 frames reach black.
     for _ in 0..u8::MAX {
@@ -88,23 +165,11 @@ fn at_the_largest_decay_a_white_surface_fades_to_black() {
 fn without_the_step_the_fade_stalls_above_black() {
     let uniforms = PhosphorUniforms {
         fade_step: 0.0,
-        ..PhosphorUniforms::new(with(PERSISTENCE_MAX, 0.0))
+        ..PhosphorUniforms::new(with_persistence(Effect::on(PERSISTENCE_MAX)))
     };
     assert_eq!(fade_byte(STALLED_BYTE, &uniforms), STALLED_BYTE);
-    let with_step = PhosphorUniforms::new(with(PERSISTENCE_MAX, 0.0));
+    let with_step = PhosphorUniforms::new(with_persistence(Effect::on(PERSISTENCE_MAX)));
     assert!(fade_byte(STALLED_BYTE, &with_step) < STALLED_BYTE);
-}
-
-#[test]
-fn a_glow_of_zero_or_less_draws_nothing() {
-    assert_eq!(with(0.3, 0.0).glow_strength(), None);
-    assert_eq!(with(0.3, -1.0).glow_strength(), None);
-}
-
-#[test]
-fn the_glow_strength_stays_within_one() {
-    assert_eq!(with(0.3, 0.12).glow_strength(), Some(0.12));
-    assert_eq!(with(0.3, 2.0).glow_strength(), Some(1.0));
 }
 
 #[test]

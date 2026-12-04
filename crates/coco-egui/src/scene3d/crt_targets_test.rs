@@ -1,4 +1,5 @@
-//! Validation only: the noop device draws nothing to read back.
+//! Mostly validation: the noop device draws nothing to read back, but it
+//! copies and maps buffers.
 
 use eframe::wgpu;
 use glam::{Mat4, Vec3};
@@ -142,4 +143,56 @@ fn each_filter_has_its_own_sampler() {
         &crt.nearest_sampler
     );
     assert_ne!(crt.sampler, crt.nearest_sampler);
+}
+
+#[test]
+fn the_face_writes_the_params_and_keeps_the_count_without_a_frame() {
+    use crate::scene3d::crt::{DEFAULT_SCANLINE_COUNT, Effect, FaceUniforms};
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let mut targets = CrtTargets::new(&device, &pipelines);
+    let defaults = CrtParams::default();
+    assert_eq!(
+        targets.face(),
+        &FaceUniforms::new(defaults, DEFAULT_SCANLINE_COUNT)
+    );
+    let params = CrtParams {
+        barrel: Effect::on(0.6),
+        ..defaults
+    };
+    targets.set_face(&queue, params, Some(192.0));
+    assert_eq!(targets.face(), &FaceUniforms::new(params, 192.0));
+    assert_eq!(
+        read_face(&device, &queue, &targets),
+        FaceUniforms::new(params, 192.0)
+    );
+    targets.set_face(&queue, defaults, None);
+    assert_eq!(targets.face(), &FaceUniforms::new(defaults, 192.0));
+    assert_eq!(
+        read_face(&device, &queue, &targets),
+        FaceUniforms::new(defaults, 192.0)
+    );
+}
+
+/// What the face's uniform buffer holds on the GPU: the noop device runs
+/// buffer copies and maps its buffers' memory.
+fn read_face(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    targets: &CrtTargets,
+) -> crate::scene3d::crt::FaceUniforms {
+    let size = std::mem::size_of::<crate::scene3d::crt::FaceUniforms>() as wgpu::BufferAddress;
+    let staging = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_buffer_to_buffer(&targets.face_uniforms, 0, &staging, 0, size);
+    queue.submit([encoder.finish()]);
+    let slice = staging.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |mapped| mapped.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    bytemuck::pod_read_unaligned(&slice.get_mapped_range().unwrap())
 }

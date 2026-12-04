@@ -15,6 +15,7 @@ use eframe::egui_wgpu;
 
 use super::RoomStyle;
 use super::callback::{GpuHost, WindowGuard};
+use super::crt::CrtParams;
 use super::model_loader::{SceneModels, model_path};
 use super::orbit::OrbitControls;
 use super::screen::ScreenFrame;
@@ -106,7 +107,8 @@ impl View3D {
     }
 
     /// Fills the rest of `ui` with the scene in `room`, `screen` on the
-    /// display glass (fading to black for `None`: no frame uploaded yet);
+    /// display glass through the CRT effects of `crt` (fading to black for
+    /// `None`: no frame uploaded yet);
     /// returns the area it took. While the renderer has yet to upload the
     /// image last set on `screen` (it is new, resized or set with other
     /// options), or the camera dollies, it asks for another frame.
@@ -114,6 +116,7 @@ impl View3D {
         &mut self,
         ui: &mut egui::Ui,
         room: RoomStyle,
+        crt: CrtParams,
         screen: Option<ScreenImage<'_>>,
     ) -> egui::Rect {
         let rect = ui.available_rect_before_wrap();
@@ -127,7 +130,7 @@ impl View3D {
             {
                 ui.ctx().request_repaint();
             }
-            let callback = window.callback(rect, room, self.controls.orbit(), frame);
+            let callback = window.callback(rect, room, self.controls.orbit(), crt, frame);
             ui.painter()
                 .add(egui_wgpu::Callback::new_paint_callback(rect, callback));
         }

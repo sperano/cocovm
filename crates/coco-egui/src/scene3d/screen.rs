@@ -2,8 +2,7 @@
 //! `coco-fb` texture, as it does for the flat view; the 3D view looks that
 //! upload up in egui_wgpu's renderer by its [`egui::TextureId`]
 //! ([`ScreenFrame::lookup`]) and its CRT phosphor pass (`crt.rs`) samples
-//! it, so the frame is never uploaded twice. The glass shows the phosphor
-//! surface through the same layout ([`ScreenUniforms`]).
+//! it, so the frame is never uploaded twice.
 //!
 //! The lookup runs in the UI pass: egui_wgpu holds the renderer locked
 //! for writing while it prepares the callbacks, so `prepare` cannot read
@@ -48,6 +47,13 @@ impl ScreenFrame {
         })
     }
 
+    /// How many of the frame's lines the glass spans: the texture holds
+    /// one row per emulated scanline, of which the glass shows `uv`'s
+    /// part. The CRT face draws its scanlines at this count.
+    pub fn scanlines(&self) -> f32 {
+        self.texture.size().height as f32 * self.uv.height()
+    }
+
     /// Whether `frame`, the lookup of a texture whose handle says it is
     /// `size` (width × height), last set with `options`, predates that
     /// image: it is missing, a different size or magnified differently
@@ -70,8 +76,7 @@ fn mag_filter(options: egui::TextureOptions) -> wgpu::FilterMode {
     }
 }
 
-/// `struct Screen` of `phosphor.wgsl` (the frame) and `screen.wgsl` (the
-/// phosphor surface on the glass).
+/// `struct Screen` of `phosphor.wgsl`: the frame the phosphor pass reads.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct ScreenUniforms {
