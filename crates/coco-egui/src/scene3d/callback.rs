@@ -23,6 +23,7 @@ use eframe::wgpu;
 use super::crt::CrtParams;
 use super::model_loader::SceneModels;
 use super::orbit::Orbit;
+use super::pick::Part;
 use super::pipelines::{Pipelines, supported_samples};
 use super::screen::ScreenFrame;
 use super::window::{
@@ -118,24 +119,13 @@ pub struct WindowGuard {
 }
 
 impl WindowGuard {
-    /// This frame's paint callback, for a scene filling `rect` in
-    /// `room`, seen from `orbit`, whose display shows `screen` (black for
-    /// `None`) through the CRT effects of `crt`.
-    pub fn callback(
-        &self,
-        rect: egui::Rect,
-        room: RoomStyle,
-        orbit: Orbit,
-        crt: CrtParams,
-        screen: Option<ScreenFrame>,
-    ) -> SceneCallback {
+    /// This frame's paint callback, for a scene filling `rect` as `frame`
+    /// sets it.
+    pub fn callback(&self, rect: egui::Rect, frame: FrameState) -> SceneCallback {
         SceneCallback {
             key: self.key,
             rect,
-            room,
-            orbit,
-            crt,
-            screen,
+            frame,
         }
     }
 
@@ -159,14 +149,34 @@ impl Drop for WindowGuard {
     }
 }
 
+/// What the UI sets for one frame of a window's scene.
+pub struct FrameState {
+    pub room: RoomStyle,
+    pub orbit: Orbit,
+    pub crt: CrtParams,
+    /// The display's picture; black for `None`.
+    pub screen: Option<ScreenFrame>,
+    /// The part under the pointer, or held down.
+    pub highlight: Option<Part>,
+}
+
+impl Default for FrameState {
+    fn default() -> Self {
+        FrameState {
+            room: super::DEFAULT_ROOM_STYLE,
+            orbit: Orbit::default(),
+            crt: CrtParams::default(),
+            screen: None,
+            highlight: None,
+        }
+    }
+}
+
 /// One frame of one window's scene.
 pub struct SceneCallback {
     key: u64,
     rect: egui::Rect,
-    room: RoomStyle,
-    orbit: Orbit,
-    crt: CrtParams,
-    screen: Option<ScreenFrame>,
+    frame: FrameState,
 }
 
 impl SceneCallback {
@@ -198,10 +208,12 @@ impl CallbackTrait for SceneCallback {
         let Scene3DResources { pipelines, windows } = resources;
         if let Some(window) = windows.get_mut(&self.key) {
             let size = self.size(screen_descriptor);
-            let screen = self.screen.as_ref();
-            window.set_room_style(self.room);
-            window.set_orbit(self.orbit);
-            window.set_crt_params(self.crt);
+            let frame = &self.frame;
+            let screen = frame.screen.as_ref();
+            window.set_room_style(frame.room);
+            window.set_orbit(frame.orbit);
+            window.set_crt_params(frame.crt);
+            window.set_highlight(frame.highlight);
             window.prepare(device, queue, pipelines, egui_encoder, size, screen);
         }
         Vec::new()

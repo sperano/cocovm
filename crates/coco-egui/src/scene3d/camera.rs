@@ -119,13 +119,8 @@ impl Camera {
 
 /// Whether the ray from `origin` along `direction` meets the box
 /// `(min, max)` ahead of its origin (or from inside it).
-pub fn ray_hits_box(origin: Vec3, direction: Vec3, (min, max): (Vec3, Vec3)) -> bool {
-    let inverse = direction.recip();
-    let to_min = (min - origin) * inverse;
-    let to_max = (max - origin) * inverse;
-    let enter = to_min.min(to_max).max_element();
-    let leave = to_min.max(to_max).min_element();
-    enter <= leave && leave >= 0.0
+pub fn ray_hits_box(origin: Vec3, direction: Vec3, bounds: (Vec3, Vec3)) -> bool {
+    super::pick::ray_box_entry(origin, direction, bounds).is_some()
 }
 
 /// Half the narrower field of view: the vertical one, or the horizontal one

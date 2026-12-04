@@ -5,11 +5,14 @@
 //! second double-click goes back. The UI keeps an [`OrbitControls`] and
 //! hands its [`Orbit`] to the renderer each frame, which makes the camera
 //! of it with the scene's [`SceneGeometry`]; the renderer publishes that
-//! geometry back for the UI's double-click test.
+//! geometry back for the UI's double-click test and its picking.
+
+use std::sync::Arc;
 
 use glam::{Vec2, Vec3};
 
 use super::camera::{Camera, DEFAULT_PITCH, DEFAULT_YAW, ray_hits_box};
+use super::pick::PickScene;
 
 const DEGREE: f32 = std::f32::consts::PI / 180.0;
 /// How far a drag of one point turns the camera, in radians.
@@ -32,12 +35,14 @@ pub const DOLLY_SECONDS: f32 = 0.6;
 pub const MAX_STEP_SECONDS: f32 = 1.0 / 30.0;
 
 /// What the camera frames, in world space; `None` where there is nothing.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SceneGeometry {
     /// Every drawn mesh.
     pub bounds: Option<(Vec3, Vec3)>,
     /// The display glass ([`super::SCREEN_NODE`]).
     pub screen: Option<(Vec3, Vec3)>,
+    /// Every drawn triangle, for the pointer's picking (`pick.rs`).
+    pub pick: Option<Arc<PickScene>>,
 }
 
 /// Where the camera is, relative to the scene: what the renderer needs.

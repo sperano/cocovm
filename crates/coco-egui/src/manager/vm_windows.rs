@@ -165,7 +165,10 @@ impl ManagerApp {
                     repaint,
                 ));
             }
-            (false, true) => vm.scene_3d = None,
+            (false, true) => {
+                vm.scene_3d = None;
+                vm.drop_scene_key();
+            }
             _ => {}
         }
     }

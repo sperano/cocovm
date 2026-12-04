@@ -16,6 +16,9 @@ pub const FILL_DIRECTION: Vec3 = Vec3::new(0.8, 0.3, 0.4);
 pub const FILL_COLOR: Vec3 = Vec3::new(0.26, 0.28, 0.32);
 /// Linear RGB, so faces turned from both lights keep their color.
 pub const AMBIENT_COLOR: Vec3 = Vec3::new(0.22, 0.22, 0.24);
+/// Added to the lit color of the part under the pointer (linear RGB): a
+/// warm lift that shows on the dark keys and the light case alike.
+pub const HIGHLIGHT_COLOR: Vec3 = Vec3::new(0.16, 0.13, 0.05);
 /// A matrix whose determinant is at most this fraction of the volume its
 /// axes would span at right angles is treated as singular: the ratio does
 /// not depend on the scale, so a tiny but sound node still inverts.
@@ -48,13 +51,26 @@ impl FrameUniforms {
     }
 }
 
-/// `struct Node` of `common.wgsl`: a mesh node's world transform and the
-/// matrix its normals go through.
+/// `struct Node` of `common.wgsl`: a mesh node's world transform, the
+/// matrix its normals go through and the light its surface adds while
+/// hovered.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct NodeUniforms {
     pub model: [[f32; 4]; 4],
     pub normal: [[f32; 4]; 4],
+    /// Linear RGB added to the lit color; 0 when not highlighted.
+    pub highlight: [f32; 4],
+}
+
+/// Where [`NodeUniforms::highlight`] starts in a node's slot.
+pub const HIGHLIGHT_OFFSET: u64 = std::mem::offset_of!(NodeUniforms, highlight) as u64;
+
+/// The bytes of [`NodeUniforms::highlight`]: [`HIGHLIGHT_COLOR`] when
+/// `on`, else none.
+pub fn highlight_bytes(on: bool) -> [u8; 16] {
+    let color = if on { HIGHLIGHT_COLOR } else { Vec3::ZERO };
+    bytemuck::cast(color.extend(0.0).to_array())
 }
 
 impl NodeUniforms {
@@ -71,6 +87,7 @@ impl NodeUniforms {
         NodeUniforms {
             model: world.to_cols_array_2d(),
             normal: normal.to_cols_array_2d(),
+            highlight: [0.0; 4],
         }
     }
 }

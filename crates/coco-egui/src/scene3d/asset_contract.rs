@@ -32,8 +32,7 @@ pub use super::SCREEN_NODE;
 pub const SCREEN_UV_SET: u32 = 0;
 /// The `Screen UV` layer spans 0..1 on both axes.
 const UV_RANGE: std::ops::RangeInclusive<f32> = 0.0..=1.0;
-/// Prefix of a keyboard key node; the rest is the key's name.
-pub const KEY_PREFIX: &str = "key_";
+pub use super::pick::KEY_PREFIX;
 /// Prefix of a connector empty.
 pub const PORT_PREFIX: &str = "Port | ";
 /// The `port_kind` values the contract defines.

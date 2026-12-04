@@ -23,6 +23,24 @@ pub fn pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Pipelines {
     Pipelines::new(device, queue, EGUI_FORMAT, 1, MSAA_SAMPLES)
 }
 
+/// What `buffer` (`COPY_SRC`) holds on the GPU: the noop device runs
+/// buffer copies and maps its buffers' memory.
+pub fn read_buffer(device: &wgpu::Device, queue: &wgpu::Queue, buffer: &wgpu::Buffer) -> Vec<u8> {
+    let staging = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: buffer.size(),
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_buffer_to_buffer(buffer, 0, &staging, 0, buffer.size());
+    queue.submit([encoder.finish()]);
+    let slice = staging.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |mapped| mapped.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    slice.get_mapped_range().unwrap().to_vec()
+}
+
 /// A node at `translation` under `parent`.
 pub fn node(name: &str, parent: Option<usize>, translation: Vec3) -> Node {
     Node {
@@ -303,3 +321,60 @@ pub fn prepared_crt_params(
 
 /// The screen [`prepared_crt_params`] prepares for.
 const PREPARED_SCREEN_PIXELS: [u32; 2] = [800, 600];
+
+/// A primitive covering -1..1 on X and Y at depth `z`, facing +Z.
+pub fn square(z: f32) -> Primitive {
+    let mut primitive = triangle([[-1.0, -1.0, z], [1.0, -1.0, z], [1.0, 1.0, z]], None);
+    let mut upper = triangle([[-1.0, -1.0, z], [1.0, 1.0, z], [-1.0, 1.0, z]], None);
+    primitive.vertices.append(&mut upper.vertices);
+    primitive.indices.extend([3, 4, 5]);
+    primitive
+}
+
+/// Every mesh node of `model` (model 0 of its scene) drawn where it is
+/// modeled.
+pub fn modeled_draws(model: &Model) -> Vec<super::layout::DrawNode> {
+    model
+        .nodes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, node)| {
+            Some(super::layout::DrawNode {
+                model: 0,
+                node: index,
+                mesh: node.mesh?,
+                world: model.world(index),
+            })
+        })
+        .collect()
+}
+
+/// A model that is one key at `(row, col)`: a square 2 m wide on the
+/// origin, facing +Z.
+pub fn key_wall((row, col): (u8, u8)) -> Model {
+    let mut key = mesh_node("key_K", None, Vec3::ZERO, 0);
+    key.extras
+        .insert("matrix_row".to_string(), Value::from(row));
+    key.extras
+        .insert("matrix_col".to_string(), Value::from(col));
+    Model {
+        nodes: vec![key],
+        roots: vec![0],
+        meshes: vec![Mesh {
+            primitives: vec![square(0.0)],
+        }],
+        ..Model::default()
+    }
+}
+
+/// The geometry the renderer publishes for [`key_wall`]: its box, no
+/// glass and its picking.
+pub fn key_wall_geometry(pos: (u8, u8)) -> super::orbit::SceneGeometry {
+    let model = key_wall(pos);
+    let pick = super::pick::PickScene::build(&[&model], &modeled_draws(&model));
+    super::orbit::SceneGeometry {
+        bounds: Some((Vec3::new(-1.0, -1.0, 0.0), Vec3::new(1.0, 1.0, 0.0))),
+        screen: None,
+        pick: Some(std::sync::Arc::new(pick)),
+    }
+}

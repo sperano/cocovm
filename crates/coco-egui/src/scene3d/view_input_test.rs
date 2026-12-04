@@ -6,16 +6,19 @@ use eframe::egui;
 use super::View3D;
 use super::tests::{SETTLE_PASSES, Shown, coco3, no_models, open, show_input};
 use crate::scene3d::callback::GpuHost;
+use crate::scene3d::interact::Action;
 use crate::scene3d::orbit::{Orbit, RADIANS_PER_POINT, SceneGeometry, ZOOM_PER_POINT};
-use crate::scene3d::test_scene::host;
+use crate::scene3d::pick::Part;
+use crate::scene3d::test_scene::{host, key_wall_geometry};
 
 /// Seconds between the frames of [`Pointer`]: within a double-click.
 const FRAME_SECONDS: f64 = 0.05;
 
 /// Pointer frames on a loading view, its geometry `geometry`.
-struct Pointer {
+pub(crate) struct Pointer {
     ctx: egui::Context,
-    view: View3D,
+    /// Movable out and back in, so a test can hand it to the app.
+    pub(crate) view: View3D,
     time: f64,
     _host: GpuHost,
 }
@@ -62,8 +65,25 @@ impl Pointer {
         self.button(x, y, false)
     }
 
-    fn orbit(&self) -> Orbit {
+    pub(crate) fn orbit(&self) -> Orbit {
         self.view.controls().orbit()
+    }
+
+    /// A view on [`key_wall_geometry`] whose pointer pressed [`KEY`] and,
+    /// still down, moved off it to [`CORNER`]: lit because held.
+    pub(crate) fn holding_a_key() -> Self {
+        let mut pointer = Pointer::new(key_wall_geometry(KEY_POS));
+        pointer.moved(MIDDLE.0, MIDDLE.1);
+        pointer.button(MIDDLE.0, MIDDLE.1, true);
+        pointer.moved(CORNER.0, CORNER.1);
+        assert_eq!(pointer.view.highlight(), Some(KEY));
+        pointer
+    }
+
+    /// Drags on from [`CORNER`], the button still down.
+    pub(crate) fn drag_on(&mut self) {
+        self.moved(CORNER.0 + 40.0, CORNER.1 + 30.0);
+        self.moved(CORNER.0 + 80.0, CORNER.1 + 60.0);
     }
 }
 
@@ -86,6 +106,7 @@ fn all_glass() -> SceneGeometry {
     SceneGeometry {
         bounds: Some(bounds),
         screen: Some(bounds),
+        pick: None,
     }
 }
 
@@ -191,4 +212,104 @@ fn neither_a_click_nor_tab_focuses_the_view_so_keys_reach_the_machine() {
     }
     pointer.frame(Vec::new());
     assert!(!pointer.ctx.egui_wants_keyboard_input());
+}
+
+/// The key under the middle of the window, in front of [`Pointer`]'s
+/// camera ([`key_wall_geometry`]).
+pub(crate) const KEY_POS: (u8, u8) = (2, 5);
+pub(crate) const KEY: Part = Part::Key(KEY_POS);
+/// The middle of the 400×300 window, on the key…
+const MIDDLE: (f32, f32) = (200.0, 150.0);
+/// …and a corner, past it.
+const CORNER: (f32, f32) = (10.0, 10.0);
+
+#[test]
+fn hovering_a_part_lights_it_and_shows_a_hand() {
+    let mut pointer = Pointer::new(key_wall_geometry(KEY_POS));
+    // egui hit-tests against the widgets of the frame before.
+    pointer.frame(Vec::new());
+    let on = pointer.moved(MIDDLE.0, MIDDLE.1);
+    assert_eq!(pointer.view.hovered(), Some(KEY));
+    assert_eq!(pointer.view.highlight(), Some(KEY));
+    assert_eq!(on.cursor, egui::CursorIcon::PointingHand);
+    let off = pointer.moved(CORNER.0, CORNER.1);
+    assert_eq!(pointer.view.highlight(), None);
+    assert_eq!(off.cursor, egui::CursorIcon::Default);
+}
+
+#[test]
+fn pressing_and_releasing_a_part_are_actions_for_the_app() {
+    let mut pointer = Pointer::new(key_wall_geometry(KEY_POS));
+    pointer.moved(MIDDLE.0, MIDDLE.1);
+    let pressed = pointer.button(MIDDLE.0, MIDDLE.1, true);
+    assert_eq!(pressed.actions, [Action::Press(KEY)]);
+    assert!(
+        pointer.frame(Vec::new()).actions.is_empty(),
+        "held, not repeated"
+    );
+    // Released off the key: still the key's release.
+    pointer.moved(CORNER.0, CORNER.1);
+    let released = pointer.button(CORNER.0, CORNER.1, false);
+    assert_eq!(released.actions, [Action::Release(KEY)]);
+}
+
+#[test]
+fn a_press_and_release_in_one_frame_are_both_applied_in_order() {
+    let mut pointer = Pointer::new(key_wall_geometry(KEY_POS));
+    pointer.moved(MIDDLE.0, MIDDLE.1);
+    let button = |pressed| egui::Event::PointerButton {
+        pos: egui::pos2(MIDDLE.0, MIDDLE.1),
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let shown = pointer.frame(vec![button(true), button(false)]);
+    assert_eq!(shown.actions, [Action::Press(KEY), Action::Release(KEY)]);
+}
+
+#[test]
+fn clicking_off_the_parts_does_nothing_to_the_machine() {
+    let mut pointer = Pointer::new(key_wall_geometry(KEY_POS));
+    pointer.moved(CORNER.0, CORNER.1);
+    assert!(pointer.button(CORNER.0, CORNER.1, true).actions.is_empty());
+    assert!(pointer.button(CORNER.0, CORNER.1, false).actions.is_empty());
+}
+
+#[test]
+fn dragging_from_a_part_keeps_it_held_and_turns_nothing() {
+    let mut pointer = Pointer::new(key_wall_geometry(KEY_POS));
+    pointer.moved(MIDDLE.0, MIDDLE.1);
+    pointer.button(MIDDLE.0, MIDDLE.1, true);
+    pointer.moved(MIDDLE.0 + 40.0, MIDDLE.1 + 30.0);
+    pointer.moved(MIDDLE.0 + 80.0, MIDDLE.1 + 60.0);
+    assert_eq!(pointer.orbit(), Orbit::default());
+    assert_eq!(pointer.view.highlight(), Some(KEY));
+    let released = pointer.button(MIDDLE.0 + 80.0, MIDDLE.1 + 60.0, false);
+    assert_eq!(released.actions, [Action::Release(KEY)]);
+}
+
+#[test]
+fn letting_go_unlights_the_held_part_and_its_release_does_nothing() {
+    let mut pointer = Pointer::new(key_wall_geometry(KEY_POS));
+    pointer.moved(MIDDLE.0, MIDDLE.1);
+    pointer.button(MIDDLE.0, MIDDLE.1, true);
+    pointer.moved(CORNER.0, CORNER.1);
+    assert_eq!(pointer.view.highlight(), Some(KEY));
+    pointer.view.let_go();
+    assert_eq!(pointer.view.highlight(), None);
+    let released = pointer.button(CORNER.0, CORNER.1, false);
+    assert!(released.actions.is_empty());
+}
+
+#[test]
+fn while_the_camera_turns_no_part_is_hovered() {
+    let mut pointer = Pointer::new(key_wall_geometry(KEY_POS));
+    pointer.moved(CORNER.0, CORNER.1);
+    pointer.button(CORNER.0, CORNER.1, true);
+    // The drag sweeps across the middle, over the key.
+    pointer.moved(CORNER.0 + 20.0, CORNER.1);
+    let over = pointer.moved(MIDDLE.0, MIDDLE.1);
+    assert_ne!(pointer.orbit(), Orbit::default(), "the camera turns");
+    assert_eq!(pointer.view.hovered(), None);
+    assert_eq!(over.cursor, egui::CursorIcon::Default);
 }

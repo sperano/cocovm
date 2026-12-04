@@ -13,10 +13,10 @@ use crate::scene3d::test_scene::{
     screen_frame_with, spec,
 };
 
-const SIZE: [u32; 2] = [64, 48];
+pub(super) const SIZE: [u32; 2] = [64, 48];
 
 /// A window whose models came from `decode`, once decoding is done.
-fn decoded(
+pub(super) fn decoded(
     decode: impl Fn(&Path) -> Result<Model, LoadError> + Sync + Send + 'static,
 ) -> (WindowScene, SharedStatus) {
     let status = Arc::new(Mutex::new(Status::Loading));
@@ -32,8 +32,8 @@ fn decoded(
 
 /// A window whose decoders all wait for the returned sender to go; the
 /// receiver hears when decoding is done. It counts its status changes.
-struct Blocked {
-    window: WindowScene,
+pub(super) struct Blocked {
+    pub(super) window: WindowScene,
     status: SharedStatus,
     changes: Arc<AtomicUsize>,
     release: mpsc::Sender<()>,
@@ -42,6 +42,13 @@ struct Blocked {
 
 impl Blocked {
     fn new() -> Self {
+        Self::decoding(by_path)
+    }
+
+    /// A blocked window whose models then come from `decode`.
+    pub(super) fn decoding(
+        decode: impl Fn(&Path) -> Result<Model, LoadError> + Sync + Send + 'static,
+    ) -> Self {
         let (release, released) = mpsc::channel::<()>();
         let released = Mutex::new(released);
         let (done, finished) = mpsc::channel();
@@ -51,7 +58,7 @@ impl Blocked {
             move |path| {
                 // Every decoder waits for the test's go (or its hang-up).
                 let _ = released.lock().unwrap().recv();
-                by_path(path)
+                decode(path)
             },
         );
         let status = Arc::new(Mutex::new(Status::Loading));
@@ -76,7 +83,7 @@ impl Blocked {
     }
 
     /// Lets every decoder finish and waits until decoding is done.
-    fn finish_decoding(self) -> (WindowScene, SharedStatus, Arc<AtomicUsize>) {
+    pub(super) fn finish_decoding(self) -> (WindowScene, SharedStatus, Arc<AtomicUsize>) {
         drop(self.release);
         self.finished.recv().unwrap();
         (self.window, self.status, self.changes)
@@ -84,14 +91,14 @@ impl Blocked {
 }
 
 /// One noop device and its pipelines, for every `prepare` of a window.
-struct Gpu {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+pub(super) struct Gpu {
+    pub(super) device: wgpu::Device,
+    pub(super) queue: wgpu::Queue,
     pipelines: Pipelines,
 }
 
 impl Gpu {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let (device, queue) = device();
         let pipelines = pipelines(&device, &queue);
         Gpu {
@@ -103,7 +110,7 @@ impl Gpu {
 
     /// Runs `prepare` at `size`, the machine off, and submits what it
     /// recorded.
-    fn prepare(&self, window: &mut WindowScene, size: [u32; 2]) {
+    pub(super) fn prepare(&self, window: &mut WindowScene, size: [u32; 2]) {
         self.prepare_showing(window, size, None);
     }
 
@@ -234,8 +241,8 @@ fn the_room_is_drawn_in_its_style_while_loading_and_once_ready() {
     assert_drawn_in(&window, RoomStyle::VectorRoom);
 }
 
-fn geometry(window: &WindowScene) -> SceneGeometry {
-    *window.geometry.lock().unwrap()
+pub(super) fn geometry(window: &WindowScene) -> SceneGeometry {
+    window.geometry.lock().unwrap().clone()
 }
 
 #[test]

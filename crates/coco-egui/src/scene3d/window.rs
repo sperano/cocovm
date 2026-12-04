@@ -1,7 +1,7 @@
 //! One 3D window's GPU side, kept in egui_wgpu's `callback_resources`:
 //! its models from the decode to the GPU, its offscreen target, the bind
-//! group of the emulated frame, its CRT surfaces, and its room's
-//! uniforms. Every paint runs the CRT passes, renders the room and the
+//! group of the emulated frame, its CRT surfaces, its room's uniforms
+//! and the part it highlights. Every paint runs the CRT passes, renders the room and the
 //! scene into the target ([`WindowScene::prepare`]) and composites it
 //! into egui's pass ([`WindowScene::paint`]).
 
@@ -17,6 +17,7 @@ use super::gpu_scene::GpuScene;
 use super::layout::LayoutError;
 use super::model_loader::{SceneModels, Stage};
 use super::orbit::{Orbit, SceneGeometry};
+use super::pick::Part;
 use super::pipelines::Pipelines;
 use super::room::{RoomBinding, RoomUniforms};
 use super::screen::{ScreenBinding, ScreenFrame};
@@ -50,7 +51,8 @@ pub type SharedStatus = Arc<Mutex<Status>>;
 pub type OnStatusChange = Box<dyn Fn() + Send + Sync>;
 
 /// The geometry a window's renderer publishes on every prepare, for the
-/// UI's double-click test (`orbit.rs`): empty while the models load.
+/// UI's double-click test (`orbit.rs`) and its picking (`pick.rs`):
+/// empty while the models load.
 pub type SharedGeometry = Arc<Mutex<SceneGeometry>>;
 
 /// What the upload makes of a scene's decoded models.
@@ -79,6 +81,10 @@ pub struct WindowScene {
     room: Option<RoomBinding>,
     room_style: RoomStyle,
     orbit: Orbit,
+    /// The part the next [`Self::prepare`] highlights…
+    highlight: Option<Part>,
+    /// …and the one the scene's node buffer highlights now.
+    highlighted: Option<Part>,
     status: SharedStatus,
     on_status_change: OnStatusChange,
     geometry: SharedGeometry,
@@ -102,6 +108,8 @@ impl WindowScene {
             room: None,
             room_style: DEFAULT_ROOM_STYLE,
             orbit: Orbit::default(),
+            highlight: None,
+            highlighted: None,
             status,
             on_status_change,
             geometry,
@@ -121,6 +129,11 @@ impl WindowScene {
     /// Where the camera of the next [`Self::prepare`] is.
     pub fn set_orbit(&mut self, orbit: Orbit) {
         self.orbit = orbit;
+    }
+
+    /// The part the next [`Self::prepare`] highlights; `None` for none.
+    pub fn set_highlight(&mut self, part: Option<Part>) {
+        self.highlight = part;
     }
 
     /// Renders the room and the scene into the target, sized `size` pixels (recreated
@@ -168,8 +181,8 @@ impl WindowScene {
         let aspect = target.aspect();
         // Without models the room still shows, around an empty scene.
         let geometry = scene.map(GpuScene::geometry).unwrap_or_default();
-        *self.geometry.lock().unwrap_or_else(PoisonError::into_inner) = geometry;
         let camera = self.orbit.camera(&geometry, aspect);
+        *self.geometry.lock().unwrap_or_else(PoisonError::into_inner) = geometry;
         let room = self
             .room
             .get_or_insert_with(|| RoomBinding::new(device, &pipelines.room));
@@ -177,6 +190,10 @@ impl WindowScene {
         let crt = self.crt.as_mut().expect("created above");
         if let Some(scene) = scene {
             scene.update(queue, &camera, aspect);
+            if self.highlighted != self.highlight {
+                scene.set_highlight(queue, self.highlighted, self.highlight);
+                self.highlighted = self.highlight;
+            }
         }
         place_glow(crt, queue, scene, &camera, aspect, self.crt_params);
         let mut pass = target.begin(encoder, CLEAR_COLOR);
@@ -219,6 +236,30 @@ impl WindowScene {
     #[cfg(test)]
     pub fn orbit(&self) -> Orbit {
         self.orbit
+    }
+
+    /// The part the scene's node buffer highlights.
+    #[cfg(test)]
+    pub fn highlighted(&self) -> Option<Part> {
+        self.highlighted
+    }
+
+    /// Each node slot's highlight bytes on the GPU; `None` until a
+    /// [`Self::prepare`] uploaded the scene.
+    #[cfg(test)]
+    pub fn node_highlights(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Option<Vec<[u8; 16]>> {
+        let models = self
+            .models
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner);
+        match models.poll(|_| panic!("read back before a prepare uploaded the scene")) {
+            Stage::Ready { gpu: Ok(scene), .. } => Some(scene.highlights(device, queue)),
+            _ => None,
+        }
     }
 
     #[cfg(test)]
@@ -301,3 +342,7 @@ fn set_status(shared: &SharedStatus, status: Status) -> bool {
 #[cfg(test)]
 #[path = "window_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "window_highlight_test.rs"]
+mod highlight_tests;

@@ -72,9 +72,23 @@ fn a_node_scaled_to_nothing_keeps_its_world_matrix_for_normals() {
 
 #[test]
 fn uniform_sizes_match_the_wgsl_structs() {
-    // Frame: a mat4x4 and five vec4s; Node: two mat4x4s; Material: a vec4
+    // Frame: a mat4x4 and five vec4s; Node: two mat4x4s and a vec4
+    // after them; Material: a vec4
     // and an f32, rounded up to the struct's 16-byte alignment.
     assert_eq!(size_of::<FrameUniforms>(), 64 + 5 * 16);
-    assert_eq!(size_of::<NodeUniforms>(), 2 * 64);
+    assert_eq!(size_of::<NodeUniforms>(), 2 * 64 + 16);
+    assert_eq!(HIGHLIGHT_OFFSET, 2 * 64);
     assert_eq!(size_of::<MaterialUniforms>(), 32);
+}
+
+#[test]
+fn a_new_node_is_not_highlighted() {
+    assert_eq!(NodeUniforms::new(Mat4::IDENTITY).highlight, [0.0; 4]);
+}
+
+#[test]
+fn highlight_bytes_carry_the_highlight_color_or_nothing() {
+    let on: [f32; 4] = bytemuck::cast(highlight_bytes(true));
+    assert_eq!(on, [0.16, 0.13, 0.05, 0.0]);
+    assert_eq!(highlight_bytes(false), [0; 16]);
 }

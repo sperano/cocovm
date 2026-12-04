@@ -284,7 +284,9 @@ impl CocoApp {
                         uv: crate::display::texture_uv(self.display, self.tv),
                         options: crate::display::texture_options(self.display),
                     });
-                scene.show(ui, self.room_style, self.crt_params, screen)
+                let shown = scene.show(ui, self.room_style, self.crt_params, screen);
+                self.apply_scene_actions(&shown.actions);
+                shown.rect
             }
             None => self.draw_flat_display(ui),
         };

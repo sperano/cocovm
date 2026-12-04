@@ -30,12 +30,14 @@ mod crt_targets;
 mod gltf_decode;
 mod gpu_model;
 mod gpu_scene;
+mod interact;
 mod launch_check;
 mod layout;
 mod lighting;
 mod model;
 mod model_loader;
 mod orbit;
+mod pick;
 mod pipelines;
 mod room;
 mod room_style;
@@ -56,11 +58,15 @@ mod window;
 pub(crate) use callback::GpuHost;
 pub(crate) use crt::CrtParams;
 pub(crate) use crt_settings::window as crt_settings_window;
+pub(crate) use interact::Action;
 pub(crate) use launch_check::asset_installed;
 pub use launch_check::{ASSETS_DIR_ENV, ASSETS_SUBDIR, LaunchError, assets_root, check_launch};
+pub(crate) use pick::Part;
 pub(crate) use room_style::{DEFAULT_ROOM_STYLE, RoomStyle};
 pub use unsupported::{CartridgeKind, Component, Printer, Side, Unsupported};
 pub(crate) use view::{ScreenImage, View3D};
+#[cfg(test)]
+pub(crate) use view::{TEST_KEY, TestPointer};
 
 /// A device model in the 3D asset bundle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
