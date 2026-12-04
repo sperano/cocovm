@@ -151,7 +151,7 @@ impl GpuScene {
         }
     }
 
-    /// Moves the keys down in `to` but not in `from` down, and those down
+    /// Moves the keys down in `to` but not in `from`, and those down
     /// in `from` but not in `to` back up, rewriting only their nodes'
     /// transforms.
     pub fn set_keys(&self, queue: &wgpu::Queue, from: KeyMatrix, to: KeyMatrix) {

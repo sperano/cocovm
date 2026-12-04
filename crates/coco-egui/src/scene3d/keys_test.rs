@@ -4,7 +4,7 @@ use glam::{Mat4, Quat, Vec3};
 use serde_json::Value;
 
 use super::*;
-use crate::scene3d::layout::DrawNode;
+use crate::scene3d::layout::{DrawNode, Placed, draw_nodes};
 use crate::scene3d::model::{Model, Node};
 use crate::scene3d::test_scene::{mesh_node, modeled_draws, node, unit_mesh};
 
@@ -20,6 +20,8 @@ const KEY_AT: Vec3 = Vec3::new(0.1, 0.02, 0.03);
 const CAP_AT: Vec3 = Vec3::new(0.0, 0.005, 0.0);
 /// Where the device stands in the world.
 const ROOT_AT: Vec3 = Vec3::new(1.0, 0.0, -2.0);
+/// A finite f64 travel that turns infinite as an f32.
+const PAST_F32: f64 = 1e39;
 
 /// `node` made the key at `pos`, with `travel` as its `travel_m`.
 fn make_key(node: &mut Node, (row, col): Pos, travel: Option<Value>) {
@@ -116,14 +118,11 @@ fn a_key_and_the_meshes_under_it_go_down_its_travel_along_its_parents_minus_y() 
 fn the_device_roots_turn_carries_the_press_direction() {
     let model = keyboard(Some(Value::from(TRAVEL)));
     let root = Mat4::from_rotation_z(-FRAC_PI_2);
-    let draws: Vec<DrawNode> = modeled_draws(&model)
-        .into_iter()
-        .map(|draw| DrawNode {
-            world: root * draw.world,
-            root,
-            ..draw
-        })
-        .collect();
+    let placed = Placed {
+        root,
+        carried: None,
+    };
+    let draws = draw_nodes(&[&model], &[placed]);
     let keys = KeyNodes::build(&[&model], &draws);
     // Turned back by the root, the body's −Y is the world's −Y again.
     let press = Mat4::from_translation(Vec3::NEG_Y * TRAVEL as f32);
@@ -144,11 +143,12 @@ fn a_key_on_the_root_goes_down_the_worlds_minus_y() {
 }
 
 #[test]
-fn a_key_without_a_positive_travel_does_not_move() {
+fn a_key_without_a_positive_finite_travel_does_not_move() {
     for travel in [
         None,
         Some(Value::from(0.0)),
         Some(Value::from(-TRAVEL)),
+        Some(Value::from(PAST_F32)),
         Some(Value::from("4 mm")),
     ] {
         let model = keyboard(travel.clone());

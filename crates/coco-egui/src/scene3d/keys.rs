@@ -102,7 +102,10 @@ fn key_node(model: &Model, draw: &DrawNode, slot: usize) -> Option<KeyNode> {
         .extras
         .get(TRAVEL_EXTRA)
         .and_then(Value::as_f64)
-        .filter(|travel| travel.is_finite() && *travel > 0.0)? as f32;
+        // Checked after the narrowing: a finite f64 past `f32::MAX` turns
+        // infinite.
+        .map(|travel| travel as f32)
+        .filter(|travel| travel.is_finite() && *travel > 0.0)?;
     let parent = model.nodes[key]
         .parent
         .map_or(Mat4::IDENTITY, |parent| model.world(parent));
