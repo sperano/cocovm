@@ -47,6 +47,8 @@ mod test_glb;
 mod test_scene;
 #[cfg(test)]
 pub(crate) use test_scene::host as test_host;
+#[cfg(test)]
+pub(crate) use test_scene::prepared_crt_params as test_prepared_crt_params;
 mod unsupported;
 mod view;
 mod window;

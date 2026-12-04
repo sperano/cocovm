@@ -69,7 +69,10 @@ impl CrtTargets {
         let face_uniforms = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("scene3d glass"),
             contents: bytemuck::bytes_of(&face),
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            // COPY_SRC: tests read it back.
+            usage: wgpu::BufferUsages::UNIFORM
+                | wgpu::BufferUsages::COPY_DST
+                | wgpu::BufferUsages::COPY_SRC,
         });
         let surfaces = GlassSurfaces {
             face: &face_uniforms,

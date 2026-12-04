@@ -11,10 +11,12 @@
 // sample as linear color. A strength of 0 turns its effect off.
 
 const PI: f32 = 3.14159265;
-// How far barrel strength 1 pushes a corner's sample outward, as a share
-// of its distance from the center squared.
-const BARREL_MAX: f32 = 0.5;
-// How dark the gap between two lines gets at scanline strength 1.
+// How far barrel strength 1 pushes a sample outward, as a share of its
+// offset from the center times that offset's length squared (the
+// experiment's 0.5 with its factor of 2 folded in).
+const BARREL_MAX: f32 = 1.0;
+// Half the scanlines' modulation: between two lines the light falls to
+// 1 - 2 × SCANLINE_DEPTH × strength, black at strength 1.
 const SCANLINE_DEPTH: f32 = 0.5;
 // The aperture grille's red-green-blue stripe triads across the face.
 const GRILLE_TRIADS: f32 = 320.0;
@@ -47,7 +49,7 @@ struct Face {
 // Where on the surface the glass at `uv` shows, bulged by `strength`.
 fn barrel(uv: vec2<f32>, strength: f32) -> vec2<f32> {
     let centered = uv - 0.5;
-    return 0.5 + centered * (1.0 + strength * BARREL_MAX * dot(centered, centered) * 2.0);
+    return 0.5 + centered * (1.0 + strength * BARREL_MAX * dot(centered, centered));
 }
 
 // What the scanlines leave of the light at surface height `v`.
@@ -76,7 +78,9 @@ fn fs_screen(in: VertexOut) -> @location(0) vec4<f32> {
     let surface = clamp(tube, vec2<f32>(0.0), vec2<f32>(1.0));
     // Sampled outside the branch: `textureSample` needs uniform control flow.
     let texel = textureSample(phosphor_texture, phosphor_sampler, surface).rgb;
-    let glow = textureSample(glow_texture, glow_sampler, in.uv).rgb;
+    // The glow is the surface blurred, so it bulges with the image (the
+    // experiment sampled it at the glass's UV, off the bulged image).
+    let glow = textureSample(glow_texture, glow_sampler, surface).rgb;
     let lit = texel * scanline(surface.y, face.glass.y, face.strengths.y)
         * grille(surface.x, face.strengths.z);
     var color = select(vec3<f32>(0.0), lit, inside);
