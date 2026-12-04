@@ -349,3 +349,33 @@ fn a_scene_with_no_draw_nodes_has_no_highlight_slots() {
     assert!(scene.draws.is_empty());
     assert_eq!(scene.highlights(&device, &queue), Vec::<[u8; 16]>::new());
 }
+
+/// How far [`two_key_computer`]'s keys go down.
+const TRAVEL: f32 = 0.004;
+
+#[test]
+fn keys_go_down_and_up_in_the_node_buffer_keeping_their_highlight() {
+    use crate::scene3d::keys::{KeyMatrix, TRAVEL_EXTRA};
+    const KEY_A_SLOT: usize = 0;
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let mut computer = two_key_computer();
+    for node in &mut computer.nodes {
+        node.extras.insert(TRAVEL_EXTRA.to_string(), TRAVEL.into());
+    }
+    let models = loaded(computer);
+    let scene = GpuScene::upload(&device, &queue, &pipelines, &spec(), &models).unwrap();
+    let up = scene.transforms(&device, &queue);
+    let a_held = KeyMatrix::new([0b10, 0, 0, 0, 0, 0, 0]);
+    scene.set_highlight(&queue, None, Some(KEY_A));
+    scene.set_keys(&queue, KeyMatrix::default(), a_held);
+    let mut down = up.clone();
+    down[KEY_A_SLOT] = glam::Mat4::from_translation(Vec3::NEG_Y * TRAVEL) * up[KEY_A_SLOT];
+    assert_eq!(scene.transforms(&device, &queue), down);
+    assert_eq!(
+        scene.highlights(&device, &queue),
+        lit_only(Some(KEY_A_SLOT))
+    );
+    scene.set_keys(&queue, a_held, KeyMatrix::default());
+    assert_eq!(scene.transforms(&device, &queue), up);
+}

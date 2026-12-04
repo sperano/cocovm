@@ -298,6 +298,32 @@ pub fn prepared_crt_params(
     ctx: &eframe::egui::Context,
     shapes: Vec<eframe::egui::epaint::ClippedShape>,
 ) -> Vec<super::CrtParams> {
+    let crt = super::window::WindowScene::crt_params;
+    prepared_windows(host, device, queue, ctx, shapes, crt)
+}
+
+/// [`prepared_crt_params`] for the keys each window draws down next.
+pub fn prepared_keys(
+    host: &super::GpuHost,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    ctx: &eframe::egui::Context,
+    shapes: Vec<eframe::egui::epaint::ClippedShape>,
+) -> Vec<super::KeyMatrix> {
+    let keys = super::window::WindowScene::keys;
+    prepared_windows(host, device, queue, ctx, shapes, keys)
+}
+
+/// Prepares the scene callbacks among `shapes` as [`prepared_crt_params`]
+/// does, and returns what `read` reads off each window open afterwards.
+fn prepared_windows<T>(
+    host: &super::GpuHost,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    ctx: &eframe::egui::Context,
+    shapes: Vec<eframe::egui::epaint::ClippedShape>,
+    read: impl Fn(&super::window::WindowScene) -> T,
+) -> Vec<T> {
     let pixels_per_point = ctx.pixels_per_point();
     let primitives = ctx.tessellate(shapes, pixels_per_point);
     let descriptor = eframe::egui_wgpu::ScreenDescriptor {
@@ -312,11 +338,7 @@ pub fn prepared_crt_params(
         .callback_resources
         .get::<super::window::Scene3DResources>()
         .unwrap();
-    resources
-        .windows
-        .values()
-        .map(super::window::WindowScene::crt_params)
-        .collect()
+    resources.windows.values().map(read).collect()
 }
 
 /// The screen [`prepared_crt_params`] prepares for.
@@ -344,6 +366,7 @@ pub fn modeled_draws(model: &Model) -> Vec<super::layout::DrawNode> {
                 node: index,
                 mesh: node.mesh?,
                 world: model.world(index),
+                root: glam::Mat4::IDENTITY,
             })
         })
         .collect()

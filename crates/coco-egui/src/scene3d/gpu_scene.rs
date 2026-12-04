@@ -1,8 +1,9 @@
 //! A loaded scene on the GPU: each model's buffers and textures, a bind
 //! group per material, every mesh node's transform in one uniform buffer
 //! read at a dynamic offset, and the draw list (opaque first, blended
-//! last). The transforms are written once, at upload; only the hovered
-//! part's highlight changes after ([`GpuScene::set_highlight`]).
+//! last). The transforms are written at upload; after, only the hovered
+//! part's highlight ([`GpuScene::set_highlight`]) and the transforms of
+//! the keys going up or down ([`GpuScene::set_keys`]) change.
 
 use eframe::wgpu;
 use std::sync::Arc;
@@ -13,9 +14,11 @@ use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use super::camera::Camera;
 use super::crt::GlowQuad;
 use super::gpu_model::GpuModel;
+use super::keys::{KeyMatrix, KeyNodes};
 use super::layout::{self, DrawNode, LayoutError};
 use super::lighting::{
-    FrameUniforms, HIGHLIGHT_OFFSET, MaterialUniforms, NodeUniforms, highlight_bytes,
+    FrameUniforms, HIGHLIGHT_OFFSET, MODEL_OFFSET, MaterialUniforms, NodeUniforms, highlight_bytes,
+    model_bytes,
 };
 use super::model::{AlphaMode, DEFAULT_MATERIAL, Material, Model};
 use super::model_loader::LoadedModel;
@@ -56,6 +59,8 @@ pub struct GpuScene {
     nodes_group: wgpu::BindGroup,
     /// The drawn triangles in world space, for the UI's picking.
     pub pick: Arc<PickScene>,
+    /// The draw nodes the keyboard's keys move.
+    keys: KeyNodes,
     pub draws: Vec<Draw>,
     /// The world-space box around the scene, for the camera framing.
     pub bounds: Option<(Vec3, Vec3)>,
@@ -116,6 +121,7 @@ impl GpuScene {
             stride,
             slots: draw_nodes.len(),
             pick: Arc::new(PickScene::build(&models, &draw_nodes)),
+            keys: KeyNodes::build(&models, &draw_nodes),
             draws,
             bounds: layout::scene_bounds(&models, &draw_nodes),
             screen_bounds,
@@ -143,6 +149,32 @@ impl GpuScene {
                 queue.write_buffer(&self.nodes, offset, &highlight_bytes(on));
             }
         }
+    }
+
+    /// Moves the keys down in `to` but not in `from`, and those down
+    /// in `from` but not in `to` back up, rewriting only their nodes'
+    /// transforms.
+    pub fn set_keys(&self, queue: &wgpu::Queue, from: KeyMatrix, to: KeyMatrix) {
+        for (node, down) in self.keys.changed(from, to) {
+            debug_assert!(node.slot < self.slots, "a key's slot is a draw node's");
+            let offset = node.slot as u64 * self.stride + MODEL_OFFSET;
+            queue.write_buffer(&self.nodes, offset, &model_bytes(node.world(down)));
+        }
+    }
+
+    /// Each node slot's world transform as the GPU holds it.
+    #[cfg(test)]
+    pub fn transforms(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<glam::Mat4> {
+        let bytes = super::test_scene::read_buffer(device, queue, &self.nodes);
+        (0..self.slots as u64)
+            .map(|slot| {
+                let start = (slot * self.stride + MODEL_OFFSET) as usize;
+                let end = start + super::lighting::MODEL_BYTES;
+                let model: [u8; super::lighting::MODEL_BYTES] =
+                    bytes[start..end].try_into().expect("a matrix's bytes");
+                glam::Mat4::from_cols_array_2d(&bytemuck::cast(model))
+            })
+            .collect()
     }
 
     /// Each node slot's highlight bytes as the GPU holds them.

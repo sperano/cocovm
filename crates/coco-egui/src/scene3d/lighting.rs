@@ -63,6 +63,18 @@ pub struct NodeUniforms {
     pub highlight: [f32; 4],
 }
 
+/// Where [`NodeUniforms::model`] starts in a node's slot.
+pub const MODEL_OFFSET: u64 = std::mem::offset_of!(NodeUniforms, model) as u64;
+
+/// How long [`NodeUniforms::model`] is.
+pub const MODEL_BYTES: usize = size_of::<[[f32; 4]; 4]>();
+
+/// The bytes of [`NodeUniforms::model`] for `world`. A key moving only
+/// translates its nodes, so their normal matrix stays as it is.
+pub fn model_bytes(world: Mat4) -> [u8; MODEL_BYTES] {
+    bytemuck::cast(world.to_cols_array_2d())
+}
+
 /// Where [`NodeUniforms::highlight`] starts in a node's slot.
 pub const HIGHLIGHT_OFFSET: u64 = std::mem::offset_of!(NodeUniforms, highlight) as u64;
 

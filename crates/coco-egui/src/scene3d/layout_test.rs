@@ -77,6 +77,9 @@ fn draw_nodes_move_only_the_carried_subtree() {
     assert_eq!(at[2].0, 2);
     assert_near(at[2].1, Vec3::new(DRIVES_AT.x, 0.0, DRIVES_AT.z));
     assert!(draws.iter().all(|draw| draw.mesh == 0));
+    for draw in &draws {
+        assert_eq!(draw.root, placed[draw.model].root, "model {}", draw.model);
+    }
 }
 
 #[test]

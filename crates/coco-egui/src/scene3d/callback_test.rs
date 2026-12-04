@@ -6,6 +6,9 @@ use crate::scene3d::crt::{CrtParams, Effect};
 use crate::scene3d::test_scene::{EGUI_FORMAT, by_path, decoded_models, device, host, spec};
 use crate::scene3d::window::Status;
 
+/// SHIFT `(6, 7)` and A `(0, 1)` held.
+const KEYS: KeyMatrix = KeyMatrix::new([0b10, 0, 0, 0, 0, 0, 0b1000_0000]);
+
 fn open(host: &GpuHost) -> WindowGuard {
     let status = Arc::new(std::sync::Mutex::new(Status::Loading));
     host.open(
@@ -90,6 +93,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_
         crt,
         screen: None,
         highlight: None,
+        keys: KEYS,
     };
     let callback = window.callback(rect, frame);
     let mut encoder = device.create_command_encoder(&Default::default());
@@ -112,6 +116,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_
     assert_eq!(scene.room_style(), RoomStyle::SunsetGrid);
     assert_eq!(scene.orbit(), orbit);
     assert_eq!(scene.crt_params(), crt);
+    assert_eq!(scene.keys(), KEYS);
     assert!(scene.has_room(), "the room's uniforms are on the GPU");
     drop(renderer);
     queue.submit([encoder.finish()]);
