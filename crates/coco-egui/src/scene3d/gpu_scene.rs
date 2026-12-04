@@ -25,6 +25,7 @@ use super::model_loader::LoadedModel;
 use super::orbit::SceneGeometry;
 use super::pick::{Part, PickScene};
 use super::pipelines::{PipelineKey, Pipelines};
+use super::switch::SwitchNodes;
 use super::{SCREEN_NODE, SceneSpec};
 
 /// One primitive to draw.
@@ -61,6 +62,8 @@ pub struct GpuScene {
     pub pick: Arc<PickScene>,
     /// The draw nodes the keyboard's keys move.
     keys: KeyNodes,
+    /// The draw nodes the power switch moves.
+    switch: SwitchNodes,
     pub draws: Vec<Draw>,
     /// The world-space box around the scene, for the camera framing.
     pub bounds: Option<(Vec3, Vec3)>,
@@ -122,6 +125,7 @@ impl GpuScene {
             slots: draw_nodes.len(),
             pick: Arc::new(PickScene::build(&models, &draw_nodes)),
             keys: KeyNodes::build(&models, &draw_nodes),
+            switch: SwitchNodes::build(&models, &draw_nodes),
             draws,
             bounds: layout::scene_bounds(&models, &draw_nodes),
             screen_bounds,
@@ -159,6 +163,16 @@ impl GpuScene {
             debug_assert!(node.slot < self.slots, "a key's slot is a draw node's");
             let offset = node.slot as u64 * self.stride + MODEL_OFFSET;
             queue.write_buffer(&self.nodes, offset, &model_bytes(node.world(down)));
+        }
+    }
+
+    /// Moves the power switch to on, or back to off, rewriting only its
+    /// nodes' transforms.
+    pub fn set_power(&self, queue: &wgpu::Queue, on: bool) {
+        for node in self.switch.iter() {
+            debug_assert!(node.slot < self.slots, "the switch's slot is a draw node's");
+            let offset = node.slot as u64 * self.stride + MODEL_OFFSET;
+            queue.write_buffer(&self.nodes, offset, &model_bytes(node.world(on)));
         }
     }
 

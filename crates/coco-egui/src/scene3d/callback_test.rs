@@ -70,7 +70,7 @@ fn the_callback_size_is_egui_s_rounded_viewport() {
 }
 
 #[test]
-fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_and_crt() {
+fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_crt_and_power() {
     let (host, device, queue) = host();
     let window = open(&host);
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(40.0, 30.0));
@@ -94,6 +94,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_
         screen: None,
         highlight: None,
         keys: KEYS,
+        power: true,
     };
     let callback = window.callback(rect, frame);
     let mut encoder = device.create_command_encoder(&Default::default());
@@ -117,6 +118,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_
     assert_eq!(scene.orbit(), orbit);
     assert_eq!(scene.crt_params(), crt);
     assert_eq!(scene.keys(), KEYS);
+    assert!(scene.power());
     assert!(scene.has_room(), "the room's uniforms are on the GPU");
     drop(renderer);
     queue.submit([encoder.finish()]);

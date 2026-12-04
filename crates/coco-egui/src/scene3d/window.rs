@@ -90,6 +90,11 @@ pub struct WindowScene {
     keys: KeyMatrix,
     /// …and those the scene's node buffer draws down now.
     keys_drawn: KeyMatrix,
+    /// Whether the next [`Self::prepare`] draws the power switch on…
+    power: bool,
+    /// …and whether the scene's node buffer draws it on now (the asset
+    /// models it off).
+    power_drawn: bool,
     status: SharedStatus,
     on_status_change: OnStatusChange,
     geometry: SharedGeometry,
@@ -117,6 +122,8 @@ impl WindowScene {
             highlighted: None,
             keys: KeyMatrix::default(),
             keys_drawn: KeyMatrix::default(),
+            power: false,
+            power_drawn: false,
             status,
             on_status_change,
             geometry,
@@ -146,6 +153,11 @@ impl WindowScene {
     /// The keys the next [`Self::prepare`] draws down.
     pub fn set_keys(&mut self, keys: KeyMatrix) {
         self.keys = keys;
+    }
+
+    /// Whether the next [`Self::prepare`] draws the power switch on.
+    pub fn set_power(&mut self, on: bool) {
+        self.power = on;
     }
 
     /// Renders the room and the scene into the target, sized `size` pixels (recreated
@@ -210,6 +222,10 @@ impl WindowScene {
                 scene.set_keys(queue, self.keys_drawn, self.keys);
                 self.keys_drawn = self.keys;
             }
+            if self.power_drawn != self.power {
+                scene.set_power(queue, self.power);
+                self.power_drawn = self.power;
+            }
         }
         place_glow(crt, queue, scene, &camera, aspect, self.crt_params);
         let mut pass = target.begin(encoder, CLEAR_COLOR);
@@ -264,6 +280,18 @@ impl WindowScene {
     #[cfg(test)]
     pub fn keys_drawn(&self) -> KeyMatrix {
         self.keys_drawn
+    }
+
+    /// Whether the next [`Self::prepare`] draws the power switch on.
+    #[cfg(test)]
+    pub fn power(&self) -> bool {
+        self.power
+    }
+
+    /// Whether the scene's node buffer draws the power switch on.
+    #[cfg(test)]
+    pub fn power_drawn(&self) -> bool {
+        self.power_drawn
     }
 
     /// The part the scene's node buffer highlights.

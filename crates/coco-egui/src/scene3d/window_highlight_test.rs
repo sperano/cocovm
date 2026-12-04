@@ -131,3 +131,41 @@ fn held_keys_wait_for_the_scene_then_go_down_and_back_up_on_the_gpu() {
     expected[KEY_A_SLOT] = press * up[KEY_A_SLOT];
     assert_eq!(down, expected);
 }
+
+/// How far [`with_switch`]'s power switch slides to on, along its local −Y.
+const SWITCH_TRAVEL: f32 = 0.003;
+
+/// [`by_path`]'s models, the computer's body its power switch.
+fn with_switch(path: &Path) -> Result<Model, LoadError> {
+    let mut model = by_path(path)?;
+    if path == Path::new(Asset::CoCo3.id()) {
+        let index = model.node("body").unwrap();
+        let node = &mut model.nodes[index];
+        node.name = crate::scene3d::pick::POWER_SWITCH_NODE.to_string();
+        node.extras
+            .insert("on_travel_m".to_string(), SWITCH_TRAVEL.into());
+    }
+    Ok(model)
+}
+
+#[test]
+fn the_power_switch_waits_for_the_scene_then_goes_on_and_back_off_on_the_gpu() {
+    const SWITCH_SLOT: usize = 0;
+    let gpu = Gpu::new();
+    let mut blocked = Blocked::decoding(with_switch);
+    blocked.window.set_power(true);
+    gpu.prepare(&mut blocked.window, SIZE);
+    assert!(!blocked.window.power_drawn(), "nothing to move yet");
+    let (mut window, _, _) = blocked.finish_decoding();
+    gpu.prepare(&mut window, SIZE);
+    assert!(window.power_drawn());
+    let on = window.node_transforms(&gpu.device, &gpu.queue).unwrap();
+    window.set_power(false);
+    gpu.prepare(&mut window, SIZE);
+    assert!(!window.power_drawn());
+    let off = window.node_transforms(&gpu.device, &gpu.queue).unwrap();
+    let mut expected = off.clone();
+    let slide = glam::Mat4::from_translation(glam::Vec3::NEG_Y * SWITCH_TRAVEL);
+    expected[SWITCH_SLOT] = slide * off[SWITCH_SLOT];
+    assert_eq!(on, expected);
+}

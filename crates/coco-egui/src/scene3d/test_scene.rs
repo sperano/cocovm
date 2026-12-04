@@ -314,6 +314,19 @@ pub fn prepared_keys(
     prepared_windows(host, device, queue, ctx, shapes, keys)
 }
 
+/// [`prepared_crt_params`] for whether each window draws its power
+/// switch on next.
+pub fn prepared_power(
+    host: &super::GpuHost,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    ctx: &eframe::egui::Context,
+    shapes: Vec<eframe::egui::epaint::ClippedShape>,
+) -> Vec<bool> {
+    let power = super::window::WindowScene::power;
+    prepared_windows(host, device, queue, ctx, shapes, power)
+}
+
 /// Prepares the scene callbacks among `shapes` as [`prepared_crt_params`]
 /// does, and returns what `read` reads off each window open afterwards.
 fn prepared_windows<T>(

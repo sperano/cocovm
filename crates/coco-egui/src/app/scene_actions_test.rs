@@ -123,14 +123,42 @@ fn a_host_key_tapped_in_the_same_frame_does_not_lift_the_held_key() {
     assert!(down(&app, kbd::ENTER));
 }
 
+/// A RAM byte the ROM leaves alone before the switch is flipped.
+const MARK_ADDR: u16 = 0x0600;
+const MARK: u8 = 0xA5;
+
 #[test]
-fn the_power_switch_changes_nothing_yet() {
+fn the_power_switch_turns_a_running_machine_off_and_its_release_changes_nothing() {
     let mut app = test_app();
-    let running = app.running;
+    app.set_running(true);
+    app.poke_bytes(MARK_ADDR, &[MARK]).unwrap();
+    app.apply_scene_actions(&[Action::Press(Part::PowerSwitch)]);
+    assert!(!app.is_running());
+    app.apply_scene_actions(&[Action::Release(Part::PowerSwitch)]);
+    assert!(!app.is_running());
+    assert_eq!(app.peek_bytes(MARK_ADDR, 1)[0], MARK, "off keeps RAM");
+}
+
+#[test]
+fn the_power_switch_turns_a_stopped_machine_on_from_cold() {
+    let mut app = test_app();
+    app.set_running(false);
+    app.poke_bytes(MARK_ADDR, &[MARK]).unwrap();
     app.apply_scene_actions(&[
         Action::Press(Part::PowerSwitch),
         Action::Release(Part::PowerSwitch),
     ]);
-    assert_eq!(app.running, running);
-    assert_eq!(app.scene_key, None);
+    assert!(app.is_running());
+    assert_eq!(app.peek_bytes(MARK_ADDR, 1)[0], 0, "on clears RAM");
+}
+
+#[test]
+fn the_power_switch_leaves_a_suspended_machine_alone() {
+    let mut app = test_app();
+    app.set_running(false);
+    app.suspended = true;
+    app.poke_bytes(MARK_ADDR, &[MARK]).unwrap();
+    app.apply_scene_actions(&[Action::Press(Part::PowerSwitch)]);
+    assert!(!app.is_running());
+    assert_eq!(app.peek_bytes(MARK_ADDR, 1)[0], MARK);
 }

@@ -43,6 +43,7 @@ mod pipelines;
 mod room;
 mod room_style;
 mod screen;
+mod switch;
 mod target;
 #[cfg(test)]
 mod test_glb;
@@ -54,6 +55,8 @@ pub(crate) use test_scene::host as test_host;
 pub(crate) use test_scene::prepared_crt_params as test_prepared_crt_params;
 #[cfg(test)]
 pub(crate) use test_scene::prepared_keys as test_prepared_keys;
+#[cfg(test)]
+pub(crate) use test_scene::prepared_power as test_prepared_power;
 mod unsupported;
 mod view;
 mod window;

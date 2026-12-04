@@ -127,7 +127,8 @@ impl View3D {
     /// Fills the rest of `ui` with the scene in `room`, `screen` on the
     /// display glass through the CRT effects of `crt` (fading to black for
     /// `None`: no frame uploaded yet), the held part, else the part under
-    /// the pointer, lit up, and the keys `keys` holds down drawn down;
+    /// the pointer, lit up, the keys `keys` holds down drawn down, and the
+    /// power switch drawn on while `power` is;
     /// returns the area it took and what the pointer did to the parts. While the renderer has yet to upload the image last set on
     /// `screen` (it is new, resized or set with other options), or the
     /// camera dollies, it asks for another frame.
@@ -138,6 +139,7 @@ impl View3D {
         crt: CrtParams,
         screen: Option<ScreenImage<'_>>,
         keys: KeyMatrix,
+        power: bool,
     ) -> Shown3D {
         let rect = ui.available_rect_before_wrap();
         // Not focusable: a click must not take the keys from the machine.
@@ -160,6 +162,7 @@ impl View3D {
                 screen: frame,
                 highlight: self.interaction.highlight(),
                 keys,
+                power,
             };
             let callback = window.callback(rect, state);
             ui.painter()
