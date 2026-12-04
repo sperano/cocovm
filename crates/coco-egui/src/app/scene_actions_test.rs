@@ -2,7 +2,7 @@ use coco_core::keyboard::{self as kbd, Pos};
 use eframe::egui;
 
 use crate::rom_load::load_default_rom;
-use crate::scene3d::{Action, Part};
+use crate::scene3d::{Action, Part, TEST_KEY, TestPointer};
 use crate::{AppParams, CocoApp, MachineConfig};
 
 fn test_app() -> CocoApp {
@@ -29,6 +29,15 @@ fn down(app: &CocoApp, (row, col): Pos) -> bool {
 fn idle_input_frame(ctx: &egui::Context, app: &mut CocoApp) {
     let _ =
         crate::test_frame::run_pass(ctx, egui::RawInput::default(), |ctx| app.handle_input(ctx));
+}
+
+/// A frame where the window loses focus.
+fn lost_focus() -> egui::RawInput {
+    egui::RawInput {
+        focused: false,
+        events: vec![egui::Event::WindowFocused(false)],
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -70,17 +79,28 @@ fn focus_loss_lets_go_of_the_held_key() {
     let ctx = egui::Context::default();
     let mut app = test_app();
     app.apply_scene_actions(&[Action::Press(Part::Key(kbd::ENTER))]);
-    let lost_focus = egui::RawInput {
-        focused: false,
-        events: vec![egui::Event::WindowFocused(false)],
-        ..Default::default()
-    };
-    let _ = crate::test_frame::run_pass(&ctx, lost_focus, |ctx| app.handle_input(ctx));
+    let _ = crate::test_frame::run_pass(&ctx, lost_focus(), |ctx| app.handle_input(ctx));
     assert!(!down(&app, kbd::ENTER));
     assert_eq!(app.scene_key, None);
     // Focus back, the button still down: the key stays up.
     idle_input_frame(&ctx, &mut app);
     assert!(!down(&app, kbd::ENTER));
+}
+
+#[test]
+fn focus_loss_lets_the_3d_view_go_of_the_held_part() {
+    let ctx = egui::Context::default();
+    let mut app = test_app();
+    let mut pointer = TestPointer::holding_a_key();
+    app.apply_scene_actions(&[Action::Press(TEST_KEY)]);
+    app.scene_3d = Some(pointer.view);
+    let _ = crate::test_frame::run_pass(&ctx, lost_focus(), |ctx| app.handle_input(ctx));
+    pointer.view = app.scene_3d.take().expect("the view stays open");
+    assert_eq!(pointer.view.highlight(), None);
+    // The button still down, the drag now turns the camera.
+    let before = pointer.orbit();
+    pointer.drag_on();
+    assert_ne!(pointer.orbit(), before);
 }
 
 #[test]

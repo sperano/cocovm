@@ -50,6 +50,9 @@ pub struct GpuScene {
     nodes: wgpu::Buffer,
     /// The distance between node slots in `nodes`, in bytes.
     stride: u64,
+    /// How many draw nodes have a slot in `nodes`: with none, the buffer
+    /// still holds one unused slot (a binding cannot be empty).
+    slots: usize,
     nodes_group: wgpu::BindGroup,
     /// The drawn triangles in world space, for the UI's picking.
     pub pick: Arc<PickScene>,
@@ -111,6 +114,7 @@ impl GpuScene {
             nodes_group: nodes_group(device, pipelines, &nodes),
             nodes,
             stride,
+            slots: draw_nodes.len(),
             pick: Arc::new(PickScene::build(&models, &draw_nodes)),
             draws,
             bounds: layout::scene_bounds(&models, &draw_nodes),
@@ -134,6 +138,7 @@ impl GpuScene {
         for (part, on) in [(from, false), (to, true)] {
             let slots = part.into_iter().flat_map(|part| self.pick.slots(part));
             for slot in slots {
+                debug_assert!(slot < self.slots, "a part's slot is a draw node's");
                 let offset = slot as u64 * self.stride + HIGHLIGHT_OFFSET;
                 queue.write_buffer(&self.nodes, offset, &highlight_bytes(on));
             }
@@ -144,9 +149,7 @@ impl GpuScene {
     #[cfg(test)]
     pub fn highlights(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<[u8; 16]> {
         let bytes = super::test_scene::read_buffer(device, queue, &self.nodes);
-        let slot_size = size_of::<NodeUniforms>() as u64;
-        let slots = (self.nodes.size() - slot_size) / self.stride + 1;
-        (0..slots)
+        (0..self.slots as u64)
             .map(|slot| {
                 let start = (slot * self.stride + HIGHLIGHT_OFFSET) as usize;
                 let end = start + size_of::<[u8; 16]>();

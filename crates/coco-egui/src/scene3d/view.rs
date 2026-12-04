@@ -312,3 +312,5 @@ mod tests;
 #[cfg(test)]
 #[path = "view_input_test.rs"]
 mod input_tests;
+#[cfg(test)]
+pub(crate) use input_tests::{KEY as TEST_KEY, Pointer as TestPointer};

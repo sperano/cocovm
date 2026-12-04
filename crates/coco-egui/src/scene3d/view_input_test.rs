@@ -15,9 +15,10 @@ use crate::scene3d::test_scene::{host, key_wall_geometry};
 const FRAME_SECONDS: f64 = 0.05;
 
 /// Pointer frames on a loading view, its geometry `geometry`.
-struct Pointer {
+pub(crate) struct Pointer {
     ctx: egui::Context,
-    view: View3D,
+    /// Movable out and back in, so a test can hand it to the app.
+    pub(crate) view: View3D,
     time: f64,
     _host: GpuHost,
 }
@@ -64,8 +65,25 @@ impl Pointer {
         self.button(x, y, false)
     }
 
-    fn orbit(&self) -> Orbit {
+    pub(crate) fn orbit(&self) -> Orbit {
         self.view.controls().orbit()
+    }
+
+    /// A view on [`key_wall_geometry`] whose pointer pressed [`KEY`] and,
+    /// still down, moved off it to [`CORNER`]: lit because held.
+    pub(crate) fn holding_a_key() -> Self {
+        let mut pointer = Pointer::new(key_wall_geometry(KEY_POS));
+        pointer.moved(MIDDLE.0, MIDDLE.1);
+        pointer.button(MIDDLE.0, MIDDLE.1, true);
+        pointer.moved(CORNER.0, CORNER.1);
+        assert_eq!(pointer.view.highlight(), Some(KEY));
+        pointer
+    }
+
+    /// Drags on from [`CORNER`], the button still down.
+    pub(crate) fn drag_on(&mut self) {
+        self.moved(CORNER.0 + 40.0, CORNER.1 + 30.0);
+        self.moved(CORNER.0 + 80.0, CORNER.1 + 60.0);
     }
 }
 
@@ -198,8 +216,8 @@ fn neither_a_click_nor_tab_focuses_the_view_so_keys_reach_the_machine() {
 
 /// The key under the middle of the window, in front of [`Pointer`]'s
 /// camera ([`key_wall_geometry`]).
-const KEY_POS: (u8, u8) = (2, 5);
-const KEY: Part = Part::Key(KEY_POS);
+pub(crate) const KEY_POS: (u8, u8) = (2, 5);
+pub(crate) const KEY: Part = Part::Key(KEY_POS);
 /// The middle of the 400×300 window, on the key…
 const MIDDLE: (f32, f32) = (200.0, 150.0);
 /// …and a corner, past it.

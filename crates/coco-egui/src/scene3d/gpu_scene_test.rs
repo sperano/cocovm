@@ -336,3 +336,16 @@ fn the_highlight_moves_between_the_parts_slots_and_clears() {
     scene.set_highlight(&queue, Some(KEY_B), None);
     assert_eq!(scene.highlights(&device, &queue), lit_only(None));
 }
+
+#[test]
+fn a_scene_with_no_draw_nodes_has_no_highlight_slots() {
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let mut models = loaded(computer());
+    for node in models.iter_mut().flat_map(|loaded| &mut loaded.model.nodes) {
+        node.mesh = None;
+    }
+    let scene = GpuScene::upload(&device, &queue, &pipelines, &spec(), &models).unwrap();
+    assert!(scene.draws.is_empty());
+    assert_eq!(scene.highlights(&device, &queue), Vec::<[u8; 16]>::new());
+}

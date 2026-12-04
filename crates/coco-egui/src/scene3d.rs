@@ -65,6 +65,8 @@ pub(crate) use pick::Part;
 pub(crate) use room_style::{DEFAULT_ROOM_STYLE, RoomStyle};
 pub use unsupported::{CartridgeKind, Component, Printer, Side, Unsupported};
 pub(crate) use view::{ScreenImage, View3D};
+#[cfg(test)]
+pub(crate) use view::{TEST_KEY, TestPointer};
 
 /// A device model in the 3D asset bundle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
