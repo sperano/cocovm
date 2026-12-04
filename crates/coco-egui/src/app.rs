@@ -13,6 +13,7 @@ mod frame;
 pub(crate) use frame::SUSPENDED_SCRIM;
 mod input;
 mod presentation;
+mod scene_actions;
 pub(crate) mod scheduling;
 pub(crate) use input::has_keyboard_focus;
 
@@ -269,6 +270,8 @@ pub(crate) struct CocoApp {
     /// (`app/frame.rs`) releases them. `None` when no hold is active — only
     /// one may be in flight at a time.
     pub(crate) remote_held: Option<RemoteHold>,
+    /// The key the 3D view's pointer holds down (`app/scene_actions.rs`).
+    pub(crate) scene_key: Option<coco_core::keyboard::Pos>,
     /// Per-port joystick override from a control-protocol `joystick`
     /// request, indexed like [`JoystickInputs::sources`]
     /// (`coco_core::joystick::{LEFT, RIGHT}`). Applied in
@@ -417,6 +420,7 @@ impl CocoApp {
             drew_suspended: false,
             remote_type_ahead: TypeAhead::default(),
             remote_held: None,
+            scene_key: None,
             remote_joy: [None, None],
             fields_run: 0,
             fast_forward: None,

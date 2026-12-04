@@ -200,6 +200,7 @@ fn the_geometry_holds_the_scene_s_and_the_glass_s_bounds() {
         geometry.screen,
         Some((Vec3::ZERO, Vec3::new(1.0, 0.0, 1.0)))
     );
+    assert!(Arc::ptr_eq(&geometry.pick.unwrap(), &scene.pick));
 }
 
 #[test]

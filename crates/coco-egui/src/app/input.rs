@@ -31,6 +31,7 @@ impl CocoApp {
     /// from here.
     fn release_keyboard_state(&mut self) {
         self.machine.bus.keyboard.release_all();
+        self.scene_key = None;
         self.type_ahead.clear();
         self.keyboard_modifiers = typeahead::KeyModifiers::default();
     }
@@ -170,6 +171,11 @@ impl CocoApp {
         kb.set(kbd::SHIFT, mods.shift);
         kb.set(kbd::CTRL, mods.ctrl);
         kb.set(kbd::ALT, mods.alt);
+        // A key the mouse holds in the 3D view stays down (a modifier
+        // included) until its button comes up.
+        if let Some(pos) = self.scene_key {
+            kb.set(pos, true);
+        }
         for ev in events {
             if let egui::Event::Key {
                 key,

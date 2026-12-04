@@ -1,9 +1,12 @@
 //! A loaded scene on the GPU: each model's buffers and textures, a bind
 //! group per material, every mesh node's transform in one uniform buffer
 //! read at a dynamic offset, and the draw list (opaque first, blended
-//! last). Static: the transforms are written once, at upload.
+//! last). The transforms are written once, at upload; only the hovered
+//! part's highlight changes after ([`GpuScene::set_highlight`]).
 
 use eframe::wgpu;
+use std::sync::Arc;
+
 use glam::Vec3;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 
@@ -11,10 +14,13 @@ use super::camera::Camera;
 use super::crt::GlowQuad;
 use super::gpu_model::GpuModel;
 use super::layout::{self, DrawNode, LayoutError};
-use super::lighting::{FrameUniforms, MaterialUniforms, NodeUniforms};
+use super::lighting::{
+    FrameUniforms, HIGHLIGHT_OFFSET, MaterialUniforms, NodeUniforms, highlight_bytes,
+};
 use super::model::{AlphaMode, DEFAULT_MATERIAL, Material, Model};
 use super::model_loader::LoadedModel;
 use super::orbit::SceneGeometry;
+use super::pick::{Part, PickScene};
 use super::pipelines::{PipelineKey, Pipelines};
 use super::{SCREEN_NODE, SceneSpec};
 
@@ -41,7 +47,12 @@ pub struct GpuScene {
     materials: Vec<Vec<wgpu::BindGroup>>,
     frame: wgpu::Buffer,
     frame_group: wgpu::BindGroup,
+    nodes: wgpu::Buffer,
+    /// The distance between node slots in `nodes`, in bytes.
+    stride: u64,
     nodes_group: wgpu::BindGroup,
+    /// The drawn triangles in world space, for the UI's picking.
+    pub pick: Arc<PickScene>,
     pub draws: Vec<Draw>,
     /// The world-space box around the scene, for the camera framing.
     pub bounds: Option<(Vec3, Vec3)>,
@@ -91,12 +102,16 @@ impl GpuScene {
             .collect();
         let screen_bounds = layout::node_bounds(&models, &draw_nodes, SCREEN_NODE);
         let glow_quad = screen_bounds.map(|glass| glow_quad(&models, &draw_nodes, glass));
+        let nodes = nodes_buffer(device, &node_bytes);
         Ok(GpuScene {
             materials: material_groups(device, pipelines, &models, &gpu_models),
             models: gpu_models,
             frame_group: buffer_group(device, &pipelines.frame_layout, &frame, None),
             frame,
-            nodes_group: nodes_group(device, pipelines, &node_bytes),
+            nodes_group: nodes_group(device, pipelines, &nodes),
+            nodes,
+            stride,
+            pick: Arc::new(PickScene::build(&models, &draw_nodes)),
             draws,
             bounds: layout::scene_bounds(&models, &draw_nodes),
             screen_bounds,
@@ -109,6 +124,19 @@ impl GpuScene {
         SceneGeometry {
             bounds: self.bounds,
             screen: self.screen_bounds,
+            pick: Some(self.pick.clone()),
+        }
+    }
+
+    /// Moves the highlight from part `from` to part `to` (`None`: no
+    /// part), rewriting only their nodes' highlight.
+    pub fn set_highlight(&self, queue: &wgpu::Queue, from: Option<Part>, to: Option<Part>) {
+        for (part, on) in [(from, false), (to, true)] {
+            let slots = part.into_iter().flat_map(|part| self.pick.slots(part));
+            for slot in slots {
+                let offset = slot as u64 * self.stride + HIGHLIGHT_OFFSET;
+                queue.write_buffer(&self.nodes, offset, &highlight_bytes(on));
+            }
         }
     }
 
@@ -211,14 +239,22 @@ pub fn node_stride(device: &wgpu::Device) -> u64 {
     (size_of::<NodeUniforms>() as u64).next_multiple_of(align)
 }
 
-fn nodes_group(device: &wgpu::Device, pipelines: &Pipelines, bytes: &[u8]) -> wgpu::BindGroup {
-    let buffer = device.create_buffer_init(&BufferInitDescriptor {
+/// The node buffer: written whole at upload, highlights rewritten later.
+fn nodes_buffer(device: &wgpu::Device, bytes: &[u8]) -> wgpu::Buffer {
+    device.create_buffer_init(&BufferInitDescriptor {
         label: Some("scene3d nodes"),
         contents: bytes,
-        usage: wgpu::BufferUsages::UNIFORM,
-    });
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+    })
+}
+
+fn nodes_group(
+    device: &wgpu::Device,
+    pipelines: &Pipelines,
+    buffer: &wgpu::Buffer,
+) -> wgpu::BindGroup {
     let size = std::num::NonZeroU64::new(size_of::<NodeUniforms>() as u64);
-    buffer_group(device, &pipelines.node_layout, &buffer, size)
+    buffer_group(device, &pipelines.node_layout, buffer, size)
 }
 
 fn buffer_group(

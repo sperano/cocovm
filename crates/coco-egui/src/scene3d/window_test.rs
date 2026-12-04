@@ -8,6 +8,7 @@ use super::*;
 use crate::scene3d::Asset;
 use crate::scene3d::gltf_decode::LoadError;
 use crate::scene3d::model::Model;
+use crate::scene3d::pick::Part;
 use crate::scene3d::test_scene::{
     EGUI_FORMAT, by_path, decoded_models, device, pipelines, requests, screen_frame,
     screen_frame_with, spec,
@@ -235,7 +236,7 @@ fn the_room_is_drawn_in_its_style_while_loading_and_once_ready() {
 }
 
 fn geometry(window: &WindowScene) -> SceneGeometry {
-    *window.geometry.lock().unwrap()
+    window.geometry.lock().unwrap().clone()
 }
 
 #[test]
@@ -462,4 +463,46 @@ fn the_face_follows_the_params_and_keeps_the_last_frame_s_scanlines() {
     // The machine turned off: the fading image keeps its lines.
     gpu.prepare(&mut window, SIZE);
     assert_eq!(face(&window), FaceUniforms::new(params, 225.0));
+}
+
+/// The computer at `(0, 1)` of the keyboard: [`by_path`]'s models, the
+/// computer's body a key.
+fn with_key(path: &Path) -> Result<Model, LoadError> {
+    let mut model = by_path(path)?;
+    if path == Path::new(Asset::CoCo3.id()) {
+        let body = model.node("body").unwrap();
+        let node = &mut model.nodes[body];
+        node.name = "key_A".to_string();
+        node.extras.insert("matrix_row".to_string(), 0.into());
+        node.extras.insert("matrix_col".to_string(), 1.into());
+    }
+    Ok(model)
+}
+
+const KEY_A: Part = Part::Key((0, 1));
+
+#[test]
+fn the_ready_scene_publishes_its_parts_for_picking() {
+    let gpu = Gpu::new();
+    let (mut window, _) = decoded(with_key);
+    gpu.prepare(&mut window, SIZE);
+    let pick = geometry(&window).pick.expect("published once ready");
+    let slots: Vec<usize> = pick.slots(KEY_A).collect();
+    // The computer's body is the first drawn node.
+    assert_eq!(slots, [0]);
+}
+
+#[test]
+fn the_highlight_follows_each_prepare_once_the_scene_is_ready() {
+    let gpu = Gpu::new();
+    let mut blocked = Blocked::new();
+    blocked.window.set_highlight(Some(KEY_A));
+    gpu.prepare(&mut blocked.window, SIZE);
+    assert_eq!(blocked.window.highlighted(), None, "nothing to light yet");
+    let (mut window, _, _) = blocked.finish_decoding();
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(window.highlighted(), Some(KEY_A));
+    window.set_highlight(None);
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(window.highlighted(), None);
 }

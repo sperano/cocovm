@@ -2,10 +2,12 @@
 //! to 3D, it starts decoding the scene's models and registers the window
 //! with the [`GpuHost`]; dropping it (the window closes or goes flat)
 //! frees the window's GPU resources. Each frame, [`View3D::show`] steers
-//! the camera with the pointer (`orbit.rs`), fills the display area with
-//! the scene, the machine's picture on the display glass, and writes what
-//! it waits for, or why nothing is drawn, over it. The view never takes
-//! keyboard focus, so the keys still go to the emulated machine.
+//! the camera with the pointer (`orbit.rs`), picks the part under it
+//! (`interact.rs`), fills the display area with the scene, the machine's
+//! picture on the display glass, and writes what it waits for, or why
+//! nothing is drawn, over it. Pressing and releasing a part become
+//! [`Action`]s the app applies. The view never takes keyboard focus, so
+//! the keys still go to the emulated machine.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -14,10 +16,12 @@ use eframe::egui;
 use eframe::egui_wgpu;
 
 use super::RoomStyle;
-use super::callback::{GpuHost, WindowGuard};
+use super::callback::{FrameState, GpuHost, WindowGuard};
 use super::crt::CrtParams;
+use super::interact::{Action, Interaction};
 use super::model_loader::{SceneModels, model_path};
 use super::orbit::OrbitControls;
+use super::pick::Part;
 use super::screen::ScreenFrame;
 use super::window::{SharedGeometry, SharedStatus, Status};
 use crate::machine_def::MachineDef;
@@ -41,13 +45,24 @@ pub struct ScreenImage<'a> {
     pub options: egui::TextureOptions,
 }
 
+/// What one frame of [`View3D::show`] did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shown3D {
+    /// The area the scene took.
+    pub rect: egui::Rect,
+    /// What the pointer did to the machine's parts, in order.
+    pub actions: Vec<Action>,
+}
+
 pub struct View3D {
     /// `None` when nothing can be drawn; `status` says why.
     window: Option<WindowGuard>,
     status: SharedStatus,
-    /// What the renderer last framed, for the double-click test.
+    /// What the renderer last framed, for the double-click test and the
+    /// picking.
     geometry: SharedGeometry,
     controls: OrbitControls,
+    interaction: Interaction,
 }
 
 impl View3D {
@@ -68,6 +83,7 @@ impl View3D {
             status: Arc::new(Mutex::new(Status::Failed(message))),
             geometry: SharedGeometry::default(),
             controls: OrbitControls::default(),
+            interaction: Interaction::default(),
         };
         let Some(host) = host else {
             return failed(NO_WGPU_TEXT.to_string());
@@ -103,26 +119,31 @@ impl View3D {
             status,
             geometry,
             controls: OrbitControls::default(),
+            interaction: Interaction::default(),
         }
     }
 
     /// Fills the rest of `ui` with the scene in `room`, `screen` on the
     /// display glass through the CRT effects of `crt` (fading to black for
-    /// `None`: no frame uploaded yet);
-    /// returns the area it took. While the renderer has yet to upload the
-    /// image last set on `screen` (it is new, resized or set with other
-    /// options), or the camera dollies, it asks for another frame.
+    /// `None`: no frame uploaded yet), the part under the pointer lit
+    /// up; returns the area it took and what the pointer did to the
+    /// parts. While the renderer has yet to upload the image last set on
+    /// `screen` (it is new, resized or set with other options), or the
+    /// camera dollies, it asks for another frame.
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
         room: RoomStyle,
         crt: CrtParams,
         screen: Option<ScreenImage<'_>>,
-    ) -> egui::Rect {
+    ) -> Shown3D {
         let rect = ui.available_rect_before_wrap();
         // Not focusable: a click must not take the keys from the machine.
         let response = ui.allocate_rect(rect, egui::Sense::CLICK | egui::Sense::DRAG);
+        // Before the presses: the frame that releases a held part does
+        // not turn the camera either.
         self.steer(ui, &response);
+        let actions = self.interact(ui, &response);
         if let Some(window) = &self.window {
             let frame = screen.and_then(|image| window.screen_frame(image.texture.id(), image.uv));
             if let Some(image) = screen
@@ -130,13 +151,20 @@ impl View3D {
             {
                 ui.ctx().request_repaint();
             }
-            let callback = window.callback(rect, room, self.controls.orbit(), crt, frame);
+            let state = FrameState {
+                room,
+                orbit: self.controls.orbit(),
+                crt,
+                screen: frame,
+                highlight: self.interaction.highlight(),
+            };
+            let callback = window.callback(rect, state);
             ui.painter()
                 .add(egui_wgpu::Callback::new_paint_callback(rect, callback));
         }
         let status = self.status().clone();
         let (text, color) = match &status {
-            Status::Ready => return rect,
+            Status::Ready => return Shown3D { rect, actions },
             Status::Loading => (LOADING_TEXT, STATUS_COLOR),
             Status::Failed(message) => (message.as_str(), ERROR_COLOR),
         };
@@ -147,12 +175,13 @@ impl View3D {
             egui::FontId::proportional(STATUS_TEXT_SIZE),
             color,
         );
-        rect
+        Shown3D { rect, actions }
     }
 
     /// Applies this frame's pointer input over `response` to the camera.
+    /// A drag that started on a part turns nothing.
     fn steer(&mut self, ui: &egui::Ui, response: &egui::Response) {
-        if response.dragged_by(egui::PointerButton::Primary) {
+        if response.dragged_by(egui::PointerButton::Primary) && !self.interaction.holding() {
             let delta = response.drag_delta();
             self.controls.drag(glam::Vec2::new(delta.x, delta.y));
         }
@@ -164,7 +193,7 @@ impl View3D {
         if response.double_clicked()
             && let Some(pos) = response.interact_pointer_pos()
         {
-            let geometry = *self.geometry.lock().unwrap_or_else(PoisonError::into_inner);
+            let geometry = self.geometry();
             let ndc = to_ndc(rect, pos);
             self.controls
                 .double_click(ndc, &geometry, rect.aspect_ratio());
@@ -172,6 +201,84 @@ impl View3D {
         if self.controls.advance(ui.input(|input| input.stable_dt)) {
             ui.ctx().request_repaint();
         }
+    }
+
+    /// Applies this frame's primary button presses and releases, in
+    /// order, to the parts under them, and finds the part the pointer
+    /// hovers, showing a hand over it; what the presses did.
+    fn interact(&mut self, ui: &egui::Ui, response: &egui::Response) -> Vec<Action> {
+        let geometry = self.geometry();
+        let rect = response.rect;
+        let over_view = response.contains_pointer();
+        let buttons: Vec<(egui::Pos2, bool)> = ui.input(|input| {
+            let events = input.events.iter();
+            events
+                .filter_map(|event| match event {
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        ..
+                    } => Some((*pos, *pressed)),
+                    _ => None,
+                })
+                .collect()
+        });
+        let mut actions = Vec::new();
+        for (pos, pressed) in buttons {
+            if pressed {
+                let part = (over_view && rect.contains(pos))
+                    .then(|| self.part_at(&geometry, rect, pos))
+                    .flatten();
+                actions.extend(self.interaction.press(part));
+            } else {
+                actions.extend(self.interaction.release());
+            }
+        }
+        // While the camera turns, the pointer stays on the scene, not a part.
+        let turning = response.dragged() && !self.interaction.holding();
+        let hovered = response
+            .hover_pos()
+            .filter(|_| over_view && !turning)
+            .and_then(|pos| self.part_at(&geometry, rect, pos));
+        self.interaction.hover(hovered);
+        if hovered.is_some() || self.interaction.holding() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        actions
+    }
+
+    /// The part at `pos` of the view filling `rect`.
+    fn part_at(
+        &mut self,
+        geometry: &super::orbit::SceneGeometry,
+        rect: egui::Rect,
+        pos: egui::Pos2,
+    ) -> Option<Part> {
+        let orbit = self.controls.orbit();
+        let ndc = to_ndc(rect, pos);
+        self.interaction
+            .part_at(geometry, orbit, rect.aspect_ratio(), ndc)
+    }
+
+    /// What the renderer last published.
+    fn geometry(&self) -> super::orbit::SceneGeometry {
+        self.geometry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The part under the pointer last frame.
+    #[cfg(test)]
+    pub fn hovered(&self) -> Option<Part> {
+        self.interaction.hovered()
+    }
+
+    /// The part lit up last frame.
+    #[cfg(test)]
+    pub fn highlight(&self) -> Option<Part> {
+        self.interaction.highlight()
     }
 
     /// Where the camera is and where it heads.

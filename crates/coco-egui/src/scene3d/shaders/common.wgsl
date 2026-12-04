@@ -16,6 +16,8 @@ struct Frame {
 struct Node {
     model: mat4x4<f32>,
     normal: mat4x4<f32>,
+    // Linear RGB `scene.wgsl` adds while the node's part is hovered.
+    highlight: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> frame: Frame;

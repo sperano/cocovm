@@ -13,6 +13,7 @@ fn geometry() -> SceneGeometry {
     SceneGeometry {
         bounds: Some((Vec3::new(-0.5, 0.0, -0.4), Vec3::new(0.5, 0.5, 0.4))),
         screen: Some((Vec3::new(-0.15, 0.2, 0.0), Vec3::new(0.15, 0.4, 0.05))),
+        pick: None,
     }
 }
 

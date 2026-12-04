@@ -36,6 +36,10 @@ fn failed(view: &View3D) -> String {
 pub(super) struct Shown {
     shapes: Vec<ClippedShape>,
     rect: egui::Rect,
+    /// What the pointer did to the parts.
+    pub actions: Vec<Action>,
+    /// The cursor egui was asked to show.
+    pub cursor: egui::CursorIcon,
     /// Whether it asked for another frame right away.
     pub repaint: bool,
     pixels_per_point: f32,
@@ -61,27 +65,31 @@ pub(super) fn show_input(
         )),
         ..input
     };
-    let mut rect = egui::Rect::NOTHING;
+    let mut shown3d = None;
     let mut output = ctx.run_ui(input, |ui| {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                rect = view.show(
+                shown3d = Some(view.show(
                     ui,
                     crate::scene3d::DEFAULT_ROOM_STYLE,
                     crate::scene3d::CrtParams::default(),
                     screen,
-                )
+                ))
             });
     });
     let shapes = std::mem::take(&mut output.shapes);
     let repaint =
         output.viewport_output[&egui::ViewportId::ROOT].repaint_delay == std::time::Duration::ZERO;
     let pixels_per_point = output.pixels_per_point;
+    let cursor = output.platform_output.cursor_icon;
     output.drop_without_applying_deltas();
+    let Shown3D { rect, actions } = shown3d.expect("the panel shows the view");
     Shown {
         shapes,
         rect,
+        actions,
+        cursor,
         repaint,
         pixels_per_point,
     }
