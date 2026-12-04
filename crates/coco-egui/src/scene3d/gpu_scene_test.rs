@@ -281,3 +281,58 @@ fn the_glow_quad_floats_in_front_of_the_display_s_lip() {
         (high.x - low.x) * 0.5 * GLOW_QUAD_SCALE
     );
 }
+
+const KEY_A: Part = Part::Key((0, 1));
+const KEY_B: Part = Part::Key((0, 2));
+
+/// `node` made the key at `(row, col)`.
+fn make_key(node: &mut crate::scene3d::model::Node, (row, col): (u8, u8)) {
+    node.name = "key_K".to_string();
+    node.extras.insert("matrix_row".to_string(), row.into());
+    node.extras.insert("matrix_col".to_string(), col.into());
+}
+
+/// The computer, its body [`KEY_A`], then a [`KEY_B`] node and a plain
+/// one; the FD-502's two plain nodes follow.
+fn two_key_computer() -> Model {
+    let mut model = computer();
+    make_key(&mut model.nodes[2], (0, 1));
+    let mut key_b = mesh_node("b", Some(0), Vec3::ZERO, 0);
+    make_key(&mut key_b, (0, 2));
+    model.nodes.push(key_b);
+    model.nodes.push(mesh_node("plain", Some(0), Vec3::ZERO, 0));
+    model
+}
+
+/// Every slot of [`two_key_computer`]'s scene with only `lit` on.
+fn lit_only(lit: Option<usize>) -> Vec<[u8; 16]> {
+    const SLOTS: usize = 5;
+    (0..SLOTS)
+        .map(|slot| highlight_bytes(Some(slot) == lit))
+        .collect()
+}
+
+#[test]
+fn the_highlight_moves_between_the_parts_slots_and_clears() {
+    const KEY_A_SLOT: usize = 0;
+    const KEY_B_SLOT: usize = 1;
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let models = loaded(two_key_computer());
+    let scene = GpuScene::upload(&device, &queue, &pipelines, &spec(), &models).unwrap();
+    assert_eq!(scene.pick.slots(KEY_A).collect::<Vec<_>>(), [KEY_A_SLOT]);
+    assert_eq!(scene.pick.slots(KEY_B).collect::<Vec<_>>(), [KEY_B_SLOT]);
+    assert_eq!(scene.highlights(&device, &queue), lit_only(None));
+    scene.set_highlight(&queue, None, Some(KEY_A));
+    assert_eq!(
+        scene.highlights(&device, &queue),
+        lit_only(Some(KEY_A_SLOT))
+    );
+    scene.set_highlight(&queue, Some(KEY_A), Some(KEY_B));
+    assert_eq!(
+        scene.highlights(&device, &queue),
+        lit_only(Some(KEY_B_SLOT))
+    );
+    scene.set_highlight(&queue, Some(KEY_B), None);
+    assert_eq!(scene.highlights(&device, &queue), lit_only(None));
+}

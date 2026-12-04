@@ -104,6 +104,12 @@ impl Interaction {
         self.held.take().map(Action::Release)
     }
 
+    /// Drops the held part without a release: the app already let go of
+    /// what it pressed (focus loss).
+    pub fn let_go(&mut self) {
+        self.held = None;
+    }
+
     /// The part to light up: the held one, else the hovered one.
     pub fn highlight(&self) -> Option<Part> {
         self.held.or(self.hovered)

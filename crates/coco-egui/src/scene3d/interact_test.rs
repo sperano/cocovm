@@ -21,6 +21,17 @@ fn pressing_a_part_holds_it_until_the_button_comes_up() {
 }
 
 #[test]
+fn letting_go_drops_the_held_part_without_a_release() {
+    let mut interaction = Interaction::default();
+    interaction.press(Some(A));
+    interaction.hover(Some(B));
+    interaction.let_go();
+    assert!(!interaction.holding());
+    assert_eq!(interaction.highlight(), Some(B));
+    assert_eq!(interaction.release(), None);
+}
+
+#[test]
 fn a_second_press_while_holding_presses_nothing() {
     let mut interaction = Interaction::default();
     interaction.press(Some(A));

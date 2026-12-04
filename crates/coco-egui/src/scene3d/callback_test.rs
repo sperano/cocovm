@@ -199,3 +199,31 @@ fn without_installed_pipelines_callbacks_and_windows_are_inert() {
     // Dropping the guard finds nothing to remove.
     drop(window);
 }
+
+#[test]
+fn prepare_hands_the_frame_s_highlight_to_its_window() {
+    let (host, device, queue) = host();
+    let window = open(&host);
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(40.0, 30.0));
+    let key = Part::Key((0, 1));
+    let frame = FrameState {
+        highlight: Some(key),
+        ..FrameState::default()
+    };
+    let mut encoder = device.create_command_encoder(&Default::default());
+    let mut renderer = host.renderer().write();
+    window.callback(rect, frame).prepare(
+        &device,
+        &queue,
+        &screen([800, 600], 1.0),
+        &mut encoder,
+        &mut renderer.callback_resources,
+    );
+    let resources = renderer
+        .callback_resources
+        .get::<Scene3DResources>()
+        .unwrap();
+    assert_eq!(resources.windows[&window.key()].highlighted(), Some(key));
+    drop(renderer);
+    queue.submit([encoder.finish()]);
+}

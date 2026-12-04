@@ -23,6 +23,24 @@ pub fn pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Pipelines {
     Pipelines::new(device, queue, EGUI_FORMAT, 1, MSAA_SAMPLES)
 }
 
+/// What `buffer` (`COPY_SRC`) holds on the GPU: the noop device runs
+/// buffer copies and maps its buffers' memory.
+pub fn read_buffer(device: &wgpu::Device, queue: &wgpu::Queue, buffer: &wgpu::Buffer) -> Vec<u8> {
+    let staging = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: buffer.size(),
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_buffer_to_buffer(buffer, 0, &staging, 0, buffer.size());
+    queue.submit([encoder.finish()]);
+    let slice = staging.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |mapped| mapped.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    slice.get_mapped_range().unwrap().to_vec()
+}
+
 /// A node at `translation` under `parent`.
 pub fn node(name: &str, parent: Option<usize>, translation: Vec3) -> Node {
     Node {

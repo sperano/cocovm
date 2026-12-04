@@ -140,6 +140,21 @@ impl GpuScene {
         }
     }
 
+    /// Each node slot's highlight bytes as the GPU holds them.
+    #[cfg(test)]
+    pub fn highlights(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<[u8; 16]> {
+        let bytes = super::test_scene::read_buffer(device, queue, &self.nodes);
+        let slot_size = size_of::<NodeUniforms>() as u64;
+        let slots = (self.nodes.size() - slot_size) / self.stride + 1;
+        (0..slots)
+            .map(|slot| {
+                let start = (slot * self.stride + HIGHLIGHT_OFFSET) as usize;
+                let end = start + size_of::<[u8; 16]>();
+                bytes[start..end].try_into().expect("a highlight's bytes")
+            })
+            .collect()
+    }
+
     /// Writes this frame's uniforms for `camera` and a target `aspect` wide.
     pub fn update(&self, queue: &wgpu::Queue, camera: &Camera, aspect: f32) {
         let uniforms = FrameUniforms::new(camera.view_proj(aspect));
@@ -244,7 +259,10 @@ fn nodes_buffer(device: &wgpu::Device, bytes: &[u8]) -> wgpu::Buffer {
     device.create_buffer_init(&BufferInitDescriptor {
         label: Some("scene3d nodes"),
         contents: bytes,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        // COPY_SRC: tests read the highlights back.
+        usage: wgpu::BufferUsages::UNIFORM
+            | wgpu::BufferUsages::COPY_DST
+            | wgpu::BufferUsages::COPY_SRC,
     })
 }
 

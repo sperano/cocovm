@@ -1,0 +1,100 @@
+use std::path::Path;
+
+use super::tests::{Blocked, Gpu, SIZE, decoded, geometry};
+use crate::scene3d::Asset;
+use crate::scene3d::gltf_decode::LoadError;
+use crate::scene3d::lighting::highlight_bytes;
+use crate::scene3d::model::Model;
+use crate::scene3d::pick::Part;
+use crate::scene3d::test_scene::by_path;
+
+const KEY_A: Part = Part::Key((0, 1));
+const KEY_B: Part = Part::Key((0, 2));
+
+/// The node slot of the computer's body, [`KEY_A`]: the first drawn.
+const KEY_A_SLOT: usize = 0;
+/// The node slot of the FD-502's drive, [`KEY_B`]: after the computer's
+/// body and the FD-502's controller.
+const KEY_B_SLOT: usize = 2;
+/// The computer's body, the FD-502's controller and its drive.
+const SLOTS: usize = 3;
+
+/// [`by_path`]'s models, the computer's body [`KEY_A`] and the FD-502's
+/// drive [`KEY_B`].
+fn with_keys(path: &Path) -> Result<Model, LoadError> {
+    let mut model = by_path(path)?;
+    let (node, (row, col)) = if path == Path::new(Asset::CoCo3.id()) {
+        ("body", (0, 1))
+    } else if path == Path::new(Asset::FD502.id()) {
+        ("drive", (0, 2))
+    } else {
+        return Ok(model);
+    };
+    let index = model.node(node).unwrap();
+    let node = &mut model.nodes[index];
+    node.name = "key_K".to_string();
+    node.extras.insert("matrix_row".to_string(), row.into());
+    node.extras.insert("matrix_col".to_string(), col.into());
+    Ok(model)
+}
+
+/// Every slot's highlight bytes with only `lit` on.
+fn lit_only(lit: Option<usize>) -> Vec<[u8; 16]> {
+    (0..SLOTS)
+        .map(|slot| highlight_bytes(Some(slot) == lit))
+        .collect()
+}
+
+#[test]
+fn the_ready_scene_publishes_its_parts_for_picking() {
+    let gpu = Gpu::new();
+    let (mut window, _) = decoded(with_keys);
+    gpu.prepare(&mut window, SIZE);
+    let pick = geometry(&window).pick.expect("published once ready");
+    let slots: Vec<usize> = pick.slots(KEY_A).collect();
+    assert_eq!(slots, [KEY_A_SLOT]);
+    let slots: Vec<usize> = pick.slots(KEY_B).collect();
+    assert_eq!(slots, [KEY_B_SLOT]);
+}
+
+#[test]
+fn the_highlight_waits_for_the_scene_then_lights_its_part_on_the_gpu() {
+    let gpu = Gpu::new();
+    let mut blocked = Blocked::decoding(with_keys);
+    blocked.window.set_highlight(Some(KEY_A));
+    gpu.prepare(&mut blocked.window, SIZE);
+    assert_eq!(blocked.window.highlighted(), None, "nothing to light yet");
+    let (mut window, _, _) = blocked.finish_decoding();
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(window.highlighted(), Some(KEY_A));
+    assert_eq!(
+        window.node_highlights(&gpu.device, &gpu.queue),
+        Some(lit_only(Some(KEY_A_SLOT)))
+    );
+}
+
+#[test]
+fn the_highlight_moves_between_parts_and_clears_on_the_gpu() {
+    let gpu = Gpu::new();
+    let (mut window, _) = decoded(with_keys);
+    window.set_highlight(Some(KEY_A));
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(
+        window.node_highlights(&gpu.device, &gpu.queue),
+        Some(lit_only(Some(KEY_A_SLOT)))
+    );
+    window.set_highlight(Some(KEY_B));
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(window.highlighted(), Some(KEY_B));
+    assert_eq!(
+        window.node_highlights(&gpu.device, &gpu.queue),
+        Some(lit_only(Some(KEY_B_SLOT)))
+    );
+    window.set_highlight(None);
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(window.highlighted(), None);
+    assert_eq!(
+        window.node_highlights(&gpu.device, &gpu.queue),
+        Some(lit_only(None))
+    );
+}

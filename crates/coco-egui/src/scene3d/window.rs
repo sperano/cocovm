@@ -244,6 +244,24 @@ impl WindowScene {
         self.highlighted
     }
 
+    /// Each node slot's highlight bytes on the GPU; `None` until a
+    /// [`Self::prepare`] uploaded the scene.
+    #[cfg(test)]
+    pub fn node_highlights(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Option<Vec<[u8; 16]>> {
+        let models = self
+            .models
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner);
+        match models.poll(|_| panic!("read back before a prepare uploaded the scene")) {
+            Stage::Ready { gpu: Ok(scene), .. } => Some(scene.highlights(device, queue)),
+            _ => None,
+        }
+    }
+
     #[cfg(test)]
     pub fn room_style(&self) -> RoomStyle {
         self.room_style
@@ -324,3 +342,7 @@ fn set_status(shared: &SharedStatus, status: Status) -> bool {
 #[cfg(test)]
 #[path = "window_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "window_highlight_test.rs"]
+mod highlight_tests;

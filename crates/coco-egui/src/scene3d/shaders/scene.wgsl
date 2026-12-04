@@ -1,6 +1,6 @@
 // A model's surfaces, appended to `common.wgsl`: base color (material x
 // texture x vertex color) lit by a key light, a fill light and ambient,
-// plus the node's highlight while its part is hovered.
+// plus the node's highlight while its part is hovered or held.
 // Bind group 2 is the material.
 
 struct Material {

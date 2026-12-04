@@ -125,8 +125,8 @@ impl View3D {
 
     /// Fills the rest of `ui` with the scene in `room`, `screen` on the
     /// display glass through the CRT effects of `crt` (fading to black for
-    /// `None`: no frame uploaded yet), the part under the pointer lit
-    /// up; returns the area it took and what the pointer did to the
+    /// `None`: no frame uploaded yet), the held part, else the part under
+    /// the pointer, lit up; returns the area it took and what the pointer did to the
     /// parts. While the renderer has yet to upload the image last set on
     /// `screen` (it is new, resized or set with other options), or the
     /// camera dollies, it asks for another frame.
@@ -259,6 +259,12 @@ impl View3D {
         let ndc = to_ndc(rect, pos);
         self.interaction
             .part_at(geometry, orbit, rect.aspect_ratio(), ndc)
+    }
+
+    /// Forgets the held part without an action, after the app let go of
+    /// its key (focus loss): it no longer stays lit or stops the camera.
+    pub fn let_go(&mut self) {
+        self.interaction.let_go();
     }
 
     /// What the renderer last published.

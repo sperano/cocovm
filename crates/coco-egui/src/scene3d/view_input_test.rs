@@ -271,6 +271,19 @@ fn dragging_from_a_part_keeps_it_held_and_turns_nothing() {
 }
 
 #[test]
+fn letting_go_unlights_the_held_part_and_its_release_does_nothing() {
+    let mut pointer = Pointer::new(key_wall_geometry(KEY_POS));
+    pointer.moved(MIDDLE.0, MIDDLE.1);
+    pointer.button(MIDDLE.0, MIDDLE.1, true);
+    pointer.moved(CORNER.0, CORNER.1);
+    assert_eq!(pointer.view.highlight(), Some(KEY));
+    pointer.view.let_go();
+    assert_eq!(pointer.view.highlight(), None);
+    let released = pointer.button(CORNER.0, CORNER.1, false);
+    assert!(released.actions.is_empty());
+}
+
+#[test]
 fn while_the_camera_turns_no_part_is_hovered() {
     let mut pointer = Pointer::new(key_wall_geometry(KEY_POS));
     pointer.moved(CORNER.0, CORNER.1);
