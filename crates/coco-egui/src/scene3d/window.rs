@@ -164,7 +164,8 @@ impl WindowScene {
     /// when that changes; nothing is drawn while either side is 0). The
     /// first call after decoding finishes uploads the models. The display
     /// glass shows `screen` through the CRT passes, fading to black
-    /// without one (machine off, or no frame uploaded yet).
+    /// without one (no frame uploaded yet). A powered-off machine still
+    /// passes its last frame, so the glass keeps it.
     pub fn prepare(
         &mut self,
         device: &wgpu::Device,
