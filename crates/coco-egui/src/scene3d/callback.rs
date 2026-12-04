@@ -21,6 +21,7 @@ use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor
 use eframe::wgpu;
 
 use super::crt::CrtParams;
+use super::keys::KeyMatrix;
 use super::model_loader::SceneModels;
 use super::orbit::Orbit;
 use super::pick::Part;
@@ -158,6 +159,8 @@ pub struct FrameState {
     pub screen: Option<ScreenFrame>,
     /// The part under the pointer, or held down.
     pub highlight: Option<Part>,
+    /// The keys the emulated matrix holds down, drawn down.
+    pub keys: KeyMatrix,
 }
 
 impl Default for FrameState {
@@ -168,6 +171,7 @@ impl Default for FrameState {
             crt: CrtParams::default(),
             screen: None,
             highlight: None,
+            keys: KeyMatrix::default(),
         }
     }
 }
@@ -214,6 +218,7 @@ impl CallbackTrait for SceneCallback {
             window.set_orbit(frame.orbit);
             window.set_crt_params(frame.crt);
             window.set_highlight(frame.highlight);
+            window.set_keys(frame.keys);
             window.prepare(device, queue, pipelines, egui_encoder, size, screen);
         }
         Vec::new()

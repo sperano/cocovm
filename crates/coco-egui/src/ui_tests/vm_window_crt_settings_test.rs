@@ -6,39 +6,12 @@
 use eframe::egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use crate::*;
-
 use super::harness::*;
 
 const CRT_SETTINGS: &str = "CRT Settings…";
 /// A checkbox of the CRT Settings window.
 const SCANLINES: &str = "Scanlines";
 const RESET: &str = "Reset to Defaults";
-
-/// A model directory that does not exist: the view stays open, loading.
-const NO_MODELS: &str = "/nonexistent/cocovm-3d";
-
-/// A noop GPU host, and the device and queue its renderer runs on.
-type Gpu = (
-    crate::scene3d::GpuHost,
-    eframe::wgpu::Device,
-    eframe::wgpu::Queue,
-);
-
-/// Puts the harness's window in 3D on a noop GPU host, which it returns:
-/// the view draws its scene callback, as the manager opens it.
-fn open_3d(harness: &mut AppHarness) -> Gpu {
-    let gpu = crate::scene3d::test_host();
-    let def = sample_entry("crt", "CRT").def;
-    let ctx = harness.ctx.clone();
-    let root = std::path::Path::new(NO_MODELS);
-    let view =
-        crate::scene3d::View3D::open(&def, Some(root), Some(&gpu.0), &ctx, egui::ViewportId::ROOT);
-    harness.state_mut().view_3d = true;
-    harness.state_mut().scene_3d = Some(view);
-    harness.step();
-    gpu
-}
 
 /// The CRT params the 3D view's window renders with, once the last
 /// frame's callbacks are prepared.

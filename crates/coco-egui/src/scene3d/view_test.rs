@@ -75,6 +75,7 @@ pub(super) fn show_input(
                     crate::scene3d::DEFAULT_ROOM_STYLE,
                     crate::scene3d::CrtParams::default(),
                     screen,
+                    crate::scene3d::KeyMatrix::default(),
                 ))
             });
     });

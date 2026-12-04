@@ -19,6 +19,7 @@ use super::RoomStyle;
 use super::callback::{FrameState, GpuHost, WindowGuard};
 use super::crt::CrtParams;
 use super::interact::{Action, Interaction};
+use super::keys::KeyMatrix;
 use super::model_loader::{SceneModels, model_path};
 use super::orbit::OrbitControls;
 use super::pick::Part;
@@ -126,8 +127,8 @@ impl View3D {
     /// Fills the rest of `ui` with the scene in `room`, `screen` on the
     /// display glass through the CRT effects of `crt` (fading to black for
     /// `None`: no frame uploaded yet), the held part, else the part under
-    /// the pointer, lit up; returns the area it took and what the pointer did to the
-    /// parts. While the renderer has yet to upload the image last set on
+    /// the pointer, lit up, and the keys `keys` holds down drawn down;
+    /// returns the area it took and what the pointer did to the parts. While the renderer has yet to upload the image last set on
     /// `screen` (it is new, resized or set with other options), or the
     /// camera dollies, it asks for another frame.
     pub fn show(
@@ -136,6 +137,7 @@ impl View3D {
         room: RoomStyle,
         crt: CrtParams,
         screen: Option<ScreenImage<'_>>,
+        keys: KeyMatrix,
     ) -> Shown3D {
         let rect = ui.available_rect_before_wrap();
         // Not focusable: a click must not take the keys from the machine.
@@ -157,6 +159,7 @@ impl View3D {
                 crt,
                 screen: frame,
                 highlight: self.interaction.highlight(),
+                keys,
             };
             let callback = window.callback(rect, state);
             ui.painter()

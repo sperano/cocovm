@@ -69,6 +69,12 @@ impl Keyboard {
         }
     }
 
+    /// The held keys: bit `c` of `rows()[r]` is set while key `(r, c)` is
+    /// down.
+    pub fn rows(&self) -> [u8; ROWS] {
+        self.rows
+    }
+
     /// Release every key.
     pub fn release_all(&mut self) {
         self.rows = [0; ROWS];

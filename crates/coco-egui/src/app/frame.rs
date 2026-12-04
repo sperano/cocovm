@@ -284,7 +284,8 @@ impl CocoApp {
                         uv: crate::display::texture_uv(self.display, self.tv),
                         options: crate::display::texture_options(self.display),
                     });
-                let shown = scene.show(ui, self.room_style, self.crt_params, screen);
+                let keys = crate::scene3d::KeyMatrix::new(self.machine.bus.keyboard.rows());
+                let shown = scene.show(ui, self.room_style, self.crt_params, screen, keys);
                 self.apply_scene_actions(&shown.actions);
                 shown.rect
             }

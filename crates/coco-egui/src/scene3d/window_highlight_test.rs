@@ -3,6 +3,7 @@ use std::path::Path;
 use super::tests::{Blocked, Gpu, SIZE, decoded, geometry};
 use crate::scene3d::Asset;
 use crate::scene3d::gltf_decode::LoadError;
+use crate::scene3d::keys::{KeyMatrix, TRAVEL_EXTRA};
 use crate::scene3d::lighting::highlight_bytes;
 use crate::scene3d::model::Model;
 use crate::scene3d::pick::Part;
@@ -16,6 +17,11 @@ const KEY_A_SLOT: usize = 0;
 /// The node slot of the FD-502's drive, [`KEY_B`]: after the computer's
 /// body and the FD-502's controller.
 const KEY_B_SLOT: usize = 2;
+/// How far [`with_keys`]'s keys go down.
+const TRAVEL: f32 = 0.004;
+/// [`KEY_A`] held.
+const A_HELD: KeyMatrix = KeyMatrix::new([0b10, 0, 0, 0, 0, 0, 0]);
+
 /// The computer's body, the FD-502's controller and its drive.
 const SLOTS: usize = 3;
 
@@ -35,6 +41,7 @@ fn with_keys(path: &Path) -> Result<Model, LoadError> {
     node.name = "key_K".to_string();
     node.extras.insert("matrix_row".to_string(), row.into());
     node.extras.insert("matrix_col".to_string(), col.into());
+    node.extras.insert(TRAVEL_EXTRA.to_string(), TRAVEL.into());
     Ok(model)
 }
 
@@ -97,4 +104,30 @@ fn the_highlight_moves_between_parts_and_clears_on_the_gpu() {
         window.node_highlights(&gpu.device, &gpu.queue),
         Some(lit_only(None))
     );
+}
+
+#[test]
+fn held_keys_wait_for_the_scene_then_go_down_and_back_up_on_the_gpu() {
+    let gpu = Gpu::new();
+    let mut blocked = Blocked::decoding(with_keys);
+    blocked.window.set_keys(A_HELD);
+    gpu.prepare(&mut blocked.window, SIZE);
+    let nothing_down = KeyMatrix::default();
+    assert_eq!(
+        blocked.window.keys_drawn(),
+        nothing_down,
+        "nothing to move yet"
+    );
+    let (mut window, _, _) = blocked.finish_decoding();
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(window.keys_drawn(), A_HELD);
+    let down = window.node_transforms(&gpu.device, &gpu.queue).unwrap();
+    window.set_keys(nothing_down);
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(window.keys_drawn(), nothing_down);
+    let up = window.node_transforms(&gpu.device, &gpu.queue).unwrap();
+    let mut expected = up.clone();
+    let press = glam::Mat4::from_translation(glam::Vec3::NEG_Y * TRAVEL);
+    expected[KEY_A_SLOT] = press * up[KEY_A_SLOT];
+    assert_eq!(down, expected);
 }

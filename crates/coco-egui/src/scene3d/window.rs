@@ -1,7 +1,7 @@
 //! One 3D window's GPU side, kept in egui_wgpu's `callback_resources`:
 //! its models from the decode to the GPU, its offscreen target, the bind
 //! group of the emulated frame, its CRT surfaces, its room's uniforms
-//! and the part it highlights. Every paint runs the CRT passes, renders the room and the
+//! the part it highlights and the keys it draws down. Every paint runs the CRT passes, renders the room and the
 //! scene into the target ([`WindowScene::prepare`]) and composites it
 //! into egui's pass ([`WindowScene::paint`]).
 
@@ -14,6 +14,7 @@ use super::camera::Camera;
 use super::crt::CrtParams;
 use super::crt_targets::CrtTargets;
 use super::gpu_scene::GpuScene;
+use super::keys::KeyMatrix;
 use super::layout::LayoutError;
 use super::model_loader::{SceneModels, Stage};
 use super::orbit::{Orbit, SceneGeometry};
@@ -85,6 +86,10 @@ pub struct WindowScene {
     highlight: Option<Part>,
     /// …and the one the scene's node buffer highlights now.
     highlighted: Option<Part>,
+    /// The keys the next [`Self::prepare`] draws down…
+    keys: KeyMatrix,
+    /// …and those the scene's node buffer draws down now.
+    keys_drawn: KeyMatrix,
     status: SharedStatus,
     on_status_change: OnStatusChange,
     geometry: SharedGeometry,
@@ -110,6 +115,8 @@ impl WindowScene {
             orbit: Orbit::default(),
             highlight: None,
             highlighted: None,
+            keys: KeyMatrix::default(),
+            keys_drawn: KeyMatrix::default(),
             status,
             on_status_change,
             geometry,
@@ -134,6 +141,11 @@ impl WindowScene {
     /// The part the next [`Self::prepare`] highlights; `None` for none.
     pub fn set_highlight(&mut self, part: Option<Part>) {
         self.highlight = part;
+    }
+
+    /// The keys the next [`Self::prepare`] draws down.
+    pub fn set_keys(&mut self, keys: KeyMatrix) {
+        self.keys = keys;
     }
 
     /// Renders the room and the scene into the target, sized `size` pixels (recreated
@@ -194,6 +206,10 @@ impl WindowScene {
                 scene.set_highlight(queue, self.highlighted, self.highlight);
                 self.highlighted = self.highlight;
             }
+            if self.keys_drawn != self.keys {
+                scene.set_keys(queue, self.keys_drawn, self.keys);
+                self.keys_drawn = self.keys;
+            }
         }
         place_glow(crt, queue, scene, &camera, aspect, self.crt_params);
         let mut pass = target.begin(encoder, CLEAR_COLOR);
@@ -238,10 +254,40 @@ impl WindowScene {
         self.orbit
     }
 
+    /// The keys the next [`Self::prepare`] draws down.
+    #[cfg(test)]
+    pub fn keys(&self) -> KeyMatrix {
+        self.keys
+    }
+
+    /// The keys the scene's node buffer draws down.
+    #[cfg(test)]
+    pub fn keys_drawn(&self) -> KeyMatrix {
+        self.keys_drawn
+    }
+
     /// The part the scene's node buffer highlights.
     #[cfg(test)]
     pub fn highlighted(&self) -> Option<Part> {
         self.highlighted
+    }
+
+    /// Each node slot's world transform on the GPU; `None` until a
+    /// [`Self::prepare`] uploaded the scene.
+    #[cfg(test)]
+    pub fn node_transforms(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Option<Vec<glam::Mat4>> {
+        let models = self
+            .models
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner);
+        match models.poll(|_| panic!("read back before a prepare uploaded the scene")) {
+            Stage::Ready { gpu: Ok(scene), .. } => Some(scene.transforms(device, queue)),
+            _ => None,
+        }
     }
 
     /// Each node slot's highlight bytes on the GPU; `None` until a

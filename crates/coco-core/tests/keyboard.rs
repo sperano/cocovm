@@ -31,6 +31,17 @@ fn sense_reports_no_key_when_idle() {
 }
 
 #[test]
+fn rows_hold_a_bit_per_held_key_until_it_is_released() {
+    let mut kb = Keyboard::new();
+    kb.set((0, 1), true);
+    kb.set((6, 7), true);
+    kb.set((2, 3), true);
+    kb.set((2, 3), false);
+    kb.set((7, 0), true); // off the matrix: ignored
+    assert_eq!(kb.rows(), [0b10, 0, 0, 0, 0, 0, 0b1000_0000]);
+}
+
+#[test]
 fn note_read_counts_every_strobed_column() {
     let mut kb = Keyboard::new();
     kb.note_read(!(1u8 << 1)); // column 1 only

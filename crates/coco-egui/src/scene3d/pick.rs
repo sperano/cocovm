@@ -33,10 +33,16 @@ pub enum Part {
 impl Part {
     /// The part `node` of `model` is, itself or through an ancestor.
     pub fn of(model: &Model, node: usize) -> Option<Part> {
+        Part::owner(model, node).map(|(_, part)| part)
+    }
+
+    /// The node naming the part `node` of `model` is (`node` itself or an
+    /// ancestor), and that part.
+    pub fn owner(model: &Model, node: usize) -> Option<(usize, Part)> {
         let mut current = Some(node);
         while let Some(index) = current {
             if let Some(part) = own_part(model, index) {
-                return Some(part);
+                return Some((index, part));
             }
             current = model.nodes[index].parent;
         }

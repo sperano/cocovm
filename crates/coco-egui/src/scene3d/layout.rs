@@ -144,6 +144,8 @@ pub struct DrawNode {
     pub node: usize,
     pub mesh: usize,
     pub world: Mat4,
+    /// The device root's world transform ([`Placed::root`]).
+    pub root: Mat4,
 }
 
 /// Every mesh node of every model, with its world transform: the device
@@ -164,6 +166,7 @@ pub fn draw_nodes(models: &[&Model], placed: &[Placed]) -> Vec<DrawNode> {
                 node: node_index,
                 mesh,
                 world,
+                root: placed.root,
             });
         }
     }
