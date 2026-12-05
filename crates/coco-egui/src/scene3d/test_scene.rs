@@ -2,7 +2,7 @@
 //! wgpu device they upload to (it validates every call and draws nothing).
 
 use eframe::wgpu;
-use glam::Vec3;
+use glam::{Quat, Vec3};
 use serde_json::{Map, Value};
 
 use super::model::{Material, Mesh, Model, Node, Primitive, Transform, Vertex};
@@ -64,6 +64,28 @@ pub fn port(port: &str, parent: usize, translation: Vec3) -> Node {
     node
 }
 
+/// The computers' cartridge slot's turn (the installed CoCo 3's and
+/// CoCo 2's): out of its face along world +X, the computer's right.
+pub const SLOT_FACING_RIGHT: Quat = Quat::from_xyzw(0.5, 0.5, -0.5, 0.5);
+/// The Multi-Pak's card edge's turn (the installed asset's): in along
+/// world −X, so it seats in [`SLOT_FACING_RIGHT`] unturned.
+pub const EDGE_POINTING_LEFT: Quat = Quat::from_xyzw(0.5, -0.5, 0.5, 0.5);
+/// The ROM pak's and the FD-502 controller's card edge's turn (the
+/// installed assets'): lying flat, in along world +Z.
+pub const EDGE_POINTING_FORWARD: Quat = Quat::from_xyzw(
+    std::f32::consts::FRAC_1_SQRT_2,
+    0.0,
+    0.0,
+    std::f32::consts::FRAC_1_SQRT_2,
+);
+
+/// [`port`] turned by `rotation`.
+pub fn turned_port(port_name: &str, parent: usize, translation: Vec3, rotation: Quat) -> Node {
+    let mut node = port(port_name, parent, translation);
+    node.local.rotation = rotation;
+    node
+}
+
 /// A node drawing `mesh`.
 pub fn mesh_node(name: &str, parent: Option<usize>, translation: Vec3, mesh: usize) -> Node {
     Node {
@@ -108,12 +130,18 @@ pub fn material(double_sided: bool, alpha: super::model::AlphaMode) -> Material 
     }
 }
 
-/// The computer: its cartridge slot at (0.2, 0.05, 0.1) and a body mesh.
+/// The computer: its cartridge slot at (0.2, 0.05, 0.1), facing right,
+/// and a body mesh.
 pub fn computer() -> Model {
     Model {
         nodes: vec![
             node("coco", None, Vec3::ZERO),
-            port(CARTRIDGE_SLOT_PORT, 0, Vec3::new(0.2, 0.05, 0.1)),
+            turned_port(
+                CARTRIDGE_SLOT_PORT,
+                0,
+                Vec3::new(0.2, 0.05, 0.1),
+                SLOT_FACING_RIGHT,
+            ),
             mesh_node("body", Some(0), Vec3::ZERO, 0),
         ],
         roots: vec![0],
@@ -122,13 +150,20 @@ pub fn computer() -> Model {
     }
 }
 
-/// The Multi-Pak: its edge at (-0.1, 0, 0) and slot 1 at (0.05, 0.02, -0.1).
+/// The Multi-Pak: its edge at (-0.1, 0, 0), pointing left, and slot 1
+/// at (0.05, 0.02, -0.1), facing right as the computer's slot does, so
+/// every mount of [`spec`] is a plain move.
 pub fn multipak() -> Model {
     Model {
         nodes: vec![
             node("mpi", None, Vec3::ZERO),
-            port(CARTRIDGE_EDGE_PORT, 0, Vec3::new(-0.1, 0.0, 0.0)),
-            port("slot 1", 0, Vec3::new(0.05, 0.02, -0.1)),
+            turned_port(
+                CARTRIDGE_EDGE_PORT,
+                0,
+                Vec3::new(-0.1, 0.0, 0.0),
+                EDGE_POINTING_LEFT,
+            ),
+            turned_port("slot 1", 0, Vec3::new(0.05, 0.02, -0.1), SLOT_FACING_RIGHT),
         ],
         roots: vec![0],
         ..Model::default()
@@ -136,14 +171,19 @@ pub fn multipak() -> Model {
 }
 
 /// The FD-502: the controller assembly at (-0.3, 0, 0) holding the card
-/// edge 0.01 above it and the controller's mesh (node 3); the drive's mesh
-/// (node 4) hangs off the root.
+/// edge 0.01 above it, pointing left, and the controller's mesh (node 3);
+/// the drive's mesh (node 4) hangs off the root.
 pub fn fd502() -> Model {
     Model {
         nodes: vec![
             node("fd502", None, Vec3::ZERO),
             node(FD502_CONTROLLER_NODE, Some(0), Vec3::new(-0.3, 0.0, 0.0)),
-            port(CARTRIDGE_EDGE_PORT, 1, Vec3::new(0.0, 0.01, 0.0)),
+            turned_port(
+                CARTRIDGE_EDGE_PORT,
+                1,
+                Vec3::new(0.0, 0.01, 0.0),
+                EDGE_POINTING_LEFT,
+            ),
             mesh_node("controller", Some(1), Vec3::ZERO, 0),
             mesh_node("drive", Some(0), Vec3::ZERO, 0),
         ],
@@ -325,6 +365,20 @@ pub fn prepared_power(
 ) -> Vec<bool> {
     let power = super::window::WindowScene::power;
     prepared_windows(host, device, queue, ctx, shapes, power)
+}
+
+/// Where each open 3D window draws its slot cartridge once the scene
+/// callbacks among `shapes` are prepared, as [`prepared_crt_params`]
+/// prepares them.
+pub fn prepared_cartridge(
+    host: &super::GpuHost,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    ctx: &eframe::egui::Context,
+    shapes: Vec<eframe::egui::epaint::ClippedShape>,
+) -> Vec<super::cartridge::Pose> {
+    let cartridge = super::window::WindowScene::cartridge;
+    prepared_windows(host, device, queue, ctx, shapes, cartridge)
 }
 
 /// Prepares the scene callbacks among `shapes` as [`prepared_crt_params`]

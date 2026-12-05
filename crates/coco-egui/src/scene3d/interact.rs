@@ -2,6 +2,7 @@
 //! holds down, and the [`Action`]s pressing and releasing them make for
 //! the app to apply. The view never touches the machine itself.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use glam::{Vec2, Vec3};
@@ -10,13 +11,21 @@ use super::orbit::{Orbit, SceneGeometry};
 use super::pick::{Part, PickScene};
 
 /// What the view asks the app to do to the machine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     /// The primary button went down on `Part`.
     Press(Part),
     /// The primary button came up after pressing `Part`, wherever the
     /// pointer then was.
     Release(Part),
+    /// The empty cartridge slot was clicked: the app picks a ROM pak and
+    /// hands it to [`super::View3D::insert_cartridge`].
+    PickCartridge,
+    /// The slot's cartridge finished sliding out: empty the port.
+    EjectCartridge,
+    /// The ROM pak at the path finished sliding into the empty slot:
+    /// insert it.
+    InsertCartridge(PathBuf),
 }
 
 /// The pointer's state on the parts.

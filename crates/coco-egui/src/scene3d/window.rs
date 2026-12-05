@@ -1,7 +1,8 @@
 //! One 3D window's GPU side, kept in egui_wgpu's `callback_resources`:
 //! its models from the decode to the GPU, its offscreen target, the bind
 //! group of the emulated frame, its CRT surfaces, its room's uniforms,
-//! the part it highlights and the keys it draws down. Every paint runs the CRT passes, renders the room and the
+//! the part it highlights, the keys it draws down, its power switch and
+//! its slot cartridge. Every paint runs the CRT passes, renders the room and the
 //! scene into the target ([`WindowScene::prepare`]) and composites it
 //! into egui's pass ([`WindowScene::paint`]).
 
@@ -11,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use eframe::wgpu;
 
 use super::camera::Camera;
+use super::cartridge::Pose;
 use super::crt::CrtParams;
 use super::crt_targets::CrtTargets;
 use super::gpu_scene::GpuScene;
@@ -95,6 +97,10 @@ pub struct WindowScene {
     /// …and whether the scene's node buffer draws it on now (the asset
     /// models it off).
     power_drawn: bool,
+    /// Where the next [`Self::prepare`] draws the slot cartridge…
+    cartridge: Pose,
+    /// …and where the scene's node buffer draws it now (uploaded seated).
+    cartridge_drawn: Pose,
     status: SharedStatus,
     on_status_change: OnStatusChange,
     geometry: SharedGeometry,
@@ -124,6 +130,8 @@ impl WindowScene {
             keys_drawn: KeyMatrix::default(),
             power: false,
             power_drawn: false,
+            cartridge: Pose::SEATED,
+            cartridge_drawn: Pose::SEATED,
             status,
             on_status_change,
             geometry,
@@ -158,6 +166,11 @@ impl WindowScene {
     /// Whether the next [`Self::prepare`] draws the power switch on.
     pub fn set_power(&mut self, on: bool) {
         self.power = on;
+    }
+
+    /// Where the next [`Self::prepare`] draws the slot cartridge.
+    pub fn set_cartridge(&mut self, pose: Pose) {
+        self.cartridge = pose;
     }
 
     /// Renders the room and the scene into the target, sized `size` pixels (recreated
@@ -227,6 +240,10 @@ impl WindowScene {
                 scene.set_power(queue, self.power);
                 self.power_drawn = self.power;
             }
+            if self.cartridge_drawn != self.cartridge {
+                scene.set_cartridge(queue, self.cartridge);
+                self.cartridge_drawn = self.cartridge;
+            }
         }
         place_glow(crt, queue, scene, &camera, aspect, self.crt_params);
         let mut pass = target.begin(encoder, CLEAR_COLOR);
@@ -293,6 +310,18 @@ impl WindowScene {
     #[cfg(test)]
     pub fn power_drawn(&self) -> bool {
         self.power_drawn
+    }
+
+    /// Where the next [`Self::prepare`] draws the slot cartridge.
+    #[cfg(test)]
+    pub fn cartridge(&self) -> Pose {
+        self.cartridge
+    }
+
+    /// Where the scene's node buffer draws the slot cartridge.
+    #[cfg(test)]
+    pub fn cartridge_drawn(&self) -> Pose {
+        self.cartridge_drawn
     }
 
     /// The part the scene's node buffer highlights.

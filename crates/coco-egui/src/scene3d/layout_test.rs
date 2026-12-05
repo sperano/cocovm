@@ -1,7 +1,11 @@
 use glam::{Mat4, Vec3};
 
 use super::*;
-use crate::scene3d::test_scene::{DRIVES_AT, computer, fd502, multipak, spec, triangle};
+use crate::scene3d::CARTRIDGE_EDGE_PORT;
+use crate::scene3d::test_cartridge::{CARTRIDGE_DEPTH_M, cartridge, cartridge_spec};
+use crate::scene3d::test_scene::{
+    DRIVES_AT, SLOT_FACING_RIGHT, computer, fd502, multipak, spec, triangle,
+};
 use crate::scene3d::{Device, Mount, Placement};
 
 const TOLERANCE: f32 = 1e-6;
@@ -49,8 +53,70 @@ fn a_carried_assembly_moves_from_its_floor_spot_into_the_socket() {
     let carried = placed[2].carried.unwrap();
     assert_eq!(carried.node, 1);
     // Slot 1 is at (0.35, 0.07, 0.0) in the world; the edge sits at
-    // (0.44 - 0.3, 0.01, -0.12) before the move.
-    assert_near(carried.offset, Vec3::new(0.21, 0.06, 0.12));
+    // (0.44 - 0.3, 0.01, -0.12) before the move, already facing the slot.
+    assert_near(translation(carried.transform), Vec3::new(0.21, 0.06, 0.12));
+    assert_near(carried.transform.transform_vector3(Vec3::X), Vec3::X);
+    assert_near(carried.transform.transform_vector3(Vec3::Y), Vec3::Y);
+}
+
+fn cartridge_models() -> [Model; 2] {
+    [computer(), cartridge()]
+}
+
+#[test]
+fn a_plug_turns_to_face_the_socket_and_goes_its_insert_depth_in() {
+    let models = cartridge_models();
+    let models = refs(&models);
+    let placed = place(&cartridge_spec(), &models).unwrap();
+    let root = placed[1].root;
+    // The slot faces right: the pak, modeled pointing forward, turns a
+    // quarter about Y to point left into it, its top still up.
+    assert_near(root.transform_vector3(Vec3::Z), Vec3::NEG_X);
+    assert_near(root.transform_vector3(Vec3::Y), Vec3::Y);
+    // Its edge, 0.05 in front of and 0.01 above its root, sits the insert
+    // depth past the slot's face at (0.2, 0.05, 0.1).
+    let edge = models[1].world(models[1].port(CARTRIDGE_EDGE_PORT).unwrap());
+    let seated = translation(root * edge);
+    assert_near(seated, Vec3::new(0.2 - CARTRIDGE_DEPTH_M, 0.05, 0.1));
+    assert_near(
+        translation(root),
+        Vec3::new(0.2 - CARTRIDGE_DEPTH_M + 0.05, 0.04, 0.1),
+    );
+}
+
+#[test]
+fn seat_faces_the_socket_upright_and_drops_its_scale() {
+    let socket = Mat4::from_scale_rotation_translation(
+        Vec3::splat(2.0),
+        SLOT_FACING_RIGHT,
+        Vec3::new(1.0, 2.0, 3.0),
+    );
+    let seated = seat(socket, 0.5);
+    // In along the socket's out axis (world +X), the plug's out axis
+    // (local +Y) pointing back in, its local +Z (Blender −Y) as the
+    // socket's.
+    assert_near(translation(seated), Vec3::new(0.5, 2.0, 3.0));
+    assert_near(seated.transform_vector3(Vec3::Y), Vec3::NEG_X);
+    assert_near(
+        seated.transform_vector3(Vec3::Z),
+        SLOT_FACING_RIGHT * Vec3::Z,
+    );
+    assert_near(out_of(socket), Vec3::X);
+}
+
+#[test]
+fn insert_depth_reads_meters_and_falls_back_to_zero() {
+    let model = cartridge();
+    let edge = model.port(CARTRIDGE_EDGE_PORT).unwrap();
+    assert_eq!(insert_depth(&model, edge), CARTRIDGE_DEPTH_M);
+    for value in [serde_json::json!("deep"), serde_json::json!(1e300)] {
+        let mut model = cartridge();
+        model.nodes[edge]
+            .extras
+            .insert("insert_depth_m".to_string(), value.clone());
+        assert_eq!(insert_depth(&model, edge), 0.0, "{value}");
+    }
+    assert_eq!(insert_depth(&computer(), 0), 0.0, "absent");
 }
 
 #[test]

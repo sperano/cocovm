@@ -45,6 +45,7 @@ mod quick_states_test;
 mod state_files_test;
 #[path = "ui_tests/toolbar_layout_test.rs"]
 mod toolbar_layout;
+mod vm_window_3d_cartridge_test;
 mod vm_window_3d_keys_test;
 mod vm_window_crt_settings_test;
 mod vm_window_disks;

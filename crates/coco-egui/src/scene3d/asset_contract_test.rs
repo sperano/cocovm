@@ -231,6 +231,14 @@ fn an_fd502_needs_its_edge_and_its_controller_assembly() {
 }
 
 #[test]
+fn a_rom_pak_needs_its_edge() {
+    let bare = check_nodes(Some(Asset::PredatorCartridge), &[]);
+    assert_eq!(bare, [Breach::MissingPort(CARTRIDGE_EDGE_PORT)]);
+    let edged = [port(CARTRIDGE_EDGE_PORT, "plug")];
+    assert_eq!(check_nodes(Some(Asset::PredatorCartridge), &edged), []);
+}
+
+#[test]
 fn a_model_needs_exactly_one_root() {
     let mut two = model(&[("a", Value::Null)]);
     two["scenes"][0]["nodes"] = json!([0, 1]);
@@ -327,6 +335,7 @@ fn bundle_directories_map_back_to_their_assets() {
         ("tandy-fd502", Asset::FD502),
         ("tandy-multipak", Asset::MultiPak),
         ("radioshack-ccr81", Asset::CCR81),
+        ("predator-cartridge", Asset::PredatorCartridge),
     ];
     assert_eq!(dirs.map(|(_, asset)| asset), ASSETS);
     for (dir, asset) in dirs {

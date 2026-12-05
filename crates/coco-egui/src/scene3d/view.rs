@@ -6,10 +6,11 @@
 //! (`interact.rs`), fills the display area with the scene, the machine's
 //! picture on the display glass, and writes what it waits for, or why
 //! nothing is drawn, over it. Pressing and releasing a part become
-//! [`Action`]s the app applies. The view never takes keyboard focus, so
-//! the keys still go to the emulated machine.
+//! [`Action`]s the app applies; the ROM pak in the computer's slot slides
+//! out and in first (`cartridge.rs`). The view never takes keyboard
+//! focus, so the keys still go to the emulated machine.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use eframe::egui;
@@ -17,6 +18,7 @@ use eframe::egui_wgpu;
 
 use super::RoomStyle;
 use super::callback::{FrameState, GpuHost, WindowGuard};
+use super::cartridge::{PortState, Slide};
 use super::crt::CrtParams;
 use super::interact::{Action, Interaction};
 use super::keys::KeyMatrix;
@@ -25,6 +27,7 @@ use super::orbit::OrbitControls;
 use super::pick::Part;
 use super::screen::ScreenFrame;
 use super::window::{SharedGeometry, SharedStatus, Status};
+use super::{Asset, SceneSpec};
 use crate::machine_def::MachineDef;
 
 /// Shown while the models decode.
@@ -46,6 +49,17 @@ pub struct ScreenImage<'a> {
     pub options: egui::TextureOptions,
 }
 
+/// What the machine shows on its hardware this frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MachineState {
+    /// The keys its matrix holds down, drawn down.
+    pub keys: KeyMatrix,
+    /// Whether it is on, its power switch drawn on.
+    pub power: bool,
+    /// What its own cartridge port holds.
+    pub port: PortState,
+}
+
 /// What one frame of [`View3D::show`] did.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Shown3D {
@@ -64,11 +78,16 @@ pub struct View3D {
     geometry: SharedGeometry,
     controls: OrbitControls,
     interaction: Interaction,
+    /// The slides of the ROM pak in the computer's slot; `None` when the
+    /// scene has none there (none at all, or one inert in a Multi-Pak).
+    slide: Option<Slide>,
 }
 
 impl View3D {
     /// Opens the 3D view of `def` with the models under `assets_root`.
-    /// Decoding repaints `viewport` (the VM window) when it finishes, and
+    /// An empty cartridge slot gets the cartridge model, hidden until a
+    /// ROM pak goes in, when it is installed (bundle v1 lacks it: the
+    /// empty slot then takes no click). Decoding repaints `viewport` (the VM window) when it finishes, and
     /// the renderer again when it changes the status, so the text the
     /// previous frame drew does not stay up.
     pub fn open(
@@ -85,6 +104,7 @@ impl View3D {
             geometry: SharedGeometry::default(),
             controls: OrbitControls::default(),
             interaction: Interaction::default(),
+            slide: None,
         };
         let Some(host) = host else {
             return failed(NO_WGPU_TEXT.to_string());
@@ -93,9 +113,10 @@ impl View3D {
             return failed(NO_ASSETS_TEXT.to_string());
         };
         let spec = match super::compose(def) {
-            Ok(spec) => spec,
+            Ok(spec) => with_spare_cartridge(spec, root),
             Err(unsupported) => return failed(unsupported.to_string()),
         };
+        let slide = spec.slot_cartridge().then(Slide::default);
         let requests = spec
             .devices
             .iter()
@@ -121,25 +142,25 @@ impl View3D {
             geometry,
             controls: OrbitControls::default(),
             interaction: Interaction::default(),
+            slide,
         }
     }
 
     /// Fills the rest of `ui` with the scene in `room`, `screen` on the
     /// display glass through the CRT effects of `crt` (fading to black for
     /// `None`: no frame uploaded yet), the held part, else the part under
-    /// the pointer, lit up, the keys `keys` holds down drawn down, and the
-    /// power switch drawn on while `power` is;
-    /// returns the area it took and what the pointer did to the parts. While the renderer has yet to upload the image last set on
-    /// `screen` (it is new, resized or set with other options), or the
-    /// camera dollies, it asks for another frame.
+    /// the pointer, lit up, and the hardware as `machine` has it; returns
+    /// the area it took and what the pointer did to the parts. While the
+    /// renderer has yet to upload the image last set on `screen` (it is
+    /// new, resized or set with other options), the camera dollies or the
+    /// cartridge slides, it asks for another frame.
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
         room: RoomStyle,
         crt: CrtParams,
         screen: Option<ScreenImage<'_>>,
-        keys: KeyMatrix,
-        power: bool,
+        machine: MachineState,
     ) -> Shown3D {
         let rect = ui.available_rect_before_wrap();
         // Not focusable: a click must not take the keys from the machine.
@@ -147,7 +168,14 @@ impl View3D {
         // Before the presses: the frame that releases a held part does
         // not turn the camera either.
         self.steer(ui, &response);
-        let actions = self.interact(ui, &response);
+        let mut actions = self.interact(ui, &response, machine.port);
+        actions.extend(self.slide_on(ui));
+        let cartridge = self
+            .slide
+            .as_ref()
+            .map_or(super::cartridge::Pose::SEATED, |slide| {
+                slide.pose(machine.port)
+            });
         if let Some(window) = &self.window {
             let frame = screen.and_then(|image| window.screen_frame(image.texture.id(), image.uv));
             if let Some(image) = screen
@@ -161,8 +189,9 @@ impl View3D {
                 crt,
                 screen: frame,
                 highlight: self.interaction.highlight(),
-                keys,
-                power,
+                keys: machine.keys,
+                power: machine.power,
+                cartridge,
             };
             let callback = window.callback(rect, state);
             ui.painter()
@@ -209,10 +238,38 @@ impl View3D {
         }
     }
 
+    /// Moves the slot cartridge's slide on by this frame's time; the
+    /// action for the machine when it ends.
+    fn slide_on(&mut self, ui: &egui::Ui) -> Option<Action> {
+        let slide = self.slide.as_mut()?;
+        let action = slide.advance(ui.input(|input| input.stable_dt));
+        if slide.moving() {
+            ui.ctx().request_repaint();
+        }
+        action
+    }
+
+    /// Slides the ROM pak at `path` into the computer's empty slot (the
+    /// app picked it after [`Action::PickCartridge`]); the port holds
+    /// `port`. Whether it started: not without a slot cartridge, nor while
+    /// the slot is taken or the cartridge slides.
+    pub fn insert_cartridge(&mut self, path: PathBuf, port: PortState) -> bool {
+        self.slide
+            .as_mut()
+            .is_some_and(|slide| slide.insert(path, port))
+    }
+
     /// Applies this frame's primary button presses and releases, in
     /// order, to the parts under them, and finds the part the pointer
-    /// hovers, showing a hand over it; what the presses did.
-    fn interact(&mut self, ui: &egui::Ui, response: &egui::Response) -> Vec<Action> {
+    /// hovers, showing a hand over it; what the presses did. The slot
+    /// cartridge counts as a part only while a click on it does something
+    /// with the port holding `port`.
+    fn interact(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        port: PortState,
+    ) -> Vec<Action> {
         let geometry = self.geometry();
         let rect = response.rect;
         let over_view = response.contains_pointer();
@@ -232,21 +289,22 @@ impl View3D {
         });
         let mut actions = Vec::new();
         for (pos, pressed) in buttons {
-            if pressed {
+            let action = if pressed {
                 let part = (over_view && rect.contains(pos))
-                    .then(|| self.part_at(&geometry, rect, pos))
+                    .then(|| self.part_at(&geometry, rect, pos, port))
                     .flatten();
-                actions.extend(self.interaction.press(part));
+                self.interaction.press(part)
             } else {
-                actions.extend(self.interaction.release());
-            }
+                self.interaction.release()
+            };
+            actions.extend(action.and_then(|action| self.cartridge_action(action, port)));
         }
         // While the camera turns, the pointer stays on the scene, not a part.
         let turning = response.dragged() && !self.interaction.holding();
         let hovered = response
             .hover_pos()
             .filter(|_| over_view && !turning)
-            .and_then(|pos| self.part_at(&geometry, rect, pos));
+            .and_then(|pos| self.part_at(&geometry, rect, pos, port));
         self.interaction.hover(hovered);
         if hovered.is_some() || self.interaction.holding() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -254,17 +312,36 @@ impl View3D {
         actions
     }
 
-    /// The part at `pos` of the view filling `rect`.
+    /// The part at `pos` of the view filling `rect`, the port holding
+    /// `port`: the slot cartridge only while it takes a click.
     fn part_at(
         &mut self,
         geometry: &super::orbit::SceneGeometry,
         rect: egui::Rect,
         pos: egui::Pos2,
+        port: PortState,
     ) -> Option<Part> {
         let orbit = self.controls.orbit();
         let ndc = to_ndc(rect, pos);
-        self.interaction
-            .part_at(geometry, orbit, rect.aspect_ratio(), ndc)
+        let part = self
+            .interaction
+            .part_at(geometry, orbit, rect.aspect_ratio(), ndc)?;
+        let clickable = self
+            .slide
+            .as_ref()
+            .is_some_and(|slide| slide.clickable(port));
+        (part != Part::Cartridge || clickable).then_some(part)
+    }
+
+    /// What `action` asks of the app once the slot cartridge had its say:
+    /// pressing it starts its slide out or asks for a pak to slide in, and
+    /// its release does nothing; any other part's action passes on.
+    fn cartridge_action(&mut self, action: Action, port: PortState) -> Option<Action> {
+        match action {
+            Action::Press(Part::Cartridge) => self.slide.as_mut()?.click(port),
+            Action::Release(Part::Cartridge) => None,
+            other => Some(other),
+        }
     }
 
     /// Forgets the held part without an action, after the app let go of
@@ -305,6 +382,16 @@ impl View3D {
     }
 }
 
+/// `spec` with the cartridge model in its free computer slot when the
+/// model is installed under `root`.
+fn with_spare_cartridge(spec: SceneSpec, root: &Path) -> SceneSpec {
+    if super::asset_installed(root, Asset::PredatorCartridge) {
+        spec.with_spare_cartridge()
+    } else {
+        spec
+    }
+}
+
 /// `pos` in `rect` as normalized device coordinates: -1 to 1, +Y up.
 fn to_ndc(rect: egui::Rect, pos: egui::Pos2) -> glam::Vec2 {
     let unit = (pos - rect.min) / rect.size();
@@ -320,3 +407,7 @@ mod tests;
 mod input_tests;
 #[cfg(test)]
 pub(crate) use input_tests::{KEY as TEST_KEY, Pointer as TestPointer};
+
+#[cfg(test)]
+#[path = "view_cartridge_test.rs"]
+mod cartridge_tests;

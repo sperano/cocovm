@@ -20,6 +20,7 @@ use eframe::egui::mutex::RwLock;
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor};
 use eframe::wgpu;
 
+use super::cartridge::Pose;
 use super::crt::CrtParams;
 use super::keys::KeyMatrix;
 use super::model_loader::SceneModels;
@@ -163,6 +164,8 @@ pub struct FrameState {
     pub keys: KeyMatrix,
     /// Whether the machine is on, its power switch drawn on.
     pub power: bool,
+    /// Where the ROM pak in the computer's slot is drawn.
+    pub cartridge: Pose,
 }
 
 impl Default for FrameState {
@@ -175,6 +178,7 @@ impl Default for FrameState {
             highlight: None,
             keys: KeyMatrix::default(),
             power: false,
+            cartridge: Pose::SEATED,
         }
     }
 }
@@ -223,6 +227,7 @@ impl CallbackTrait for SceneCallback {
             window.set_highlight(frame.highlight);
             window.set_keys(frame.keys);
             window.set_power(frame.power);
+            window.set_cartridge(frame.cartridge);
             window.prepare(device, queue, pipelines, egui_encoder, size, screen);
         }
         Vec::new()

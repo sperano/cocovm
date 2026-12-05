@@ -3,7 +3,9 @@
 //! read at a dynamic offset, and the draw list (opaque first, blended
 //! last). The transforms are written at upload; after, only the hovered
 //! part's highlight ([`GpuScene::set_highlight`]) and the transforms of
-//! the keys going up or down ([`GpuScene::set_keys`]) change.
+//! the keys going up or down ([`GpuScene::set_keys`]), the power switch
+//! ([`GpuScene::set_power`]) and the slot cartridge
+//! ([`GpuScene::set_cartridge`]) change.
 
 use eframe::wgpu;
 use std::sync::Arc;
@@ -12,6 +14,8 @@ use glam::Vec3;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 
 use super::camera::Camera;
+use super::cartridge::Pose;
+use super::cartridge_nodes::CartridgeNodes;
 use super::crt::GlowQuad;
 use super::gpu_model::GpuModel;
 use super::keys::{KeyMatrix, KeyNodes};
@@ -64,6 +68,8 @@ pub struct GpuScene {
     keys: KeyNodes,
     /// The draw nodes the power switch moves.
     switch: SwitchNodes,
+    /// The draw nodes of the ROM pak in the computer's slot.
+    cartridge: Option<CartridgeNodes>,
     pub draws: Vec<Draw>,
     /// The world-space box around the scene, for the camera framing.
     pub bounds: Option<(Vec3, Vec3)>,
@@ -114,6 +120,8 @@ impl GpuScene {
         let screen_bounds = layout::node_bounds(&models, &draw_nodes, SCREEN_NODE);
         let glow_quad = screen_bounds.map(|glass| glow_quad(&models, &draw_nodes, glass));
         let nodes = nodes_buffer(device, &node_bytes);
+        let cartridge = CartridgeNodes::build(spec, &models, &draw_nodes);
+        let pick = pick_scene(&models, &draw_nodes, cartridge.as_ref());
         Ok(GpuScene {
             materials: material_groups(device, pipelines, &models, &gpu_models),
             models: gpu_models,
@@ -123,9 +131,10 @@ impl GpuScene {
             nodes,
             stride,
             slots: draw_nodes.len(),
-            pick: Arc::new(PickScene::build(&models, &draw_nodes)),
+            pick: Arc::new(pick),
             keys: KeyNodes::build(&models, &draw_nodes),
             switch: SwitchNodes::build(&models, &draw_nodes),
+            cartridge,
             draws,
             bounds: layout::scene_bounds(&models, &draw_nodes),
             screen_bounds,
@@ -173,6 +182,26 @@ impl GpuScene {
             debug_assert!(node.slot < self.slots, "the switch's slot is a draw node's");
             let offset = node.slot as u64 * self.stride + MODEL_OFFSET;
             queue.write_buffer(&self.nodes, offset, &model_bytes(node.world(on)));
+        }
+    }
+
+    /// Draws the slot cartridge at `pose`, rewriting only its nodes'
+    /// transforms; nothing without one.
+    pub fn set_cartridge(&self, queue: &wgpu::Queue, pose: Pose) {
+        let Some(cartridge) = &self.cartridge else {
+            return;
+        };
+        for node in cartridge.iter() {
+            debug_assert!(
+                node.slot < self.slots,
+                "the cartridge's slot is a draw node's"
+            );
+            let offset = node.slot as u64 * self.stride + MODEL_OFFSET;
+            queue.write_buffer(
+                &self.nodes,
+                offset,
+                &model_bytes(cartridge.world(node, pose)),
+            );
         }
     }
 
@@ -251,6 +280,22 @@ impl GpuScene {
             (pipelines.scene(draw.key), material)
         }
     }
+}
+
+/// The picking of `draws` (the [`layout::draw_nodes`] of `models`): the
+/// slot cartridge, when there is one, is a part, and so is its slot's
+/// mouth.
+fn pick_scene(
+    models: &[&Model],
+    draws: &[DrawNode],
+    cartridge: Option<&CartridgeNodes>,
+) -> PickScene {
+    let mut pick = PickScene::build(models, draws);
+    if let Some(cartridge) = cartridge {
+        pick.assign(Part::Cartridge, &cartridge.slots());
+        pick.add_box(Part::Cartridge, cartridge.slot_box());
+    }
+    pick
 }
 
 /// The glow quad over the glass in box `glass`, in front of whatever of

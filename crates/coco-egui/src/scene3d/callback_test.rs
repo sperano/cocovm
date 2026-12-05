@@ -95,6 +95,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_
         highlight: None,
         keys: KEYS,
         power: true,
+        cartridge: Pose::Out(0.25),
     };
     let callback = window.callback(rect, frame);
     let mut encoder = device.create_command_encoder(&Default::default());
@@ -119,6 +120,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_
     assert_eq!(scene.crt_params(), crt);
     assert_eq!(scene.keys(), KEYS);
     assert!(scene.power());
+    assert_eq!(scene.cartridge(), Pose::Out(0.25));
     assert!(scene.has_room(), "the room's uniforms are on the GPU");
     drop(renderer);
     queue.submit([encoder.finish()]);

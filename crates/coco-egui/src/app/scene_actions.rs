@@ -1,25 +1,75 @@
 //! What the 3D view's pointer does to the machine
 //! ([`crate::scene3d::Action`]): a key pressed with the mouse goes down in
-//! the keyboard matrix until the button comes up, and a press on the power
-//! switch turns the machine off or on. The view never touches the machine
+//! the keyboard matrix until the button comes up, a press on the power
+//! switch turns the machine off or on, and the slot's ROM pak is ejected
+//! or inserted once it slid out or in. The view never touches the machine
 //! itself.
 
+use std::path::PathBuf;
+
+use coco_core::cart::Cart;
 use coco_core::keyboard::Pos;
 
 use crate::CocoApp;
-use crate::scene3d::{Action, Part};
+use crate::scene3d::{Action, Part, PortState};
 
 impl CocoApp {
     /// Applies the 3D view's `actions`, in order.
     pub(crate) fn apply_scene_actions(&mut self, actions: &[Action]) {
-        for &action in actions {
+        for action in actions {
             match action {
-                Action::Press(Part::Key(pos)) => self.press_scene_key(pos),
-                Action::Release(Part::Key(pos)) => self.release_scene_key(pos),
+                Action::Press(Part::Key(pos)) => self.press_scene_key(*pos),
+                Action::Release(Part::Key(pos)) => self.release_scene_key(*pos),
                 Action::Press(Part::PowerSwitch) => self.flip_power_switch(),
-                // The switch stays where the press put it.
-                Action::Release(Part::PowerSwitch) => {}
+                // The switch stays where the press put it; the view
+                // handles the cartridge's clicks itself.
+                Action::Release(Part::PowerSwitch)
+                | Action::Press(Part::Cartridge)
+                | Action::Release(Part::Cartridge) => {}
+                Action::PickCartridge => {
+                    if let Some(path) = crate::new_vm::cartridge_rom_file_dialog().pick_file() {
+                        self.slide_in_cartridge(path);
+                    }
+                }
+                Action::EjectCartridge => self.eject_scene_cartridge(),
+                Action::InsertCartridge(path) => self.insert_scene_cartridge(path.clone()),
             }
+        }
+    }
+
+    /// What the computer's own cartridge port holds, for the 3D view.
+    pub(crate) fn scene_port(&self) -> PortState {
+        match &self.machine.bus.cart {
+            Cart::Empty(_) => PortState::Empty,
+            Cart::ROMPak(_) | Cart::BankedROMPak(_) => PortState::ROMPak,
+            _ => PortState::Other,
+        }
+    }
+
+    /// Hands the ROM pak at `path`, picked for the empty slot, to the 3D
+    /// view to slide in; it is inserted when it is in.
+    pub(crate) fn slide_in_cartridge(&mut self, path: PathBuf) {
+        let port = self.scene_port();
+        if let Some(scene) = &mut self.scene_3d {
+            scene.insert_cartridge(path, port);
+        }
+    }
+
+    /// Empties the port once the slot's ROM pak slid out, if a ROM pak is
+    /// still what it holds (the control protocol may have swapped it
+    /// meanwhile). Like every cartridge swap, it power-cycles.
+    fn eject_scene_cartridge(&mut self) {
+        if self.scene_port() == PortState::ROMPak {
+            self.eject_cartridge();
+        }
+    }
+
+    /// Inserts the ROM pak at `path` once it slid in, if the port is
+    /// still empty. A file the machine refuses lands in `cart_error`, and
+    /// the view shows the slot empty again.
+    fn insert_scene_cartridge(&mut self, path: PathBuf) {
+        if self.scene_port() == PortState::Empty {
+            self.insert_cartridge(path);
         }
     }
 

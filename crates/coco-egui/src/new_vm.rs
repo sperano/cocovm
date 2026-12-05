@@ -29,7 +29,7 @@ mod known_cartridges;
 #[cfg(test)]
 pub use cartridge::CartridgeImageChoice;
 pub use cartridge::{CartridgeChoice, RS232EndpointChoice, SlotChoice};
-pub(crate) use cartridge::{pack_peripherals, seed_peripherals};
+pub(crate) use cartridge::{cartridge_rom_file_dialog, pack_peripherals, seed_peripherals};
 
 /// RAM sizes selectable per machine — the same sets
 /// [`MachineConfig::validate`] accepts (the configurations each machine

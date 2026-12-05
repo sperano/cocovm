@@ -18,11 +18,14 @@ use crate::machine_def::{
     SlotDTO,
 };
 
+mod asset;
 #[cfg(test)]
 mod asset_contract;
 mod blender;
 mod callback;
 mod camera;
+mod cartridge;
+mod cartridge_nodes;
 mod crt;
 mod crt_pipelines;
 mod crt_settings;
@@ -46,11 +49,17 @@ mod screen;
 mod switch;
 mod target;
 #[cfg(test)]
+mod test_cartridge;
+#[cfg(test)]
 mod test_glb;
 #[cfg(test)]
 mod test_scene;
 #[cfg(test)]
+pub(crate) use cartridge::Pose as TestPose;
+#[cfg(test)]
 pub(crate) use test_scene::host as test_host;
+#[cfg(test)]
+pub(crate) use test_scene::prepared_cartridge as test_prepared_cartridge;
 #[cfg(test)]
 pub(crate) use test_scene::prepared_crt_params as test_prepared_crt_params;
 #[cfg(test)]
@@ -61,7 +70,9 @@ mod unsupported;
 mod view;
 mod window;
 
+pub use asset::Asset;
 pub(crate) use callback::GpuHost;
+pub(crate) use cartridge::PortState;
 pub(crate) use crt::CrtParams;
 pub(crate) use crt_settings::window as crt_settings_window;
 pub(crate) use interact::Action;
@@ -71,62 +82,9 @@ pub use launch_check::{ASSETS_DIR_ENV, ASSETS_SUBDIR, LaunchError, assets_root, 
 pub(crate) use pick::Part;
 pub(crate) use room_style::{DEFAULT_ROOM_STYLE, RoomStyle};
 pub use unsupported::{CartridgeKind, Component, Printer, Side, Unsupported};
-pub(crate) use view::{ScreenImage, View3D};
+pub(crate) use view::{MachineState, ScreenImage, View3D};
 #[cfg(test)]
 pub(crate) use view::{TEST_KEY, TestPointer};
-
-/// A device model in the 3D asset bundle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Asset {
-    CoCo3,
-    CoCo2,
-    CM8,
-    AA121W,
-    FD502,
-    MultiPak,
-    CCR81,
-}
-
-impl Asset {
-    /// Every model the 3D asset bundle carries.
-    pub const ALL: [Asset; 7] = [
-        Asset::CoCo3,
-        Asset::CoCo2,
-        Asset::CM8,
-        Asset::AA121W,
-        Asset::FD502,
-        Asset::MultiPak,
-        Asset::CCR81,
-    ];
-
-    /// The asset's directory name in the bundle.
-    pub const fn id(self) -> &'static str {
-        match self {
-            Asset::CoCo3 => "trs80-coco3",
-            Asset::CoCo2 => "trs80-coco2",
-            Asset::CM8 => "tandy-cm8",
-            Asset::AA121W => "rca-tv-bw-AA121W",
-            Asset::FD502 => "tandy-fd502",
-            Asset::MultiPak => "tandy-multipak",
-            Asset::CCR81 => "radioshack-ccr81",
-        }
-    }
-
-    /// The model file the 3D view loads from the asset's directory: the
-    /// bundle's default variant where it ships two (the Multi-Pak's 26-3024
-    /// case and the CCR-81's silver colorway are the others).
-    pub const fn model_file(self) -> &'static str {
-        match self {
-            Asset::CoCo3 => "trs80_coco3_keys.glb",
-            Asset::CoCo2 => "trs80_coco2_keys.glb",
-            Asset::CM8 => "tandy_cm8.glb",
-            Asset::AA121W => "rca_aa121w.glb",
-            Asset::FD502 => "tandy_fd502.glb",
-            Asset::MultiPak => "tandy_multipak.glb",
-            Asset::CCR81 => "radioshack_ccr81.glb",
-        }
-    }
-}
 
 /// What a device is in the scene; a scene holds at most one of each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,10 +94,12 @@ pub enum Role {
     Drives,
     MultiPak,
     Recorder,
+    /// A ROM pak.
+    Cartridge,
 }
 
 /// A point on the floor, in glTF axes and meters: +X to the right, +Z
-/// toward the viewer. Every device faces +Z, unrotated.
+/// toward the viewer. A device on the floor faces +Z, unrotated.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FloorSpot {
     pub x: f32,
@@ -187,10 +147,46 @@ pub struct SceneSpec {
     pub mounts: Vec<Mount>,
 }
 
+impl SceneSpec {
+    /// Whether a ROM pak sits in the computer's own cartridge slot, where
+    /// it ejects and inserts (one in a Multi-Pak slot is inert).
+    pub fn slot_cartridge(&self) -> bool {
+        self.mounts
+            .iter()
+            .any(|mount| mount.plug.role == Role::Cartridge && mount.socket == COMPUTER_SLOT)
+    }
+
+    /// This scene with a ROM pak mounted in the computer's slot when the
+    /// slot is free: the cartridge a click on the empty slot slides in.
+    /// The view hides it until the machine holds a pak.
+    pub fn with_spare_cartridge(mut self) -> Self {
+        let slot_taken = self
+            .mounts
+            .iter()
+            .any(|mount| mount.socket == COMPUTER_SLOT);
+        let has_computer = self.devices.iter().any(|d| d.role == Role::Computer);
+        let has_cartridge = self.devices.iter().any(|d| d.role == Role::Cartridge);
+        if has_computer && !slot_taken && !has_cartridge {
+            let mut composer = Composer {
+                scene: self,
+                missing: Vec::new(),
+            };
+            composer.rom_pak_into(COMPUTER_SLOT);
+            self = composer.scene;
+        }
+        self
+    }
+}
+
 /// The computers' cartridge port (`trs80-coco2/ports.py`, inherited by the
 /// CoCo 3).
 pub const CARTRIDGE_SLOT_PORT: &str = "cartridge slot";
-/// The card edge of the FD-502 controller and of the Multi-Pak.
+/// The computer's own cartridge slot.
+const COMPUTER_SLOT: PortRef = PortRef {
+    role: Role::Computer,
+    port: CARTRIDGE_SLOT_PORT,
+};
+/// The card edge of the FD-502 controller, the Multi-Pak and the ROM pak.
 pub const CARTRIDGE_EDGE_PORT: &str = "cartridge edge";
 /// The Multi-Pak's sockets, slot 1 first.
 pub const MULTIPAK_SLOT_PORTS: [&str; crate::MPI_SLOT_COUNT] =
@@ -252,6 +248,8 @@ enum Occupant {
     Empty,
     FD502,
     MultiPak,
+    /// A plain or banked ROM pak: [`Asset::PredatorCartridge`].
+    ROMPak,
     Cartridge(CartridgeKind),
 }
 
@@ -292,10 +290,7 @@ impl Composer {
     }
 
     fn cartridges(&mut self, def: &MachineDef) {
-        let computer_slot = PortRef {
-            role: Role::Computer,
-            port: CARTRIDGE_SLOT_PORT,
-        };
+        let computer_slot = COMPUTER_SLOT;
         let mut free_socket = None;
         let mut has_fd502 = false;
         let mut has_multipak = false;
@@ -312,6 +307,7 @@ impl Composer {
                     (has_fd502, free_socket) = self.multipak_slots(slots);
                 }
             }
+            Occupant::ROMPak => self.rom_pak_into(computer_slot),
             Occupant::Cartridge(kind) => self.missing.push(Component::Cartridge {
                 kind,
                 mpi_slot: None,
@@ -320,8 +316,8 @@ impl Composer {
         let has_disks = def.media.disk0.is_some() || def.media.disk1.is_some();
         if !has_fd502 && has_disks {
             // Disks with no controller configured: seat one in the first
-            // free socket. With none free, a pak with no model is already
-            // listed as missing, so the composition fails anyway.
+            // free socket. With none free, there is nowhere to show one
+            // (a launch refuses disks without a controller anyway).
             let Some(socket) = free_socket else { return };
             self.controller_into(socket);
             has_fd502 = true;
@@ -344,9 +340,11 @@ impl Composer {
     }
 
     /// Seats the slot occupants; returns whether an FD-502 controller went
-    /// in, and the first empty slot.
+    /// in, and the first empty slot. The scene holds one of each model, so
+    /// a second controller or ROM pak is listed as missing.
     fn multipak_slots(&mut self, slots: &[SlotDTO]) -> (bool, Option<PortRef>) {
         let mut has_fd502 = false;
+        let mut has_rom_pak = false;
         let mut free_socket = None;
         for (index, (slot, port)) in slots.iter().zip(MULTIPAK_SLOT_PORTS).enumerate() {
             let socket = PortRef {
@@ -364,6 +362,14 @@ impl Composer {
                 }
                 Occupant::FD502 => self.missing.push(Component::Cartridge {
                     kind: CartridgeKind::ExtraFD502,
+                    mpi_slot,
+                }),
+                Occupant::ROMPak if !has_rom_pak => {
+                    self.rom_pak_into(socket);
+                    has_rom_pak = true;
+                }
+                Occupant::ROMPak => self.missing.push(Component::Cartridge {
+                    kind: CartridgeKind::ExtraROMPak,
                     mpi_slot,
                 }),
                 Occupant::Cartridge(kind) => {
@@ -384,6 +390,22 @@ impl Composer {
             },
             socket,
             carries: Some(FD502_CONTROLLER_NODE),
+        });
+    }
+
+    fn rom_pak_into(&mut self, socket: PortRef) {
+        self.push(
+            Role::Cartridge,
+            Asset::PredatorCartridge,
+            Placement::Mounted,
+        );
+        self.scene.mounts.push(Mount {
+            plug: PortRef {
+                role: Role::Cartridge,
+                port: CARTRIDGE_EDGE_PORT,
+            },
+            socket,
+            carries: None,
         });
     }
 
@@ -434,8 +456,7 @@ fn cartridge_occupant(cartridge: &CartridgeDTO) -> Occupant {
         CartridgeDTO::None => Occupant::Empty,
         CartridgeDTO::FD502 { .. } => Occupant::FD502,
         CartridgeDTO::MPI { .. } => Occupant::MultiPak,
-        CartridgeDTO::ROMPak { .. } => Occupant::Cartridge(CartridgeKind::ROMPak),
-        CartridgeDTO::BankedROMPak { .. } => Occupant::Cartridge(CartridgeKind::BankedROMPak),
+        CartridgeDTO::ROMPak { .. } | CartridgeDTO::BankedROMPak { .. } => Occupant::ROMPak,
         CartridgeDTO::GamesMaster { .. } => Occupant::Cartridge(CartridgeKind::GamesMaster),
         CartridgeDTO::RTC => Occupant::Cartridge(CartridgeKind::RTC),
         CartridgeDTO::RS232 { .. } => Occupant::Cartridge(CartridgeKind::RS232),
@@ -449,8 +470,7 @@ fn slot_occupant(slot: &SlotDTO) -> Occupant {
     match slot {
         SlotDTO::Empty => Occupant::Empty,
         SlotDTO::FD502 { .. } => Occupant::FD502,
-        SlotDTO::ROMPak { .. } => Occupant::Cartridge(CartridgeKind::ROMPak),
-        SlotDTO::BankedROMPak { .. } => Occupant::Cartridge(CartridgeKind::BankedROMPak),
+        SlotDTO::ROMPak { .. } | SlotDTO::BankedROMPak { .. } => Occupant::ROMPak,
         SlotDTO::GamesMaster { .. } => Occupant::Cartridge(CartridgeKind::GamesMaster),
         SlotDTO::RTC => Occupant::Cartridge(CartridgeKind::RTC),
         SlotDTO::RS232 { .. } => Occupant::Cartridge(CartridgeKind::RS232),

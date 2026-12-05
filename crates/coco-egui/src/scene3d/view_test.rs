@@ -51,12 +51,31 @@ fn show_on(ctx: &egui::Context, view: &mut View3D, screen: Option<ScreenImage<'_
     show_input(ctx, view, screen, egui::RawInput::default())
 }
 
+/// The machine of the view tests: off, no key down, something other
+/// than a ROM pak in its port.
+pub(super) const MACHINE: MachineState = MachineState {
+    keys: KeyMatrix::new([0; coco_core::keyboard::ROWS]),
+    power: false,
+    port: PortState::Other,
+};
+
 /// [`show_on`] with `input`'s events and time.
 pub(super) fn show_input(
     ctx: &egui::Context,
     view: &mut View3D,
     screen: Option<ScreenImage<'_>>,
     input: egui::RawInput,
+) -> Shown {
+    show_machine(ctx, view, screen, input, MACHINE)
+}
+
+/// [`show_input`] with the hardware as `machine` has it.
+pub(super) fn show_machine(
+    ctx: &egui::Context,
+    view: &mut View3D,
+    screen: Option<ScreenImage<'_>>,
+    input: egui::RawInput,
+    machine: MachineState,
 ) -> Shown {
     let input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
@@ -75,8 +94,7 @@ pub(super) fn show_input(
                     crate::scene3d::DEFAULT_ROOM_STYLE,
                     crate::scene3d::CrtParams::default(),
                     screen,
-                    crate::scene3d::KeyMatrix::default(),
-                    false,
+                    machine,
                 ))
             });
     });
