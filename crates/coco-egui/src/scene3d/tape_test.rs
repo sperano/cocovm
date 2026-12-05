@@ -120,9 +120,12 @@ fn ejecting_taps_stop_eject_opens_the_door_then_drops_the_cassette() {
     assert!(tape.moving());
     let pose = tape.advance(DOOR, TapeState::default(), Some(&TIMINGS));
     assert_eq!(pose.door, DOOR);
+    assert!(!pose.eject_tap, "the tap ends as the door opens fully");
     assert_eq!(pose.keys, [0.0; KEYS]);
     assert!(!pose.cassette, "taken out once the door is open");
     assert!(!tape.moving());
+    let pose = advance(&mut tape, TapeState::default());
+    assert!(!pose.eject_tap, "the open door taps nothing");
 }
 
 #[test]

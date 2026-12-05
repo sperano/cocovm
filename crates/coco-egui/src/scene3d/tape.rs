@@ -157,12 +157,11 @@ fn approach(value: f32, target: f32, step: f32) -> f32 {
 }
 
 /// Swings the door `step` seconds of its clip toward `target`; the first
-/// frame puts it there with no tap.
+/// frame puts it there with no tap, and the tap ends once the door is there.
 fn swing_door(drawn: &mut Drawn, target: f32, step: f32, first: bool) {
-    if drawn.door != target {
-        drawn.opening = !first && drawn.door < target;
-    }
+    let opening = !first && drawn.door < target;
     drawn.door = approach(drawn.door, target, step);
+    drawn.opening = opening && drawn.door != target;
 }
 
 /// Winds the counter `step` seconds toward the head at `position`; it
