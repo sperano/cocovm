@@ -280,12 +280,16 @@ pub(super) type Gpu = (
 /// Puts the harness's window in 3D on a noop GPU host, which it returns:
 /// the view draws its scene callback, as the manager opens it.
 pub(super) fn open_3d(harness: &mut AppHarness) -> Gpu {
+    open_3d_of(harness, &sample_entry("crt", "CRT").def)
+}
+
+/// [`open_3d`] on the 3D view of `def`.
+pub(super) fn open_3d_of(harness: &mut AppHarness, def: &crate::machine_def::MachineDef) -> Gpu {
     let gpu = crate::scene3d::test_host();
-    let def = sample_entry("crt", "CRT").def;
     let ctx = harness.ctx.clone();
     let root = std::path::Path::new(NO_MODELS);
     let view =
-        crate::scene3d::View3D::open(&def, Some(root), Some(&gpu.0), &ctx, egui::ViewportId::ROOT);
+        crate::scene3d::View3D::open(def, Some(root), Some(&gpu.0), &ctx, egui::ViewportId::ROOT);
     harness.state_mut().view_3d = true;
     harness.state_mut().scene_3d = Some(view);
     harness.step();

@@ -6,7 +6,10 @@
 //! nearest surface wins, so a key behind the display stays hidden. Each
 //! node knows the [`Part`] it belongs to, found by walking up from it to
 //! the first node the asset contract names: a `key_<NAME>` with its
-//! matrix extras, or the computer's power switch.
+//! matrix extras, or the computer's power switch. The ROM pak in the
+//! computer's slot is a part as a whole device ([`PickScene::assign`]),
+//! and so is a box over the slot's mouth ([`PickScene::add_box`]), which
+//! has no mesh of its own to click.
 
 use coco_core::keyboard::{COLS, Pos, ROWS};
 use glam::Vec3;
@@ -28,6 +31,8 @@ pub enum Part {
     Key(Pos),
     /// The computer's power switch ([`POWER_SWITCH_NODE`]).
     PowerSwitch,
+    /// The ROM pak in the computer's cartridge slot, or the slot itself.
+    Cartridge,
 }
 
 impl Part {
@@ -70,9 +75,9 @@ fn own_part(model: &Model, index: usize) -> Option<Part> {
 /// One mesh node's triangles in world space.
 #[derive(Debug, Clone, PartialEq)]
 struct PickNode {
-    /// The node's slot in the renderer's node buffer: its index among
-    /// the draw nodes.
-    slot: usize,
+    /// The node's slot in the renderer's node buffer (its index among
+    /// the draw nodes); `None` for a box that draws nothing.
+    slot: Option<usize>,
     part: Option<Part>,
     /// Low and high corners around `triangles`.
     bounds: (Vec3, Vec3),
@@ -127,7 +132,27 @@ impl PickScene {
         self.nodes
             .iter()
             .filter(move |node| node.part == Some(part))
-            .map(|node| node.slot)
+            .filter_map(|node| node.slot)
+    }
+
+    /// Makes the nodes at node-buffer `slots` part of `part`, whatever
+    /// part they were.
+    pub fn assign(&mut self, part: Part, slots: &[usize]) {
+        let nodes = self.nodes.iter_mut();
+        for node in nodes.filter(|node| node.slot.is_some_and(|slot| slots.contains(&slot))) {
+            node.part = Some(part);
+        }
+    }
+
+    /// Adds the box `(low, high)` as a surface of `part` that draws
+    /// nothing, so nothing lights up over it.
+    pub fn add_box(&mut self, part: Part, bounds: (Vec3, Vec3)) {
+        self.nodes.push(PickNode {
+            slot: None,
+            part: Some(part),
+            bounds,
+            triangles: box_triangles(bounds),
+        });
     }
 }
 
@@ -156,11 +181,40 @@ fn pick_node(model: &Model, draw: &DrawNode, slot: usize) -> Option<PickNode> {
             (low.min(point), high.max(point))
         });
     Some(PickNode {
-        slot,
+        slot: Some(slot),
         part: Part::of(model, draw.node),
         bounds,
         triangles,
     })
+}
+
+/// The twelve triangles of the box `(low, high)`'s six faces.
+fn box_triangles((low, high): (Vec3, Vec3)) -> Vec<[Vec3; 3]> {
+    let corner = |index: usize| {
+        Vec3::select(
+            glam::BVec3::new(index & 1 != 0, index & 2 != 0, index & 4 != 0),
+            high,
+            low,
+        )
+    };
+    // Each face by its corners' indices (bit 0: X high, 1: Y, 2: Z).
+    const FACES: [[usize; 4]; 6] = [
+        [0, 2, 6, 4],
+        [1, 3, 7, 5],
+        [0, 1, 5, 4],
+        [2, 3, 7, 6],
+        [0, 1, 3, 2],
+        [4, 5, 7, 6],
+    ];
+    FACES
+        .iter()
+        .flat_map(|&[a, b, c, d]| {
+            [
+                [corner(a), corner(b), corner(c)],
+                [corner(a), corner(c), corner(d)],
+            ]
+        })
+        .collect()
 }
 
 /// How far along the ray from `origin` along `direction` it enters the

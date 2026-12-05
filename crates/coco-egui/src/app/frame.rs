@@ -274,6 +274,7 @@ impl CocoApp {
     /// else the letterboxed 4:3 framebuffer texture. Requires
     /// [`Self::step_emulation`] to have already run this frame.
     pub(crate) fn draw_display(&mut self, ui: &mut egui::Ui) {
+        let port = self.scene_port();
         let rect = match &mut self.scene_3d {
             Some(scene) => {
                 let screen = self
@@ -284,9 +285,12 @@ impl CocoApp {
                         uv: crate::display::texture_uv(self.display, self.tv),
                         options: crate::display::texture_options(self.display),
                     });
-                let keys = crate::scene3d::KeyMatrix::new(self.machine.bus.keyboard.rows());
-                let power = self.running;
-                let shown = scene.show(ui, self.room_style, self.crt_params, screen, keys, power);
+                let machine = crate::scene3d::MachineState {
+                    keys: crate::scene3d::KeyMatrix::new(self.machine.bus.keyboard.rows()),
+                    power: self.running,
+                    port,
+                };
+                let shown = scene.show(ui, self.room_style, self.crt_params, screen, machine);
                 self.apply_scene_actions(&shown.actions);
                 shown.rect
             }

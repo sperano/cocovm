@@ -210,36 +210,67 @@ fn disks_with_an_fd502less_multipak_seat_the_controller_in_its_first_empty_slot(
 fn every_unmodeled_pak_in_the_multipak_is_listed_with_its_slot() {
     let def = coco3_rgb(
         "[peripherals.cartridge]\nkind = \"mpi\"\nslots = [\
-         { kind = \"fd502\" }, { kind = \"rompak\", path = \"a.ccc\" }, { kind = \"fd502\" }, \
-         { kind = \"ssc\" }]",
+         { kind = \"rompak\", path = \"a.ccc\" }, { kind = \"banked_rompak\", path = \"b.ccc\" }, \
+         { kind = \"fd502\" }, { kind = \"fd502\" }]",
     );
     assert_eq!(
         unsupported(&def),
         [
             Component::Cartridge {
-                kind: CartridgeKind::ROMPak,
+                kind: CartridgeKind::ExtraROMPak,
                 mpi_slot: Some(2),
             },
             Component::Cartridge {
                 kind: CartridgeKind::ExtraFD502,
-                mpi_slot: Some(3),
-            },
-            Component::Cartridge {
-                kind: CartridgeKind::SoundSpeech,
                 mpi_slot: Some(4),
             },
         ]
     );
 }
 
+fn rom_pak_into(socket: PortRef) -> Mount {
+    Mount {
+        plug: port(Role::Cartridge, "cartridge edge"),
+        socket,
+        carries: None,
+    }
+}
+
+const ROM_PAK: Device = Device {
+    role: Role::Cartridge,
+    asset: Asset::PredatorCartridge,
+    placement: Placement::Mounted,
+};
+
 #[test]
-fn each_pak_kind_in_the_computer_slot_is_unsupported() {
+fn a_plain_or_banked_rom_pak_mounts_the_cartridge_in_the_computer_slot() {
+    for kind in ["rompak", "banked_rompak"] {
+        let def = coco3_rgb(&format!(
+            "[peripherals.cartridge]\nkind = \"{kind}\"\npath = \"a.ccc\""
+        ));
+        let scene = compose(&def).unwrap();
+        assert_eq!(scene.devices[2..], [ROM_PAK], "{kind}");
+        assert_eq!(scene.mounts, [rom_pak_into(COMPUTER_SLOT)], "{kind}");
+    }
+}
+
+#[test]
+fn a_rom_pak_in_the_multipak_mounts_in_its_slot() {
+    let def = coco3_rgb(
+        "[peripherals.cartridge]\nkind = \"mpi\"\nslots = [{ kind = \"empty\" }, \
+         { kind = \"empty\" }, { kind = \"banked_rompak\", path = \"a.ccc\" }, { kind = \"empty\" }]",
+    );
+    let scene = compose(&def).unwrap();
+    assert_eq!(scene.devices[3..], [ROM_PAK]);
+    assert_eq!(
+        scene.mounts[1..],
+        [rom_pak_into(port(Role::MultiPak, "slot 3"))]
+    );
+}
+
+#[test]
+fn each_unmodeled_pak_kind_in_the_computer_slot_is_unsupported() {
     let cases = [
-        ("kind = \"rompak\"\npath = \"a.ccc\"", CartridgeKind::ROMPak),
-        (
-            "kind = \"banked_rompak\"\npath = \"a.ccc\"",
-            CartridgeKind::BankedROMPak,
-        ),
         (
             "kind = \"gmc\"\npath = \"a.ccc\"",
             CartridgeKind::GamesMaster,
@@ -264,12 +295,8 @@ fn each_pak_kind_in_the_computer_slot_is_unsupported() {
 }
 
 #[test]
-fn each_multipak_slot_pak_kind_is_unsupported() {
+fn each_unmodeled_multipak_slot_pak_kind_is_unsupported() {
     let cases = [
-        (
-            "kind = \"banked_rompak\", path = \"a.ccc\"",
-            CartridgeKind::BankedROMPak,
-        ),
         (
             "kind = \"gmc\", path = \"a.ccc\"",
             CartridgeKind::GamesMaster,
@@ -329,11 +356,11 @@ fn serial_file_capture_adds_nothing() {
 fn unsupported_lists_every_component_in_its_message() {
     let def = def(
         "variant = \"coco1\"",
-        "[ui]\njoy_right = \"gamepad\"\n[peripherals.cartridge]\nkind = \"rompak\"\npath = \"a\"",
+        "[ui]\njoy_right = \"gamepad\"\n[peripherals.cartridge]\nkind = \"orch90\"",
     );
     assert_eq!(
         compose(&def).unwrap_err().to_string(),
-        "the 3D view has no model for: CoCo 1, ROM Pak, right joystick"
+        "the 3D view has no model for: CoCo 1, Orchestra-90/CC, right joystick"
     );
 }
 
@@ -343,17 +370,10 @@ fn component_labels() {
         (Component::CompositeMonitor, "composite monitor"),
         (
             Component::Cartridge {
-                kind: CartridgeKind::ROMPak,
-                mpi_slot: None,
+                kind: CartridgeKind::ExtraROMPak,
+                mpi_slot: Some(2),
             },
-            "ROM Pak",
-        ),
-        (
-            Component::Cartridge {
-                kind: CartridgeKind::BankedROMPak,
-                mpi_slot: None,
-            },
-            "banked ROM Pak",
+            "second ROM Pak in Multi-Pak slot 2",
         ),
         (
             Component::Cartridge {
@@ -433,8 +453,40 @@ fn asset_ids_match_the_bundle_directories() {
         (Asset::FD502, "tandy-fd502"),
         (Asset::MultiPak, "tandy-multipak"),
         (Asset::CCR81, "radioshack-ccr81"),
+        (Asset::PredatorCartridge, "predator-cartridge"),
     ];
     for (asset, id) in cases {
         assert_eq!(asset.id(), id);
     }
+}
+
+#[test]
+fn a_free_slot_gets_a_spare_cartridge() {
+    let scene = compose(&coco3_rgb("")).unwrap().with_spare_cartridge();
+    assert_eq!(scene.devices[2..], [ROM_PAK]);
+    assert_eq!(scene.mounts, [rom_pak_into(COMPUTER_SLOT)]);
+    assert!(scene.slot_cartridge());
+}
+
+#[test]
+fn a_taken_slot_gets_no_spare_cartridge() {
+    for cartridge in [
+        "[peripherals.cartridge]\nkind = \"rompak\"\npath = \"a.ccc\"",
+        "[peripherals.cartridge]\nkind = \"fd502\"",
+        MPI_WITH_FD502_IN_SLOT_4,
+    ] {
+        let scene = compose(&coco3_rgb(cartridge)).unwrap();
+        assert_eq!(scene.clone().with_spare_cartridge(), scene, "{cartridge}");
+    }
+}
+
+#[test]
+fn a_rom_pak_in_the_multipak_is_not_the_slot_cartridge() {
+    let def = coco3_rgb(
+        "[peripherals.cartridge]\nkind = \"mpi\"\nslots = [{ kind = \"rompak\", path = \"a\" }, \
+         { kind = \"empty\" }, { kind = \"empty\" }, { kind = \"empty\" }]",
+    );
+    let scene = compose(&def).unwrap();
+    assert!(!scene.slot_cartridge());
+    assert!(!compose(&coco3_rgb("")).unwrap().slot_cartridge());
 }

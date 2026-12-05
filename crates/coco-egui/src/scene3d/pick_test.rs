@@ -202,3 +202,48 @@ fn undrawn_and_out_of_range_triangles_are_not_picked() {
     assert_eq!(scene, PickScene::default());
     assert_eq!(scene.pick(Vec3::new(0.2, 0.3, 5.0), Vec3::NEG_Z), None);
 }
+
+#[test]
+fn assigned_nodes_become_the_part_and_light_up_with_it() {
+    let front = Vec3::new(0.2, 0.3, 5.0);
+    let mut body = scene(&body_and_key(0.5));
+    body.assign(Part::Cartridge, &[0]);
+    // The key still stands in front of the body.
+    assert_eq!(body.pick(front, Vec3::NEG_Z), Some(Part::Key((0, 1))));
+    assert_eq!(body.slots(Part::Cartridge).collect::<Vec<_>>(), [0]);
+    let mut both = body.clone();
+    both.assign(Part::Cartridge, &[1]);
+    assert_eq!(both.pick(front, Vec3::NEG_Z), Some(Part::Cartridge));
+    assert_eq!(both.slots(Part::Cartridge).collect::<Vec<_>>(), [0, 1]);
+    assert_eq!(both.slots(Part::Key((0, 1))).count(), 0);
+}
+
+#[test]
+fn an_added_box_is_picked_on_every_face_and_lights_nothing() {
+    let mut scene = PickScene::default();
+    let bounds = (Vec3::new(1.0, 2.0, 3.0), Vec3::new(2.0, 4.0, 6.0));
+    scene.add_box(Part::Cartridge, bounds);
+    let center = (bounds.0 + bounds.1) / 2.0;
+    for axis in [
+        Vec3::X,
+        Vec3::Y,
+        Vec3::Z,
+        Vec3::NEG_X,
+        Vec3::NEG_Y,
+        Vec3::NEG_Z,
+    ] {
+        let origin = center + axis * 10.0;
+        assert_eq!(scene.pick(origin, -axis), Some(Part::Cartridge), "{axis}");
+    }
+    assert_eq!(scene.pick(Vec3::new(2.5, 3.0, 10.0), Vec3::NEG_Z), None);
+    assert_eq!(scene.slots(Part::Cartridge).count(), 0);
+}
+
+#[test]
+fn an_added_box_in_front_of_a_part_hides_it() {
+    let mut scene = scene(&body_and_key(0.5));
+    let in_front = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 1.0, 1.5));
+    scene.add_box(Part::Cartridge, in_front);
+    let part = scene.pick(Vec3::new(0.2, 0.3, 5.0), Vec3::NEG_Z);
+    assert_eq!(part, Some(Part::Cartridge));
+}

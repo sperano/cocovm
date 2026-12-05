@@ -163,7 +163,7 @@ pub(super) const COCOMAX_LABEL: &str = "CoCo Max Hi-Res Input Module";
 const ROM_EXTENSIONS: &[&str] = &["rom", "ccc", "bin"];
 
 /// The unified cartridge ROM combo entry's file dialog.
-pub(super) fn cartridge_rom_file_dialog() -> rfd::FileDialog {
+pub(crate) fn cartridge_rom_file_dialog() -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter("Cartridge ROM", ROM_EXTENSIONS)
 }
 

@@ -2,7 +2,7 @@ use coco_core::keyboard::{self as kbd, Pos};
 use eframe::egui;
 
 use crate::rom_load::load_default_rom;
-use crate::scene3d::{Action, Part, TEST_KEY, TestPointer};
+use crate::scene3d::{Action, Part, PortState, TEST_KEY, TestPointer};
 use crate::{AppParams, CocoApp, MachineConfig};
 
 fn test_app() -> CocoApp {
@@ -161,4 +161,84 @@ fn the_power_switch_leaves_a_suspended_machine_alone() {
     app.apply_scene_actions(&[Action::Press(Part::PowerSwitch)]);
     assert!(!app.is_running());
     assert_eq!(app.peek_bytes(MARK_ADDR, 1)[0], MARK);
+}
+
+/// A 2K ROM pak image in a scratch directory named `name`.
+fn rom_pak(name: &str) -> (crate::machine_def::tests::TempDir, std::path::PathBuf) {
+    /// A ROM pak's smallest common size.
+    const ROM_PAK_LEN: usize = 2048;
+    let dir = crate::machine_def::tests::TempDir::new(name);
+    let path = dir.path().join("game.ccc");
+    std::fs::write(&path, vec![0x39u8; ROM_PAK_LEN]).unwrap();
+    (dir, path)
+}
+
+#[test]
+fn the_scene_port_reads_what_the_machine_s_port_holds() {
+    let mut app = test_app();
+    assert_eq!(app.scene_port(), PortState::Empty);
+    let (_dir, path) = rom_pak("scene-port");
+    app.insert_cartridge(path);
+    assert_eq!(app.scene_port(), PortState::ROMPak);
+    app.insert_multipak();
+    assert_eq!(app.scene_port(), PortState::Other);
+}
+
+#[test]
+fn a_slid_in_pak_is_inserted_into_the_empty_port() {
+    let mut app = test_app();
+    let (_dir, path) = rom_pak("scene-insert");
+    app.apply_scene_actions(&[Action::InsertCartridge(path.clone())]);
+    assert_eq!(app.scene_port(), PortState::ROMPak);
+    assert_eq!(app.cart_path, Some(path));
+}
+
+#[test]
+fn a_slid_in_pak_leaves_a_port_filled_meanwhile_alone() {
+    let mut app = test_app();
+    app.insert_multipak();
+    let (_dir, path) = rom_pak("scene-insert-taken");
+    app.apply_scene_actions(&[Action::InsertCartridge(path)]);
+    assert_eq!(app.scene_port(), PortState::Other);
+    assert_eq!(app.cart_path, None);
+}
+
+#[test]
+fn a_refused_pak_reports_and_leaves_the_port_empty() {
+    let mut app = test_app();
+    let (dir, _) = rom_pak("scene-insert-refused");
+    let missing = dir.path().join("missing.ccc");
+    app.apply_scene_actions(&[Action::InsertCartridge(missing.clone())]);
+    assert_eq!(app.scene_port(), PortState::Empty);
+    let error = app.cart_error.clone().expect("the failed load is reported");
+    assert!(
+        error.starts_with(&format!("could not read {}", missing.display())),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_slid_out_pak_is_ejected() {
+    let mut app = test_app();
+    let (_dir, path) = rom_pak("scene-eject");
+    app.insert_cartridge(path);
+    app.apply_scene_actions(&[Action::EjectCartridge]);
+    assert_eq!(app.scene_port(), PortState::Empty);
+    assert_eq!(app.cart_path, None);
+}
+
+#[test]
+fn a_slid_out_pak_leaves_a_port_swapped_meanwhile_alone() {
+    let mut app = test_app();
+    app.insert_multipak();
+    app.apply_scene_actions(&[Action::EjectCartridge]);
+    assert_eq!(app.scene_port(), PortState::Other);
+}
+
+#[test]
+fn a_pak_picked_without_a_3d_view_goes_nowhere() {
+    let mut app = test_app();
+    let (_dir, path) = rom_pak("scene-pick-flat");
+    app.slide_in_cartridge(path);
+    assert_eq!(app.scene_port(), PortState::Empty);
 }

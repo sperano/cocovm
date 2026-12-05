@@ -29,8 +29,6 @@ pub enum Printer {
 /// A cartridge with no 3D model yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CartridgeKind {
-    ROMPak,
-    BankedROMPak,
     GamesMaster,
     RTC,
     RS232,
@@ -39,13 +37,13 @@ pub enum CartridgeKind {
     CoCoMax,
     /// An FD-502 controller beyond the first: the FD-502 model has one.
     ExtraFD502,
+    /// A ROM pak beyond the first: the scene holds one cartridge model.
+    ExtraROMPak,
 }
 
 impl CartridgeKind {
     const fn label(self) -> &'static str {
         match self {
-            CartridgeKind::ROMPak => "ROM Pak",
-            CartridgeKind::BankedROMPak => "banked ROM Pak",
             CartridgeKind::GamesMaster => "Games Master Cartridge",
             CartridgeKind::RTC => "Disto 4-N-1 RTC",
             CartridgeKind::RS232 => "Deluxe RS-232 Pak",
@@ -53,6 +51,7 @@ impl CartridgeKind {
             CartridgeKind::SoundSpeech => "Sound/Speech Cartridge",
             CartridgeKind::CoCoMax => "CoCo Max Hi-Res Input Module",
             CartridgeKind::ExtraFD502 => "second FD-502 controller",
+            CartridgeKind::ExtraROMPak => "second ROM Pak",
         }
     }
 }

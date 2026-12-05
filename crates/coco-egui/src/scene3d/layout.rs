@@ -1,15 +1,36 @@
 //! Where each device of a [`SceneSpec`] sits once its model is loaded: the
 //! free-standing devices on their floor spots, the rest plug-to-socket
-//! through the `Port | …` empties named by the scene's [`Mount`]s. Every
-//! device faces +Z unrotated (`super::FloorSpot`), so a mount is a
-//! translation that brings the plug's origin onto the socket's.
+//! through the `Port | …` empties named by the scene's [`Mount`]s. A mount
+//! seats the plug as the assets' `desk-scene/devices.py` `mount` does:
+//! facing the socket, upright, its `insert_depth_mm` past the socket's
+//! face. A floor device faces +Z unrotated (`super::FloorSpot`); a mounted
+//! one turns as its plug must (a cartridge lies flat in the computer's
+//! side slot and stands upright in a Multi-Pak slot).
 
 use std::fmt;
 
 use glam::{Mat4, Vec3};
+use serde_json::Value;
 
+use super::blender::{M_SUFFIX, local_axis};
 use super::model::Model;
 use super::{Asset, Placement, PortRef, Role, SceneSpec};
+
+/// Stem of a plug port's extra holding how far it goes past the socket's
+/// face; the modeler writes it in millimeters (`insert_depth_mm`).
+pub const INSERT_DEPTH_STEM: &str = "insert_depth";
+/// A port's out axis, along the cable, in its Blender local frame: a
+/// plug's points the way it goes in, a socket's out of its face.
+const PORT_OUT_AXIS: Vec3 = Vec3::Z;
+/// A half turn about the port's Blender local Y (glTF local Z): the
+/// plug's out axis then opposes the socket's while both stay upright
+/// (`devices.py`'s `FLIP_ABOUT_Y`). A diagonal matrix, so it is exact.
+const FACE_THE_SOCKET: Mat4 = Mat4::from_cols(
+    glam::Vec4::NEG_X,
+    glam::Vec4::NEG_Y,
+    glam::Vec4::Z,
+    glam::Vec4::W,
+);
 
 /// One device's place in the world.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -21,11 +42,12 @@ pub struct Placed {
     pub carried: Option<Carried>,
 }
 
-/// A node, and everything under it, moved by `offset` in world space.
+/// A node, and everything under it, moved by `transform` in world space
+/// (applied after the device root).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Carried {
     pub node: usize,
-    pub offset: Vec3,
+    pub transform: Mat4,
 }
 
 /// Why a scene's models cannot be laid out.
@@ -72,19 +94,21 @@ pub fn place(spec: &SceneSpec, models: &[&Model]) -> Result<Vec<Placed>, LayoutE
         .collect();
     let mut carried = vec![None; spec.devices.len()];
     for mount in &spec.mounts {
-        let socket_at = port_position(spec, models, &roots, mount.socket)?;
+        let socket = port_world(spec, models, &roots, mount.socket)?;
         let plug = device_index(spec, mount.plug.role)?;
-        let plug_local = port_local(spec, models, plug, mount.plug.port)?;
+        let plug_node = port_node(spec, models, plug, mount.plug.port)?;
+        let plug_local = models[plug].world(plug_node);
+        let seated = seat(socket, insert_depth(models[plug], plug_node));
         match mount.carries {
-            None => roots[plug] = Some(Mat4::from_translation(socket_at - plug_local)),
+            None => roots[plug] = Some(seated * plug_local.inverse()),
             Some(name) => {
                 let asset = spec.devices[plug].asset;
                 let node = models[plug]
                     .node(name)
                     .ok_or(LayoutError::NoNode { asset, node: name })?;
                 let root = roots[plug].ok_or(LayoutError::Unplaced(mount.plug.role))?;
-                let offset = socket_at - root.transform_point3(plug_local);
-                carried[plug] = Some(Carried { node, offset });
+                let transform = seated * (root * plug_local).inverse();
+                carried[plug] = Some(Carried { node, transform });
             }
         }
     }
@@ -106,33 +130,61 @@ fn device_index(spec: &SceneSpec, role: Role) -> Result<usize, LayoutError> {
         .ok_or(LayoutError::NoDevice(role))
 }
 
-/// The origin of `port` on `device`'s model, in the model's root space.
-fn port_local(
+/// The `Port | …` node of `port` on `device`'s model.
+fn port_node(
     spec: &SceneSpec,
     models: &[&Model],
     device: usize,
     port: &'static str,
-) -> Result<Vec3, LayoutError> {
-    let model = models[device];
-    let node = model.port(port).ok_or(LayoutError::NoPort {
+) -> Result<usize, LayoutError> {
+    models[device].port(port).ok_or(LayoutError::NoPort {
         asset: spec.devices[device].asset,
         port,
-    })?;
-    Ok(model.world(node).transform_point3(Vec3::ZERO))
+    })
 }
 
-/// The world position of the socket's port; its device must already be
-/// placed.
-fn port_position(
+/// The socket port's world transform; its device must already be placed.
+fn port_world(
     spec: &SceneSpec,
     models: &[&Model],
     roots: &[Option<Mat4>],
     socket: PortRef,
-) -> Result<Vec3, LayoutError> {
+) -> Result<Mat4, LayoutError> {
     let device = device_index(spec, socket.role)?;
     let root = roots[device].ok_or(LayoutError::Unplaced(socket.role))?;
-    let local = port_local(spec, models, device, socket.port)?;
-    Ok(root.transform_point3(local))
+    let node = port_node(spec, models, device, socket.port)?;
+    Ok(root * models[device].world(node))
+}
+
+/// How far plug port `node` goes past the socket's face, in meters: its
+/// `insert_depth_m` extra, 0 when absent or not a finite number.
+pub fn insert_depth(model: &Model, node: usize) -> f32 {
+    let key = format!("{INSERT_DEPTH_STEM}{M_SUFFIX}");
+    model.nodes[node]
+        .extras
+        .get(&key)
+        .and_then(Value::as_f64)
+        // Checked after the narrowing: a finite f64 past `f32::MAX` turns
+        // infinite.
+        .map(|depth| depth as f32)
+        .filter(|depth| depth.is_finite())
+        .unwrap_or(0.0)
+}
+
+/// The world transform a plug's port takes when seated `depth` deep in
+/// the socket whose port's world transform is `socket`: turned to face
+/// it, any scale dropped, and moved in along the socket's out axis.
+pub fn seat(socket: Mat4, depth: f32) -> Mat4 {
+    let (_, rotation, origin) = socket.to_scale_rotation_translation();
+    let inward = rotation * local_axis(PORT_OUT_AXIS) * -depth;
+    Mat4::from_rotation_translation(rotation, origin + inward) * FACE_THE_SOCKET
+}
+
+/// The world direction a seated plug leaves its socket by: the socket
+/// port's out axis under `socket`, its world transform.
+pub fn out_of(socket: Mat4) -> Vec3 {
+    let (_, rotation, _) = socket.to_scale_rotation_translation();
+    rotation * local_axis(PORT_OUT_AXIS)
 }
 
 /// One node with a mesh, and where it is drawn.
@@ -149,7 +201,7 @@ pub struct DrawNode {
 }
 
 /// Every mesh node of every model, with its world transform: the device
-/// root, then the carried offset for the nodes under a carried node.
+/// root, then the carried transform for the nodes under a carried node.
 pub fn draw_nodes(models: &[&Model], placed: &[Placed]) -> Vec<DrawNode> {
     let mut draws = Vec::new();
     for (index, (model, placed)) in models.iter().zip(placed).enumerate() {
@@ -159,7 +211,7 @@ pub fn draw_nodes(models: &[&Model], placed: &[Placed]) -> Vec<DrawNode> {
             if let Some(carried) = placed.carried
                 && is_under(model, node_index, carried.node)
             {
-                world = Mat4::from_translation(carried.offset) * world;
+                world = carried.transform * world;
             }
             draws.push(DrawNode {
                 model: index,
@@ -174,7 +226,7 @@ pub fn draw_nodes(models: &[&Model], placed: &[Placed]) -> Vec<DrawNode> {
 }
 
 /// Whether `node` is `ancestor` or lies under it.
-fn is_under(model: &Model, node: usize, ancestor: usize) -> bool {
+pub fn is_under(model: &Model, node: usize, ancestor: usize) -> bool {
     let mut current = Some(node);
     while let Some(index) = current {
         if index == ancestor {

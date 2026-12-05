@@ -17,7 +17,7 @@ use super::{
 };
 
 /// Every asset the scene composes, to map a bundle directory back to one.
-pub const ASSETS: [Asset; 7] = [
+pub const ASSETS: [Asset; 8] = [
     Asset::CoCo3,
     Asset::CoCo2,
     Asset::CM8,
@@ -25,6 +25,7 @@ pub const ASSETS: [Asset; 7] = [
     Asset::FD502,
     Asset::MultiPak,
     Asset::CCR81,
+    Asset::PredatorCartridge,
 ];
 
 pub use super::SCREEN_NODE;
@@ -272,7 +273,7 @@ fn check_ports(document: &Document, breaches: &mut Vec<Breach>) -> BTreeSet<Stri
 pub fn composed_ports(asset: Option<Asset>) -> Vec<&'static str> {
     match asset {
         Some(Asset::CoCo3 | Asset::CoCo2) => vec![CARTRIDGE_SLOT_PORT],
-        Some(Asset::FD502) => vec![CARTRIDGE_EDGE_PORT],
+        Some(Asset::FD502 | Asset::PredatorCartridge) => vec![CARTRIDGE_EDGE_PORT],
         Some(Asset::MultiPak) => std::iter::once(CARTRIDGE_EDGE_PORT)
             .chain(MULTIPAK_SLOT_PORTS)
             .collect(),

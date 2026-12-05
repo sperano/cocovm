@@ -13,7 +13,7 @@
 use eframe::egui;
 
 use crate::machine_def::MachineDef;
-use crate::scene3d::{LaunchError, check_launch};
+use crate::scene3d::{Asset, LaunchError, check_launch};
 
 use super::ManagerApp;
 use super::assets_3d::Retry;
@@ -123,10 +123,16 @@ impl ManagerApp {
     }
 
     /// Reports `refused`: a refusal for missing models only offers the 3D
-    /// bundle (`manager/assets_3d.rs`) when there is one to offer; any other
-    /// goes to the error dialog.
+    /// bundle (`manager/assets_3d.rs`) when there is one to offer and it
+    /// carries one of them (it has no ROM pak model); any other goes to the
+    /// error dialog.
     fn refuse_view_3d(&mut self, refused: View3DError) {
-        if matches!(refused.error, LaunchError::MissingAssets { .. })
+        let bundle_helps = matches!(
+            &refused.error,
+            LaunchError::MissingAssets { assets, .. }
+                if assets.iter().any(|asset| Asset::ALL.contains(asset))
+        );
+        if bundle_helps
             && self.offer_3d_download(Retry {
                 slug: refused.slug.clone(),
                 name: refused.name.clone(),

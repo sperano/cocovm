@@ -111,7 +111,7 @@ fn key_node(model: &Model, draw: &DrawNode, slot: usize) -> Option<KeyNode> {
         .map_or(Mat4::IDENTITY, |parent| model.world(parent));
     // A move in the key's parent space is the same move of everything
     // under the key; in world space it goes through the device root
-    // too (a carried offset is a translation, so it changes nothing).
+    // too (keys are never under a carried sub-assembly).
     let offset = (draw.root * parent).transform_vector3(Vec3::NEG_Y * travel);
     Some(KeyNode {
         pos,

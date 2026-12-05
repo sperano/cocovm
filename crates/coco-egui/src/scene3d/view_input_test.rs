@@ -4,7 +4,8 @@
 use eframe::egui;
 
 use super::View3D;
-use super::tests::{SETTLE_PASSES, Shown, coco3, no_models, open, show_input};
+use super::tests::{MACHINE, SETTLE_PASSES, Shown, coco3, no_models, open, show_machine};
+use super::{MachineDef, MachineState};
 use crate::scene3d::callback::GpuHost;
 use crate::scene3d::interact::Action;
 use crate::scene3d::orbit::{Orbit, RADIANS_PER_POINT, SceneGeometry, ZOOM_PER_POINT};
@@ -19,39 +20,53 @@ pub(crate) struct Pointer {
     ctx: egui::Context,
     /// Movable out and back in, so a test can hand it to the app.
     pub(crate) view: View3D,
+    /// The hardware each frame shows.
+    pub(super) machine: MachineState,
     time: f64,
     _host: GpuHost,
 }
 
 impl Pointer {
     fn new(geometry: SceneGeometry) -> Self {
+        Self::opened(&coco3(), geometry)
+    }
+
+    /// A loading view of `def`, its geometry `geometry`.
+    pub(super) fn opened(def: &MachineDef, geometry: SceneGeometry) -> Self {
         let (host, _, _) = host();
-        let view = open(&coco3(), Some(no_models()), Some(&host));
+        let view = open(def, Some(no_models()), Some(&host));
         publish(&host, &view, geometry);
         Pointer {
             ctx: egui::Context::default(),
             view,
+            machine: MACHINE,
             time: 0.0,
             _host: host,
         }
     }
 
     /// One frame with `events`.
-    fn frame(&mut self, events: Vec<egui::Event>) -> Shown {
-        self.time += FRAME_SECONDS;
+    pub(super) fn frame(&mut self, events: Vec<egui::Event>) -> Shown {
+        self.frame_after(FRAME_SECONDS, events)
+    }
+
+    /// One frame `seconds` after the last, with `events`.
+    pub(super) fn frame_after(&mut self, seconds: f64, events: Vec<egui::Event>) -> Shown {
+        self.time += seconds;
         let input = egui::RawInput {
             events,
             time: Some(self.time),
+            predicted_dt: seconds as f32,
             ..Default::default()
         };
-        show_input(&self.ctx, &mut self.view, None, input)
+        show_machine(&self.ctx, &mut self.view, None, input, self.machine)
     }
 
-    fn moved(&mut self, x: f32, y: f32) -> Shown {
+    pub(super) fn moved(&mut self, x: f32, y: f32) -> Shown {
         self.frame(vec![egui::Event::PointerMoved(egui::pos2(x, y))])
     }
 
-    fn button(&mut self, x: f32, y: f32, pressed: bool) -> Shown {
+    pub(super) fn button(&mut self, x: f32, y: f32, pressed: bool) -> Shown {
         self.frame(vec![egui::Event::PointerButton {
             pos: egui::pos2(x, y),
             button: egui::PointerButton::Primary,
@@ -219,9 +234,9 @@ fn neither_a_click_nor_tab_focuses_the_view_so_keys_reach_the_machine() {
 pub(crate) const KEY_POS: (u8, u8) = (2, 5);
 pub(crate) const KEY: Part = Part::Key(KEY_POS);
 /// The middle of the 400×300 window, on the key…
-const MIDDLE: (f32, f32) = (200.0, 150.0);
+pub(super) const MIDDLE: (f32, f32) = (200.0, 150.0);
 /// …and a corner, past it.
-const CORNER: (f32, f32) = (10.0, 10.0);
+pub(super) const CORNER: (f32, f32) = (10.0, 10.0);
 
 #[test]
 fn hovering_a_part_lights_it_and_shows_a_hand() {

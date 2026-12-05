@@ -404,3 +404,74 @@ fn the_power_switch_goes_on_and_off_in_the_node_buffer() {
     scene.set_power(&queue, false);
     assert_eq!(scene.transforms(&device, &queue), off);
 }
+
+#[test]
+fn the_slot_cartridge_slides_and_hides_in_the_node_buffer() {
+    use crate::scene3d::cartridge::Pose;
+    use crate::scene3d::cartridge_nodes::EJECT_CLEARANCE_M;
+    use crate::scene3d::test_cartridge::{CARTRIDGE_DEPTH_M, cartridge, cartridge_spec};
+    /// The cartridge's shell, after the computer's body.
+    const SHELL_SLOT: usize = 1;
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let models: Vec<LoadedModel> = [
+        (Asset::CoCo3, computer()),
+        (Asset::PredatorCartridge, cartridge()),
+    ]
+    .into_iter()
+    .map(|(asset, model)| LoadedModel { asset, model })
+    .collect();
+    let scene = GpuScene::upload(&device, &queue, &pipelines, &cartridge_spec(), &models).unwrap();
+    let seated = scene.transforms(&device, &queue);
+    scene.set_cartridge(&queue, Pose::Hidden);
+    let mut hidden = seated.clone();
+    hidden[SHELL_SLOT] = glam::Mat4::ZERO;
+    assert_eq!(scene.transforms(&device, &queue), hidden);
+    scene.set_cartridge(&queue, Pose::Out(1.0));
+    let out = scene.transforms(&device, &queue);
+    let moved = out[SHELL_SLOT].transform_point3(Vec3::ZERO)
+        - seated[SHELL_SLOT].transform_point3(Vec3::ZERO);
+    let travel = CARTRIDGE_DEPTH_M + EJECT_CLEARANCE_M;
+    assert!(moved.abs_diff_eq(Vec3::X * travel, 1e-6), "{moved}");
+    assert_eq!(out[0], seated[0], "the computer stays put");
+    scene.set_cartridge(&queue, Pose::SEATED);
+    assert_eq!(scene.transforms(&device, &queue), seated);
+}
+
+#[test]
+fn the_slot_cartridge_and_its_slot_are_picked_as_the_cartridge() {
+    use crate::scene3d::test_cartridge::{cartridge, cartridge_spec};
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let models: Vec<LoadedModel> = [
+        (Asset::CoCo3, computer()),
+        (Asset::PredatorCartridge, cartridge()),
+    ]
+    .into_iter()
+    .map(|(asset, model)| LoadedModel { asset, model })
+    .collect();
+    let scene = GpuScene::upload(&device, &queue, &pipelines, &cartridge_spec(), &models).unwrap();
+    // The seated shell, a triangle from its tip at (0.189, 0.05, 0.1) to
+    // its base at x 0.289, z 0.07 to 0.13; the slot's box x 0.197 to
+    // 0.212 at the slot's face, z 0.07 to 0.13, both above the body.
+    let shell = scene.pick.pick(Vec3::new(0.26, 1.0, 0.1), Vec3::NEG_Y);
+    assert_eq!(shell, Some(Part::Cartridge));
+    // Beside the shell's narrow tip, only the box is there.
+    let mouth = scene.pick.pick(Vec3::new(0.205, 1.0, 0.075), Vec3::NEG_Y);
+    assert_eq!(mouth, Some(Part::Cartridge));
+    let body = scene.pick.pick(Vec3::new(0.5, 1.0, 0.5), Vec3::NEG_Y);
+    assert_eq!(body, None);
+    assert_eq!(scene.pick.slots(Part::Cartridge).collect::<Vec<_>>(), [1]);
+}
+
+#[test]
+fn a_scene_without_a_slot_cartridge_ignores_its_pose() {
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let models = loaded(computer());
+    let scene = GpuScene::upload(&device, &queue, &pipelines, &spec(), &models).unwrap();
+    let before = scene.transforms(&device, &queue);
+    scene.set_cartridge(&queue, crate::scene3d::cartridge::Pose::Hidden);
+    assert_eq!(scene.transforms(&device, &queue), before);
+    assert_eq!(scene.pick.slots(Part::Cartridge).count(), 0);
+}

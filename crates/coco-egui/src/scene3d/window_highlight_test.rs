@@ -169,3 +169,23 @@ fn the_power_switch_waits_for_the_scene_then_goes_on_and_back_off_on_the_gpu() {
     expected[SWITCH_SLOT] = slide * off[SWITCH_SLOT];
     assert_eq!(on, expected);
 }
+
+#[test]
+fn the_cartridge_pose_is_recorded_once_the_scene_is_ready() {
+    use crate::scene3d::cartridge::Pose;
+    let gpu = Gpu::new();
+    let mut blocked = Blocked::decoding(by_path);
+    blocked.window.set_cartridge(Pose::Hidden);
+    gpu.prepare(&mut blocked.window, SIZE);
+    assert_eq!(
+        blocked.window.cartridge_drawn(),
+        Pose::SEATED,
+        "nothing to move yet"
+    );
+    let (mut window, _, _) = blocked.finish_decoding();
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(window.cartridge_drawn(), Pose::Hidden);
+    window.set_cartridge(Pose::Out(0.5));
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(window.cartridge_drawn(), Pose::Out(0.5));
+}

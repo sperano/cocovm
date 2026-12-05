@@ -193,6 +193,30 @@ fn an_unsupported_machine_is_not_offered_the_download() {
     ));
 }
 
+/// A machine whose only missing model is the ROM pak's, which the bundle
+/// does not carry, gets the error dialog, not a download that cannot help.
+#[test]
+fn a_missing_rom_pak_model_alone_is_not_offered_the_download() {
+    let machines = TempDir::new("assets-3d-rom-pak-machines");
+    let assets = TempDir::new("assets-3d-rom-pak-assets");
+    install_all(assets.path());
+    let mut manager = manager(machines.path(), assets.path(), Some(bundle(assets.path())));
+    manager.entries[0].def.peripherals.cartridge = crate::machine_def::CartridgeDTO::ROMPak {
+        path: "game.ccc".to_string(),
+    };
+
+    assert!(manager.start_entry(0).is_err());
+
+    assert!(manager.assets_3d_dialog.is_none());
+    assert!(matches!(
+        &manager.view_3d_errors[..],
+        [View3DError {
+            error: LaunchError::MissingAssets { assets, .. },
+            ..
+        }] if assets == &[Asset::PredatorCartridge]
+    ));
+}
+
 /// A refused switch of a running machine queues the switch.
 #[test]
 fn a_refused_switch_offers_the_download() {
