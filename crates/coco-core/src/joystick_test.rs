@@ -62,6 +62,17 @@ fn button_rows_match_seb_wiring() {
 }
 
 #[test]
+fn button_reads_back_each_stick_s_buttons_apart() {
+    let mut j = Joysticks::new();
+    j.set_button(LEFT, 0, true);
+    assert!(j.button(LEFT, 0));
+    assert!(!j.button(LEFT, 1));
+    assert!(!j.button(RIGHT, 0));
+    j.set_button(LEFT, 0, false);
+    assert!(!j.button(LEFT, 0));
+}
+
+#[test]
 fn set_hires_is_exclusive_to_one_port() {
     let mut j = Joysticks::new();
     j.set_hires(RIGHT, HiResInterface::Tandy);

@@ -143,4 +143,16 @@ impl WindowScene {
     pub fn transport_drawn(&self) -> TransportPose {
         self.transport_drawn
     }
+
+    /// What the joystick ports the next [`Self::prepare`] poses the
+    /// joysticks for read.
+    pub fn joysticks(&self) -> JoystickStates {
+        self.joysticks
+    }
+
+    /// What the joystick ports the scene's node buffer poses the
+    /// joysticks for read.
+    pub fn joysticks_drawn(&self) -> JoystickStates {
+        self.joysticks_drawn
+    }
 }

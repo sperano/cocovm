@@ -11,6 +11,8 @@ pub enum Asset {
     FD502,
     MultiPak,
     CCR81,
+    /// The Tandy Deluxe Joystick, one per configured joystick port.
+    DeluxeJoystick,
     /// The ROM pak, modeled on an Activision *Predator* cartridge.
     PredatorCartridge,
 }
@@ -19,7 +21,7 @@ impl Asset {
     /// Every model the 3D asset bundle carries. Bundle v1 has no
     /// [`Asset::PredatorCartridge`]: only a machine that shows a ROM pak
     /// needs it, and the bundle download cannot provide it.
-    pub const ALL: [Asset; 7] = [
+    pub const ALL: [Asset; 8] = [
         Asset::CoCo3,
         Asset::CoCo2,
         Asset::CM8,
@@ -27,6 +29,7 @@ impl Asset {
         Asset::FD502,
         Asset::MultiPak,
         Asset::CCR81,
+        Asset::DeluxeJoystick,
     ];
 
     /// The asset's directory name in the bundle.
@@ -39,6 +42,7 @@ impl Asset {
             Asset::FD502 => "tandy-fd502",
             Asset::MultiPak => "tandy-multipak",
             Asset::CCR81 => "radioshack-ccr81",
+            Asset::DeluxeJoystick => "tandy-deluxe-joystick",
             Asset::PredatorCartridge => "predator-cartridge",
         }
     }
@@ -55,6 +59,7 @@ impl Asset {
             Asset::FD502 => "tandy_fd502.glb",
             Asset::MultiPak => "tandy_multipak.glb",
             Asset::CCR81 => "radioshack_ccr81.glb",
+            Asset::DeluxeJoystick => "tandy_deluxe_joystick.glb",
             Asset::PredatorCartridge => "predator_cartridge.glb",
         }
     }

@@ -2,7 +2,9 @@ use coco_core::keyboard::{self as kbd, Pos};
 use eframe::egui;
 
 use crate::rom_load::load_default_rom;
-use crate::scene3d::{Action, DriveStates, Part, PortState, TEST_KEY, TapeState, TestPointer};
+use crate::scene3d::{
+    Action, DriveStates, JoystickStates, Part, PortState, TEST_KEY, TapeState, TestPointer,
+};
 use crate::{AppParams, CocoApp, MachineConfig};
 
 fn test_app() -> CocoApp {
@@ -300,4 +302,28 @@ fn the_deck_shows_its_tape_head_rem_motor_and_recording() {
     let tape = app.scene_tape();
     assert!(tape.motor, "REM runs the motor");
     assert!(tape.recording, "a capture is under way");
+}
+
+#[test]
+fn the_joysticks_start_centered_with_their_buttons_up() {
+    let app = test_app();
+    assert_eq!(app.scene_joysticks(), JoystickStates::CENTERED);
+}
+
+#[test]
+fn the_joysticks_show_each_port_s_pots_and_first_button() {
+    use coco_core::joystick::{AXIS_X, AXIS_Y, LEFT, POT_MAX, RIGHT};
+    /// A pot reading off center and off either end.
+    const POT: u16 = 300;
+    let mut app = test_app();
+    let joysticks = &mut app.machine.bus.joysticks;
+    joysticks.set_pot(LEFT, AXIS_X, POT);
+    joysticks.set_pot(LEFT, AXIS_Y, POT_MAX);
+    joysticks.set_button(LEFT, 0, true);
+    // The second button is no Deluxe Joystick's: it shows nothing.
+    joysticks.set_button(RIGHT, 1, true);
+    let mut expected = JoystickStates::CENTERED;
+    expected.pots[LEFT] = [POT, POT_MAX];
+    expected.fire[LEFT] = true;
+    assert_eq!(app.scene_joysticks(), expected);
 }

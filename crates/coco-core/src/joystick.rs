@@ -125,6 +125,11 @@ impl Joysticks {
         self.buttons[stick & 1][button & 1] = down;
     }
 
+    /// Whether button `button` of `stick` is held.
+    pub fn button(&self, stick: usize, button: usize) -> bool {
+        self.buttons[stick & 1][button & 1]
+    }
+
     /// Install (or remove, with [`HiResInterface::None`]) a hi-res interface
     /// on `stick`. There's only one physical DAC to time a one-shot off of,
     /// so installing [`HiResInterface::Tandy`] here removes a Tandy already

@@ -19,7 +19,8 @@ use coco_core::keyboard::{COLS, Pos, ROWS};
 use glam::Vec3;
 use serde_json::Value;
 
-use super::drives::{DRIVES, DoorNode, drive_node};
+use super::cartridge_nodes::CartridgeNodes;
+use super::drives::{DRIVES, DoorNode, DriveNodes, drive_node};
 use super::layout::DrawNode;
 use super::model::Model;
 
@@ -104,6 +105,24 @@ pub struct PickScene {
 }
 
 impl PickScene {
+    /// The picking of `draws` (the [`super::layout::draw_nodes`] of
+    /// `models`): the slot cartridge, when there is one, is a part, and
+    /// so is its slot's mouth; a drive door's nodes turn with the door.
+    pub fn for_scene(
+        models: &[&Model],
+        draws: &[DrawNode],
+        cartridge: Option<&CartridgeNodes>,
+        drives: &DriveNodes,
+    ) -> PickScene {
+        let mut pick = PickScene::build(models, draws);
+        pick.hinge_doors(drives.doors());
+        if let Some(cartridge) = cartridge {
+            pick.assign(Part::Cartridge, &cartridge.slots());
+            pick.add_box(Part::Cartridge, cartridge.slot_box());
+        }
+        pick
+    }
+
     /// The triangles `draws` draw (the [`super::layout::draw_nodes`] of
     /// `models`), in world space. A primitive without indices is not
     /// drawn, so it is not picked either.

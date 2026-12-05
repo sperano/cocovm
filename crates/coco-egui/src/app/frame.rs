@@ -277,6 +277,7 @@ impl CocoApp {
         let port = self.scene_port();
         let drives = self.scene_drives();
         let tape = self.scene_tape();
+        let joysticks = self.scene_joysticks();
         let rect = match &mut self.scene_3d {
             Some(scene) => {
                 let screen = self
@@ -293,6 +294,7 @@ impl CocoApp {
                     port,
                     drives,
                     tape,
+                    joysticks,
                 };
                 let shown = scene.show(ui, self.room_style, self.crt_params, screen, machine);
                 self.apply_scene_actions(&shown.actions);

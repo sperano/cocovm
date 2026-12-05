@@ -216,6 +216,7 @@ fn missing_3d_assets_names_every_model_of_an_empty_root() {
         "tandy-fd502",
         "tandy-multipak",
         "radioshack-ccr81",
+        "tandy-deluxe-joystick",
     ]
     .iter()
     .map(|id| root.path().join(id).display().to_string())

@@ -19,6 +19,16 @@ const DRIVES: DrivePose = {
     pose
 };
 
+/// The left port's stick hard right and up, its button held; the right
+/// port's centered.
+const JOYSTICKS: JoystickStates = {
+    use coco_core::joystick::{LEFT, POT_MAX};
+    let mut states = JoystickStates::CENTERED;
+    states.pots[LEFT] = [POT_MAX, 0];
+    states.fire[LEFT] = true;
+    states
+};
+
 fn open(host: &GpuHost) -> WindowGuard {
     let status = Arc::new(std::sync::Mutex::new(Status::Loading));
     host.open(
@@ -119,6 +129,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_
         cartridge: Pose::Out(0.25),
         drives: DRIVES,
         transport: TRANSPORT,
+        joysticks: JOYSTICKS,
     };
     let callback = window.callback(rect, frame);
     let mut encoder = device.create_command_encoder(&Default::default());
@@ -146,6 +157,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_
     assert_eq!(scene.cartridge(), Pose::Out(0.25));
     assert_eq!(scene.drives(), DRIVES);
     assert_eq!(scene.transport(), TRANSPORT);
+    assert_eq!(scene.joysticks(), JOYSTICKS);
     assert!(scene.has_room(), "the room's uniforms are on the GPU");
     drop(renderer);
     queue.submit([encoder.finish()]);

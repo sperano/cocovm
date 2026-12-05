@@ -12,12 +12,13 @@ use gltf::buffer::Source;
 use gltf::{Document, Gltf, Node};
 use serde_json::{Map, Value};
 
+use super::joystick::{FIRE_BUTTON_NODE, STICK_NODE};
 use super::{
     Asset, CARTRIDGE_EDGE_PORT, CARTRIDGE_SLOT_PORT, FD502_CONTROLLER_NODE, MULTIPAK_SLOT_PORTS,
 };
 
 /// Every asset the scene composes, to map a bundle directory back to one.
-pub const ASSETS: [Asset; 8] = [
+pub const ASSETS: [Asset; 9] = [
     Asset::CoCo3,
     Asset::CoCo2,
     Asset::CM8,
@@ -25,6 +26,7 @@ pub const ASSETS: [Asset; 8] = [
     Asset::FD502,
     Asset::MultiPak,
     Asset::CCR81,
+    Asset::DeluxeJoystick,
     Asset::PredatorCartridge,
 ];
 
@@ -104,8 +106,10 @@ pub fn check(asset: Option<Asset>, glb: &[u8]) -> Vec<Breach> {
             breaches.push(Breach::MissingPort(port));
         }
     }
-    if asset == Some(Asset::FD502) && named(&gltf.document, FD502_CONTROLLER_NODE).is_none() {
-        breaches.push(Breach::MissingNode(FD502_CONTROLLER_NODE));
+    for node in moved_nodes(asset) {
+        if named(&gltf.document, node).is_none() {
+            breaches.push(Breach::MissingNode(node));
+        }
     }
     breaches
 }
@@ -267,6 +271,16 @@ fn check_ports(document: &Document, breaches: &mut Vec<Breach>) -> BTreeSet<Stri
     let duplicates = seen.iter().filter(|(_, count)| **count > 1);
     breaches.extend(duplicates.map(|(port, _)| Breach::DuplicatePort(port.clone())));
     seen.into_keys().collect()
+}
+
+/// The nodes the scene moves `asset` by, by name: the FD-502 controller
+/// into its slot, the joystick's stick and fire button after its port.
+pub fn moved_nodes(asset: Option<Asset>) -> &'static [&'static str] {
+    match asset {
+        Some(Asset::FD502) => &[FD502_CONTROLLER_NODE],
+        Some(Asset::DeluxeJoystick) => &[STICK_NODE, FIRE_BUTTON_NODE],
+        _ => &[],
+    }
 }
 
 /// The `port` values the scene composition (`scene3d.rs`) mounts `asset` by.

@@ -23,6 +23,7 @@ use eframe::wgpu;
 use super::cartridge::Pose;
 use super::crt::CrtParams;
 use super::drives::DrivePose;
+use super::joystick::JoystickStates;
 use super::keys::KeyMatrix;
 use super::model_loader::SceneModels;
 use super::orbit::Orbit;
@@ -172,6 +173,8 @@ pub struct FrameState {
     pub drives: DrivePose,
     /// How the CCR-81's transport is posed.
     pub transport: TransportPose,
+    /// What the joystick ports read, the joysticks posed after them.
+    pub joysticks: JoystickStates,
 }
 
 impl Default for FrameState {
@@ -187,6 +190,7 @@ impl Default for FrameState {
             cartridge: Pose::SEATED,
             drives: DrivePose::default(),
             transport: TransportPose::REST,
+            joysticks: JoystickStates::CENTERED,
         }
     }
 }
@@ -238,6 +242,7 @@ impl CallbackTrait for SceneCallback {
             window.set_cartridge(frame.cartridge);
             window.set_drives(frame.drives);
             window.set_transport(frame.transport);
+            window.set_joysticks(frame.joysticks);
             window.prepare(device, queue, pipelines, egui_encoder, size, screen);
         }
         Vec::new()

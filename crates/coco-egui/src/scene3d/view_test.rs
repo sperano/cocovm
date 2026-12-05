@@ -2,6 +2,7 @@ use eframe::egui::{Shape, epaint::ClippedShape};
 
 use super::*;
 use crate::scene3d::drives::DRIVES;
+use crate::scene3d::joystick::JoystickStates;
 use crate::scene3d::test_scene::{host, upload_texture};
 
 /// A definition from `[hardware]` keys, as `scene3d_test.rs` builds them.
@@ -53,7 +54,8 @@ fn show_on(ctx: &egui::Context, view: &mut View3D, screen: Option<ScreenImage<'_
 }
 
 /// The machine of the view tests: off, no key down, something other
-/// than a ROM pak in its port, its drives empty and dark, no tape.
+/// than a ROM pak in its port, its drives empty and dark, no tape, the
+/// joysticks centered.
 pub(super) const MACHINE: MachineState = MachineState {
     keys: KeyMatrix::new([0; coco_core::keyboard::ROWS]),
     power: false,
@@ -68,6 +70,7 @@ pub(super) const MACHINE: MachineState = MachineState {
         recording: false,
         position: 0,
     },
+    joysticks: JoystickStates::CENTERED,
 };
 
 /// [`show_on`] with `input`'s events and time.

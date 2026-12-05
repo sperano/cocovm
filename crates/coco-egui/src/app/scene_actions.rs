@@ -12,7 +12,7 @@ use coco_core::cart::Cart;
 use coco_core::keyboard::Pos;
 
 use crate::CocoApp;
-use crate::scene3d::{Action, DriveStates, Part, PortState, TapeState};
+use crate::scene3d::{Action, DriveStates, JoystickStates, Part, PortState, TapeState};
 
 impl CocoApp {
     /// Applies the 3D view's `actions`, in order.
@@ -74,6 +74,20 @@ impl CocoApp {
             motor: self.machine.bus.pia1.a.c2_output(),
             recording: !cassette.capture().is_empty(),
             position: cassette.position().0,
+        }
+    }
+
+    /// What the joystick ports read, for the 3D view: the pots and the
+    /// fire button the emulated machine sees, whatever drives them.
+    pub(crate) fn scene_joysticks(&self) -> JoystickStates {
+        use crate::scene3d::FIRE_BUTTON;
+        use coco_core::joystick::{AXIS_X, AXIS_Y};
+        let joysticks = &self.machine.bus.joysticks;
+        JoystickStates {
+            pots: std::array::from_fn(|stick| {
+                [joysticks.pot(stick, AXIS_X), joysticks.pot(stick, AXIS_Y)]
+            }),
+            fire: std::array::from_fn(|stick| joysticks.button(stick, FIRE_BUTTON)),
         }
     }
 

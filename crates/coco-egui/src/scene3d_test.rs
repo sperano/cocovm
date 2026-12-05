@@ -323,7 +323,44 @@ fn each_unmodeled_multipak_slot_pak_kind_is_unsupported() {
 }
 
 #[test]
-fn joysticks_hires_drivewire_and_printer_are_listed_in_order() {
+fn each_joystick_source_brings_a_deluxe_joystick_on_its_side() {
+    let scene = compose(&coco3_rgb(
+        "[ui]\njoy_left = \"mouse\"\njoy_right = \"keys\"",
+    ))
+    .unwrap();
+    assert_eq!(
+        scene.devices[2..],
+        [
+            floor(
+                Role::Joystick(Side::Left),
+                Asset::DeluxeJoystick,
+                JOYSTICK_LEFT_SPOT
+            ),
+            floor(
+                Role::Joystick(Side::Right),
+                Asset::DeluxeJoystick,
+                JOYSTICK_RIGHT_SPOT
+            ),
+        ]
+    );
+    assert!(scene.mounts.is_empty());
+}
+
+#[test]
+fn one_joystick_source_brings_one_joystick() {
+    let scene = compose(&coco2("[ui]\njoy_right = \"gamepad\"")).unwrap();
+    assert_eq!(
+        scene.devices[2..],
+        [floor(
+            Role::Joystick(Side::Right),
+            Asset::DeluxeJoystick,
+            JOYSTICK_RIGHT_SPOT
+        )]
+    );
+}
+
+#[test]
+fn hires_drivewire_and_printer_are_listed_in_order() {
     let def = coco3_rgb(
         "[ui]\njoy_left = \"mouse\"\nhires_left = \"tandy\"\njoy_right = \"keys\"\n\
          hires_right = \"cocomax3\"\n[drivewire]\nenabled = true\n[ports]\nserial = \"dmp130\"",
@@ -331,9 +368,7 @@ fn joysticks_hires_drivewire_and_printer_are_listed_in_order() {
     assert_eq!(
         unsupported(&def),
         [
-            Component::Joystick(Side::Left),
             Component::HiResInterface(Side::Left),
-            Component::Joystick(Side::Right),
             Component::HiResInterface(Side::Right),
             Component::DriveWire,
             Component::Printer(Printer::DMP130),
@@ -356,11 +391,11 @@ fn serial_file_capture_adds_nothing() {
 fn unsupported_lists_every_component_in_its_message() {
     let def = def(
         "variant = \"coco1\"",
-        "[ui]\njoy_right = \"gamepad\"\n[peripherals.cartridge]\nkind = \"orch90\"",
+        "[ui]\nhires_right = \"tandy\"\n[peripherals.cartridge]\nkind = \"orch90\"",
     );
     assert_eq!(
         compose(&def).unwrap_err().to_string(),
-        "the 3D view has no model for: CoCo 1, Orchestra-90/CC, right joystick"
+        "the 3D view has no model for: CoCo 1, Orchestra-90/CC, hi-res joystick interface (right)"
     );
 }
 
@@ -453,6 +488,7 @@ fn asset_ids_match_the_bundle_directories() {
         (Asset::FD502, "tandy-fd502"),
         (Asset::MultiPak, "tandy-multipak"),
         (Asset::CCR81, "radioshack-ccr81"),
+        (Asset::DeluxeJoystick, "tandy-deluxe-joystick"),
         (Asset::PredatorCartridge, "predator-cartridge"),
     ];
     for (asset, id) in cases {
