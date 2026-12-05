@@ -217,6 +217,31 @@ fn a_missing_rom_pak_model_alone_is_not_offered_the_download() {
     ));
 }
 
+/// A machine missing the ROM pak's model and bundled ones is offered the
+/// download, which brings the bundled ones.
+#[test]
+fn a_missing_rom_pak_model_with_bundled_ones_offers_the_download() {
+    let machines = TempDir::new("assets-3d-mixed-machines");
+    let assets = TempDir::new("assets-3d-mixed-assets");
+    let mut manager = manager(machines.path(), assets.path(), Some(bundle(assets.path())));
+    manager.entries[0].def.peripherals.cartridge = crate::machine_def::CartridgeDTO::ROMPak {
+        path: "game.ccc".to_string(),
+    };
+
+    assert_eq!(
+        manager.start_entry(0),
+        Err(format!(
+            "Cannot launch in 3D: the 3D assets are not installed: trs80-coco3, tandy-cm8, \
+             predator-cartridge (looked in {})",
+            assets.path().join(ASSETS_SUBDIR).display()
+        ))
+    );
+
+    assert!(manager.view_3d_errors.is_empty());
+    let dialog = manager.assets_3d_dialog.as_ref().expect("dialog opened");
+    assert_eq!(dialog.retries, [retry(SLUG, NAME, View3DAttempt::Launch)]);
+}
+
 /// A refused switch of a running machine queues the switch.
 #[test]
 fn a_refused_switch_offers_the_download() {

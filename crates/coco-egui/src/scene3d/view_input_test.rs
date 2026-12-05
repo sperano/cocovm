@@ -1,6 +1,8 @@
 //! Pointer input on the 3D view: orbiting, zooming and the dolly, and
 //! the keyboard staying with the machine.
 
+use std::path::Path;
+
 use eframe::egui;
 
 use super::View3D;
@@ -33,8 +35,13 @@ impl Pointer {
 
     /// A loading view of `def`, its geometry `geometry`.
     pub(super) fn opened(def: &MachineDef, geometry: SceneGeometry) -> Self {
+        Self::opened_in(def, geometry, no_models())
+    }
+
+    /// [`Pointer::opened`], the models read under `root`.
+    pub(super) fn opened_in(def: &MachineDef, geometry: SceneGeometry, root: &Path) -> Self {
         let (host, _, _) = host();
-        let view = open(def, Some(no_models()), Some(&host));
+        let view = open(def, Some(root), Some(&host));
         publish(&host, &view, geometry);
         Pointer {
             ctx: egui::Context::default(),

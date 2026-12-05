@@ -103,3 +103,26 @@ fn a_rom_pak_in_a_multipak_slot_is_not_built() {
     let draws = draw_nodes(&models, &placed);
     assert_eq!(CartridgeNodes::build(&spec, &models, &draws), None);
 }
+
+/// The cartridge's seated box for the [`slot_box`] cuts: 0.1 to 0.3 on
+/// every axis.
+const SEATED_BOX: (Vec3, Vec3) = (Vec3::splat(0.1), Vec3::splat(0.3));
+
+#[test]
+fn a_slot_facing_minus_x_reaches_out_toward_minus_x() {
+    let face = Vec3::new(0.15, 0.2, 0.2);
+    let (low, high) = slot_box(SEATED_BOX, face, Vec3::NEG_X);
+    assert_near(low, Vec3::new(0.15 - SLOT_REACH_M, 0.1, 0.1));
+    assert_near(high, Vec3::new(0.15 + SLOT_INSET_M, 0.3, 0.3));
+}
+
+/// The slab is cut along the axis nearest the way out, here Z for a slot
+/// facing mostly +Z.
+#[test]
+fn a_slot_facing_mostly_plus_z_is_cut_along_z() {
+    let face = Vec3::new(0.2, 0.2, 0.25);
+    let leaving = Vec3::new(0.3, 0.0, 1.0).normalize();
+    let (low, high) = slot_box(SEATED_BOX, face, leaving);
+    assert_near(low, Vec3::new(0.1, 0.1, 0.25 - SLOT_INSET_M));
+    assert_near(high, Vec3::new(0.3, 0.3, 0.25 + SLOT_REACH_M));
+}

@@ -11,6 +11,7 @@ use glam::Vec3;
 use super::input_tests::{CORNER, MIDDLE, Pointer};
 use super::tests::coco3;
 use crate::machine_def::MachineDef;
+use crate::scene3d::Asset;
 use crate::scene3d::cartridge::{PortState, Pose, SLIDE_SECONDS};
 use crate::scene3d::interact::Action;
 use crate::scene3d::orbit::SceneGeometry;
@@ -161,4 +162,21 @@ fn a_rom_pak_in_a_multipak_has_no_slide() {
     let def: MachineDef = toml::from_str(text).unwrap();
     let pointer = Pointer::opened(&def, cartridge_wall());
     assert!(pointer.view.slide.is_none());
+}
+
+/// With the cartridge model installed, a CoCo 3 with a free slot gets the
+/// pak hidden, ready to slide in, and its empty slot asks for one.
+#[test]
+fn an_installed_cartridge_model_spares_a_hidden_pak_for_the_free_slot() {
+    let root = crate::machine_def::tests::TempDir::new("view-spare-cartridge");
+    let dir = root.path().join(Asset::PredatorCartridge.id());
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("cartridge.glb"), b"glTF").unwrap();
+    let mut pointer = Pointer::opened_in(&coco3(), cartridge_wall(), root.path());
+    pointer.machine.port = PortState::Empty;
+    pointer.frame(Vec::new());
+    assert_eq!(pose(&pointer), Pose::Hidden);
+    pointer.moved(MIDDLE.0, MIDDLE.1);
+    let pressed = pointer.button(MIDDLE.0, MIDDLE.1, true);
+    assert_eq!(pressed.actions, [Action::PickCartridge]);
 }
