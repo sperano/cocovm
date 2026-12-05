@@ -9,8 +9,9 @@
 //! [`Action`]s the app applies; the ROM pak in the computer's slot slides
 //! out and in first (`cartridge.rs`). The FD-502's doors swing after
 //! its drives' disks (`doors.rs`) and its LEDs follow the drives'
-//! lights. The view never takes keyboard
-//! focus, so the keys still go to the emulated machine.
+//! lights; the CCR-81's keys, door, reels and counter follow the
+//! cassette deck (`tape.rs`). The view never takes keyboard focus, so
+//! the keys still go to the emulated machine.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -30,6 +31,8 @@ use super::model_loader::{SceneModels, model_path};
 use super::orbit::OrbitControls;
 use super::pick::Part;
 use super::screen::ScreenFrame;
+use super::tape::{Tape, TapeState};
+use super::transport::TransportPose;
 use super::window::{SharedGeometry, SharedStatus, Status};
 use super::{Asset, SceneSpec};
 use crate::machine_def::MachineDef;
@@ -64,6 +67,8 @@ pub struct MachineState {
     pub port: PortState,
     /// What its FD-502 drives hold and light.
     pub drives: DriveStates,
+    /// What its cassette deck does.
+    pub tape: TapeState,
 }
 
 /// What one frame of [`View3D::show`] did.
@@ -89,6 +94,8 @@ pub struct View3D {
     slide: Option<Slide>,
     /// The FD-502 drive doors' swings.
     doors: Doors,
+    /// The CCR-81's transport.
+    tape: Tape,
 }
 
 impl View3D {
@@ -114,6 +121,7 @@ impl View3D {
             interaction: Interaction::default(),
             slide: None,
             doors: Doors::default(),
+            tape: Tape::default(),
         };
         let Some(host) = host else {
             return failed(NO_WGPU_TEXT.to_string());
@@ -153,6 +161,7 @@ impl View3D {
             interaction: Interaction::default(),
             slide,
             doors: Doors::default(),
+            tape: Tape::default(),
         }
     }
 
@@ -163,7 +172,8 @@ impl View3D {
     /// the area it took and what the pointer did to the parts. While the
     /// renderer has yet to upload the image last set on `screen` (it is
     /// new, resized or set with other options), the camera dollies, the
-    /// cartridge slides or a drive door swings, it asks for another frame.
+    /// cartridge slides, a drive door swings or the recorder's transport
+    /// moves, it asks for another frame.
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
@@ -180,6 +190,7 @@ impl View3D {
         self.steer(ui, &response);
         // Before the presses: a click meets each door where it is drawn.
         let drives = self.swing_doors(ui, machine.drives);
+        let transport = self.run_tape(ui, machine.tape);
         let mut actions = self.interact(ui, &response, machine.port, drives.open);
         actions.extend(self.slide_on(ui));
         let cartridge = self
@@ -205,6 +216,7 @@ impl View3D {
                 power: machine.power,
                 cartridge,
                 drives,
+                transport,
             };
             let callback = window.callback(rect, state);
             ui.painter()
@@ -274,6 +286,18 @@ impl View3D {
             open,
             lit: drives.lit,
         }
+    }
+
+    /// Moves the CCR-81's transport on by this frame's time toward what
+    /// the cassette deck does (`tape`); how the renderer poses it.
+    fn run_tape(&mut self, ui: &egui::Ui, tape: TapeState) -> TransportPose {
+        let seconds = ui.input(|input| input.stable_dt);
+        let timings = self.geometry().transport;
+        let pose = self.tape.advance(seconds, tape, timings.as_ref());
+        if self.tape.moving() {
+            ui.ctx().request_repaint();
+        }
+        pose
     }
 
     /// Slides the ROM pak at `path` into the computer's empty slot (the
@@ -446,3 +470,7 @@ mod cartridge_tests;
 #[cfg(test)]
 #[path = "view_drives_test.rs"]
 mod drives_tests;
+
+#[cfg(test)]
+#[path = "view_tape_test.rs"]
+mod tape_tests;

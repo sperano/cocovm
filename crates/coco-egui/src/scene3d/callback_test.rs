@@ -79,6 +79,17 @@ fn the_callback_size_is_egui_s_rounded_viewport() {
     assert_eq!(callback.size(&screen([150, 1000], 2.0)), [129, 150]);
 }
 
+/// A transport pose the callback hands its window: PLAY down, the door
+/// opening, the reels and counter on.
+const TRANSPORT: TransportPose = TransportPose {
+    keys: [0.0, 0.125, 0.0, 0.0, 0.0, 0.0],
+    door: 0.2,
+    eject_tap: true,
+    reels: [0.1, 0.3],
+    counter: 42.0,
+    cassette: true,
+};
+
 #[test]
 fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_crt_and_power() {
     let (host, device, queue) = host();
@@ -107,6 +118,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_
         power: true,
         cartridge: Pose::Out(0.25),
         drives: DRIVES,
+        transport: TRANSPORT,
     };
     let callback = window.callback(rect, frame);
     let mut encoder = device.create_command_encoder(&Default::default());
@@ -133,6 +145,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_
     assert!(scene.power());
     assert_eq!(scene.cartridge(), Pose::Out(0.25));
     assert_eq!(scene.drives(), DRIVES);
+    assert_eq!(scene.transport(), TRANSPORT);
     assert!(scene.has_room(), "the room's uniforms are on the GPU");
     drop(renderer);
     queue.submit([encoder.finish()]);

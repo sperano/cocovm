@@ -53,7 +53,7 @@ fn show_on(ctx: &egui::Context, view: &mut View3D, screen: Option<ScreenImage<'_
 }
 
 /// The machine of the view tests: off, no key down, something other
-/// than a ROM pak in its port, its drives empty and dark.
+/// than a ROM pak in its port, its drives empty and dark, no tape.
 pub(super) const MACHINE: MachineState = MachineState {
     keys: KeyMatrix::new([0; coco_core::keyboard::ROWS]),
     power: false,
@@ -61,6 +61,12 @@ pub(super) const MACHINE: MachineState = MachineState {
     drives: DriveStates {
         loaded: [false; DRIVES],
         lit: [false; DRIVES],
+    },
+    tape: TapeState {
+        loaded: false,
+        motor: false,
+        recording: false,
+        position: 0,
     },
 };
 

@@ -5,7 +5,9 @@
 //! project's file-size guideline).
 
 use coco_core::cassette::test_support::{SPINUP_BURN_CYCLES, record_bytes_fsk, tape_block};
-use coco_core::cassette::{Cassette, RECORD_IDLE_FINALIZE_CYCLES, Transition, demodulate};
+use coco_core::cassette::{
+    Cassette, NOMINAL_BYTE_CYCLES, RECORD_IDLE_FINALIZE_CYCLES, Transition, demodulate,
+};
 use coco_core::{Machine, MachineConfig};
 use mc6809::Bus;
 use test_assets::rom::COCO3;
@@ -256,6 +258,21 @@ fn idle_finalize_discards_a_syncless_capture_without_the_flag() {
         !deck.take_recording_landed(),
         "a discarded capture must not report a landed finalize"
     );
+}
+
+/// A leader byte, four zero bits and four one bits, plays in exactly
+/// [`NOMINAL_BYTE_CYCLES`]: one cycle short of a byte leaves the head on
+/// it, and the next cycle moves it on.
+#[test]
+fn a_leader_byte_plays_in_the_nominal_byte_length() {
+    const BYTES: usize = 3;
+    let mut deck = Cassette::new();
+    deck.insert_tape(vec![LEADER; BYTES + 1]);
+    deck.tick(SPINUP_BURN_CYCLES, true);
+    deck.tick(NOMINAL_BYTE_CYCLES * BYTES as u32 - 1, true);
+    assert_eq!(deck.position().0, BYTES - 1);
+    deck.tick(1, true);
+    assert_eq!(deck.position().0, BYTES);
 }
 
 /// Byte-granular seek: the UI's "seek to byte" control moves the head

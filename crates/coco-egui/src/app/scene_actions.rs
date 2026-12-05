@@ -12,7 +12,7 @@ use coco_core::cart::Cart;
 use coco_core::keyboard::Pos;
 
 use crate::CocoApp;
-use crate::scene3d::{Action, DriveStates, Part, PortState};
+use crate::scene3d::{Action, DriveStates, Part, PortState, TapeState};
 
 impl CocoApp {
     /// Applies the 3D view's `actions`, in order.
@@ -62,6 +62,18 @@ impl CocoApp {
         DriveStates {
             loaded: std::array::from_fn(|drive| cart.disk(drive).is_some()),
             lit: std::array::from_fn(|drive| cart.drive_active(drive)),
+        }
+    }
+
+    /// What the cassette deck does, for the 3D view: the REM relay
+    /// (PIA1 CA2) runs its motor.
+    pub(crate) fn scene_tape(&self) -> TapeState {
+        let cassette = &self.machine.bus.cassette;
+        TapeState {
+            loaded: cassette.has_tape(),
+            motor: self.machine.bus.pia1.a.c2_output(),
+            recording: !cassette.capture().is_empty(),
+            position: cassette.position().0,
         }
     }
 

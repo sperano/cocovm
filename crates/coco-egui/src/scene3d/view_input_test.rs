@@ -129,6 +129,7 @@ fn all_glass() -> SceneGeometry {
         bounds: Some(bounds),
         screen: Some(bounds),
         pick: None,
+        transport: None,
     }
 }
 

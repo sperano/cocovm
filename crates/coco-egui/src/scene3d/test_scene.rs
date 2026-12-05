@@ -478,5 +478,6 @@ pub fn key_wall_geometry(pos: (u8, u8)) -> super::orbit::SceneGeometry {
         bounds: Some((Vec3::new(-1.0, -1.0, 0.0), Vec3::new(1.0, 1.0, 0.0))),
         screen: None,
         pick: Some(std::sync::Arc::new(pick)),
+        transport: None,
     }
 }

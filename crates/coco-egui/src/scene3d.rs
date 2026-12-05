@@ -26,12 +26,14 @@ mod callback;
 mod camera;
 mod cartridge;
 mod cartridge_nodes;
+mod clip;
 mod crt;
 mod crt_pipelines;
 mod crt_settings;
 mod crt_targets;
 mod doors;
 mod drives;
+mod gltf_anim;
 mod gltf_decode;
 mod gpu_model;
 mod gpu_scene;
@@ -49,6 +51,7 @@ mod room;
 mod room_style;
 mod screen;
 mod switch;
+mod tape;
 mod target;
 #[cfg(test)]
 mod test_cartridge;
@@ -57,7 +60,11 @@ mod test_door;
 #[cfg(test)]
 mod test_glb;
 #[cfg(test)]
+mod test_recorder;
+#[cfg(test)]
 mod test_scene;
+mod transport;
+mod transport_nodes;
 #[cfg(test)]
 pub(crate) use cartridge::Pose as TestPose;
 #[cfg(test)]
@@ -88,6 +95,7 @@ pub(crate) use launch_check::asset_installed;
 pub use launch_check::{ASSETS_DIR_ENV, ASSETS_SUBDIR, LaunchError, assets_root, check_launch};
 pub(crate) use pick::Part;
 pub(crate) use room_style::{DEFAULT_ROOM_STYLE, RoomStyle};
+pub(crate) use tape::TapeState;
 pub use unsupported::{CartridgeKind, Component, Printer, Side, Unsupported};
 pub(crate) use view::{MachineState, ScreenImage, View3D};
 #[cfg(test)]

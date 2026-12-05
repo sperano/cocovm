@@ -2,7 +2,8 @@
 //! its models from the decode to the GPU, its offscreen target, the bind
 //! group of the emulated frame, its CRT surfaces, its room's uniforms,
 //! the part it highlights, the keys it draws down, its power switch, its
-//! slot cartridge and its FD-502 drives' doors and LEDs. Every paint runs
+//! slot cartridge, its FD-502 drives' doors and LEDs, and its CCR-81's
+//! transport. Every paint runs
 //! the CRT passes, renders the room and the scene into the target
 //! ([`WindowScene::prepare`]) and composites it into egui's pass
 //! ([`WindowScene::paint`]).
@@ -27,6 +28,7 @@ use super::pipelines::Pipelines;
 use super::room::{RoomBinding, RoomUniforms};
 use super::screen::{ScreenBinding, ScreenFrame};
 use super::target::Target;
+use super::transport::TransportPose;
 use super::{DEFAULT_ROOM_STYLE, RoomStyle, SceneSpec};
 
 /// The target's background, which the room covers wherever it draws
@@ -108,6 +110,10 @@ pub struct WindowScene {
     /// …and how the scene's node buffer draws them now (uploaded shut and
     /// dark).
     drives_drawn: DrivePose,
+    /// How the next [`Self::prepare`] poses the CCR-81's transport…
+    transport: TransportPose,
+    /// …and how the scene's node buffer poses it now (uploaded at rest).
+    transport_drawn: TransportPose,
     status: SharedStatus,
     on_status_change: OnStatusChange,
     geometry: SharedGeometry,
@@ -141,6 +147,8 @@ impl WindowScene {
             cartridge_drawn: Pose::SEATED,
             drives: DrivePose::default(),
             drives_drawn: DrivePose::default(),
+            transport: TransportPose::REST,
+            transport_drawn: TransportPose::REST,
             status,
             on_status_change,
             geometry,
@@ -185,6 +193,11 @@ impl WindowScene {
     /// How the next [`Self::prepare`] draws the FD-502's drives.
     pub fn set_drives(&mut self, pose: DrivePose) {
         self.drives = pose;
+    }
+
+    /// How the next [`Self::prepare`] poses the CCR-81's transport.
+    pub fn set_transport(&mut self, pose: TransportPose) {
+        self.transport = pose;
     }
 
     /// Renders the room and the scene into the target, sized `size` pixels (recreated
@@ -262,6 +275,10 @@ impl WindowScene {
                 scene.set_drives(queue, self.drives_drawn, self.drives);
                 self.drives_drawn = self.drives;
             }
+            if self.transport_drawn != self.transport {
+                scene.set_transport(queue, &self.transport_drawn, &self.transport);
+                self.transport_drawn = self.transport;
+            }
         }
         place_glow(crt, queue, scene, &camera, aspect, self.crt_params);
         let mut pass = target.begin(encoder, CLEAR_COLOR);
@@ -278,154 +295,6 @@ impl WindowScene {
         pass.set_pipeline(&pipelines.composite);
         pass.set_bind_group(0, &target.composite, &[]);
         pass.draw(0..3, 0..1);
-    }
-
-    #[cfg(test)]
-    pub fn screen(&self) -> &ScreenBinding {
-        &self.screen
-    }
-
-    #[cfg(test)]
-    pub fn crt(&self) -> Option<&CrtTargets> {
-        self.crt.as_ref()
-    }
-
-    /// Where [`Self::prepare`] publishes the scene's geometry.
-    #[cfg(test)]
-    pub fn geometry(&self) -> &SharedGeometry {
-        &self.geometry
-    }
-
-    #[cfg(test)]
-    pub fn crt_params(&self) -> CrtParams {
-        self.crt_params
-    }
-
-    #[cfg(test)]
-    pub fn orbit(&self) -> Orbit {
-        self.orbit
-    }
-
-    /// The keys the next [`Self::prepare`] draws down.
-    #[cfg(test)]
-    pub fn keys(&self) -> KeyMatrix {
-        self.keys
-    }
-
-    /// The keys the scene's node buffer draws down.
-    #[cfg(test)]
-    pub fn keys_drawn(&self) -> KeyMatrix {
-        self.keys_drawn
-    }
-
-    /// Whether the next [`Self::prepare`] draws the power switch on.
-    #[cfg(test)]
-    pub fn power(&self) -> bool {
-        self.power
-    }
-
-    /// Whether the scene's node buffer draws the power switch on.
-    #[cfg(test)]
-    pub fn power_drawn(&self) -> bool {
-        self.power_drawn
-    }
-
-    /// Where the next [`Self::prepare`] draws the slot cartridge.
-    #[cfg(test)]
-    pub fn cartridge(&self) -> Pose {
-        self.cartridge
-    }
-
-    /// Where the scene's node buffer draws the slot cartridge.
-    #[cfg(test)]
-    pub fn cartridge_drawn(&self) -> Pose {
-        self.cartridge_drawn
-    }
-
-    /// How the next [`Self::prepare`] draws the drives.
-    #[cfg(test)]
-    pub fn drives(&self) -> DrivePose {
-        self.drives
-    }
-
-    /// How the scene's node buffer draws the drives.
-    #[cfg(test)]
-    pub fn drives_drawn(&self) -> DrivePose {
-        self.drives_drawn
-    }
-
-    /// The part the scene's node buffer highlights.
-    #[cfg(test)]
-    pub fn highlighted(&self) -> Option<Part> {
-        self.highlighted
-    }
-
-    /// Each node slot's world transform on the GPU; `None` until a
-    /// [`Self::prepare`] uploaded the scene.
-    #[cfg(test)]
-    pub fn node_transforms(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-    ) -> Option<Vec<glam::Mat4>> {
-        self.read_scene(|scene| scene.transforms(device, queue))
-    }
-
-    /// Each node slot's highlight bytes on the GPU; `None` until a
-    /// [`Self::prepare`] uploaded the scene.
-    #[cfg(test)]
-    pub fn node_highlights(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-    ) -> Option<Vec<[u8; 16]>> {
-        self.read_scene(|scene| scene.highlights(device, queue))
-    }
-
-    /// Each node slot's emissive bytes on the GPU; `None` until a
-    /// [`Self::prepare`] uploaded the scene.
-    #[cfg(test)]
-    pub fn node_emissives(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-    ) -> Option<Vec<[u8; 16]>> {
-        self.read_scene(|scene| scene.emissives(device, queue))
-    }
-
-    /// What `read` reads off the uploaded scene; `None` until a
-    /// [`Self::prepare`] uploaded it.
-    #[cfg(test)]
-    fn read_scene<T>(&mut self, read: impl FnOnce(&GpuScene) -> T) -> Option<T> {
-        let models = self
-            .models
-            .get_mut()
-            .unwrap_or_else(PoisonError::into_inner);
-        match models.poll(|_| panic!("read back before a prepare uploaded the scene")) {
-            Stage::Ready { gpu: Ok(scene), .. } => Some(read(scene)),
-            _ => None,
-        }
-    }
-
-    #[cfg(test)]
-    pub fn room_style(&self) -> RoomStyle {
-        self.room_style
-    }
-
-    /// The room uniforms the last [`Self::prepare`] wrote to the GPU.
-    #[cfg(test)]
-    pub fn room_uniforms(&self) -> Option<&RoomUniforms> {
-        self.room.as_ref().and_then(RoomBinding::written)
-    }
-
-    #[cfg(test)]
-    pub fn has_room(&self) -> bool {
-        self.room.is_some()
-    }
-
-    #[cfg(test)]
-    pub fn target_size(&self) -> Option<[u32; 2]> {
-        self.target.as_ref().map(|target| target.size)
     }
 }
 
@@ -485,9 +354,17 @@ fn set_status(shared: &SharedStatus, status: Status) -> bool {
 }
 
 #[cfg(test)]
+#[path = "window_probe.rs"]
+mod probe;
+
+#[cfg(test)]
 #[path = "window_test.rs"]
 mod tests;
 
 #[cfg(test)]
 #[path = "window_highlight_test.rs"]
 mod highlight_tests;
+
+#[cfg(test)]
+#[path = "window_transport_test.rs"]
+mod transport_tests;
