@@ -72,12 +72,14 @@ fn a_node_scaled_to_nothing_keeps_its_world_matrix_for_normals() {
 
 #[test]
 fn uniform_sizes_match_the_wgsl_structs() {
-    // Frame: a mat4x4 and five vec4s; Node: two mat4x4s and a vec4
+    // Frame: a mat4x4 and five vec4s; Node: two mat4x4s and two vec4s
     // after them; Material: a vec4
     // and an f32, rounded up to the struct's 16-byte alignment.
     assert_eq!(size_of::<FrameUniforms>(), 64 + 5 * 16);
-    assert_eq!(size_of::<NodeUniforms>(), 2 * 64 + 16);
+    assert_eq!(size_of::<NodeUniforms>(), 2 * 64 + 2 * 16);
     assert_eq!(HIGHLIGHT_OFFSET, 2 * 64);
+    assert_eq!(EMISSIVE_OFFSET, 2 * 64 + 16);
+    assert_eq!(TRANSFORM_BYTES, 2 * 64);
     assert_eq!(size_of::<MaterialUniforms>(), 32);
 }
 
@@ -91,4 +93,33 @@ fn highlight_bytes_carry_the_highlight_color_or_nothing() {
     let on: [f32; 4] = bytemuck::cast(highlight_bytes(true));
     assert_eq!(on, [0.16, 0.13, 0.05, 0.0]);
     assert_eq!(highlight_bytes(false), [0; 16]);
+}
+
+#[test]
+fn a_new_node_gives_off_no_light() {
+    assert_eq!(NodeUniforms::new(Mat4::IDENTITY).emissive, [0.0; 4]);
+}
+
+#[test]
+fn emissive_bytes_carry_the_led_color_or_nothing() {
+    let lit: [f32; 4] = bytemuck::cast(emissive_bytes(true));
+    assert_eq!(lit, [0.9, 0.04, 0.02, 0.0]);
+    assert_eq!(emissive_bytes(false), [0; 16]);
+}
+
+#[test]
+fn transform_bytes_are_the_model_then_the_normal_matrix() {
+    let world = Mat4::from_scale_rotation_translation(
+        Vec3::new(1.0, 2.0, 0.5),
+        Quat::from_rotation_x(0.7),
+        Vec3::new(0.1, 0.2, 0.3),
+    );
+    let bytes = transform_bytes(world);
+    let (model, normal) = bytes.split_at(MODEL_BYTES);
+    let as_matrix = |half: &[u8]| {
+        let array: [u8; MODEL_BYTES] = half.try_into().unwrap();
+        Mat4::from_cols_array_2d(&bytemuck::cast(array))
+    };
+    assert_eq!(as_matrix(model), world);
+    assert_eq!(as_matrix(normal), world.inverse().transpose());
 }

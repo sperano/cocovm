@@ -19,6 +19,10 @@ pub const AMBIENT_COLOR: Vec3 = Vec3::new(0.22, 0.22, 0.24);
 /// Added to the lit color of the part under the pointer (linear RGB): a
 /// warm lift that shows on the dark keys and the light case alike.
 pub const HIGHLIGHT_COLOR: Vec3 = Vec3::new(0.16, 0.13, 0.05);
+/// Added to the lit color of a drive's activity lens while the drive is
+/// selected with its motor on (linear RGB): a red that glows over the
+/// lens's own dark red.
+pub const LED_LIT_COLOR: Vec3 = Vec3::new(0.9, 0.04, 0.02);
 /// A matrix whose determinant is at most this fraction of the volume its
 /// axes would span at right angles is treated as singular: the ratio does
 /// not depend on the scale, so a tiny but sound node still inverts.
@@ -52,8 +56,8 @@ impl FrameUniforms {
 }
 
 /// `struct Node` of `common.wgsl`: a mesh node's world transform, the
-/// matrix its normals go through and the light its surface adds while
-/// hovered.
+/// matrix its normals go through, the light its surface adds while
+/// hovered and the light it gives off (a lit LED).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct NodeUniforms {
@@ -61,6 +65,9 @@ pub struct NodeUniforms {
     pub normal: [[f32; 4]; 4],
     /// Linear RGB added to the lit color; 0 when not highlighted.
     pub highlight: [f32; 4],
+    /// Linear RGB the surface gives off, added like the highlight; 0
+    /// unless it is a lit LED.
+    pub emissive: [f32; 4],
 }
 
 /// Where [`NodeUniforms::model`] starts in a node's slot.
@@ -75,6 +82,25 @@ pub fn model_bytes(world: Mat4) -> [u8; MODEL_BYTES] {
     bytemuck::cast(world.to_cols_array_2d())
 }
 
+/// How long a node's transforms are: [`NodeUniforms::model`] and, right
+/// after it, [`NodeUniforms::normal`].
+pub const TRANSFORM_BYTES: usize = std::mem::offset_of!(NodeUniforms, highlight);
+
+const _: () = assert!(
+    std::mem::offset_of!(NodeUniforms, normal) == MODEL_BYTES && MODEL_OFFSET == 0,
+    "the normal matrix follows the model matrix at the slot's start"
+);
+
+/// The bytes of [`NodeUniforms::model`] and [`NodeUniforms::normal`] for
+/// `world`, written at [`MODEL_OFFSET`]: a node that turns needs its
+/// normals turned too.
+pub fn transform_bytes(world: Mat4) -> [u8; TRANSFORM_BYTES] {
+    let uniforms = NodeUniforms::new(world);
+    bytemuck::bytes_of(&uniforms)[..TRANSFORM_BYTES]
+        .try_into()
+        .expect("the transforms lead the slot")
+}
+
 /// Where [`NodeUniforms::highlight`] starts in a node's slot.
 pub const HIGHLIGHT_OFFSET: u64 = std::mem::offset_of!(NodeUniforms, highlight) as u64;
 
@@ -82,6 +108,16 @@ pub const HIGHLIGHT_OFFSET: u64 = std::mem::offset_of!(NodeUniforms, highlight) 
 /// `on`, else none.
 pub fn highlight_bytes(on: bool) -> [u8; 16] {
     let color = if on { HIGHLIGHT_COLOR } else { Vec3::ZERO };
+    bytemuck::cast(color.extend(0.0).to_array())
+}
+
+/// Where [`NodeUniforms::emissive`] starts in a node's slot.
+pub const EMISSIVE_OFFSET: u64 = std::mem::offset_of!(NodeUniforms, emissive) as u64;
+
+/// The bytes of [`NodeUniforms::emissive`]: [`LED_LIT_COLOR`] when `lit`,
+/// else none.
+pub fn emissive_bytes(lit: bool) -> [u8; 16] {
+    let color = if lit { LED_LIT_COLOR } else { Vec3::ZERO };
     bytemuck::cast(color.extend(0.0).to_array())
 }
 
@@ -100,6 +136,7 @@ impl NodeUniforms {
             model: world.to_cols_array_2d(),
             normal: normal.to_cols_array_2d(),
             highlight: [0.0; 4],
+            emissive: [0.0; 4],
         }
     }
 }

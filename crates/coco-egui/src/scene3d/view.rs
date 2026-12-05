@@ -7,7 +7,9 @@
 //! picture on the display glass, and writes what it waits for, or why
 //! nothing is drawn, over it. Pressing and releasing a part become
 //! [`Action`]s the app applies; the ROM pak in the computer's slot slides
-//! out and in first (`cartridge.rs`). The view never takes keyboard
+//! out and in first (`cartridge.rs`). The FD-502's doors swing after
+//! its drives' disks (`doors.rs`) and its LEDs follow the drives'
+//! lights. The view never takes keyboard
 //! focus, so the keys still go to the emulated machine.
 
 use std::path::{Path, PathBuf};
@@ -20,6 +22,8 @@ use super::RoomStyle;
 use super::callback::{FrameState, GpuHost, WindowGuard};
 use super::cartridge::{PortState, Slide};
 use super::crt::CrtParams;
+use super::doors::Doors;
+use super::drives::{DRIVES, DrivePose, DriveStates};
 use super::interact::{Action, Interaction};
 use super::keys::KeyMatrix;
 use super::model_loader::{SceneModels, model_path};
@@ -58,6 +62,8 @@ pub struct MachineState {
     pub power: bool,
     /// What its own cartridge port holds.
     pub port: PortState,
+    /// What its FD-502 drives hold and light.
+    pub drives: DriveStates,
 }
 
 /// What one frame of [`View3D::show`] did.
@@ -81,6 +87,8 @@ pub struct View3D {
     /// The slides of the ROM pak in the computer's slot; `None` when the
     /// scene has none there (none at all, or one inert in a Multi-Pak).
     slide: Option<Slide>,
+    /// The FD-502 drive doors' swings.
+    doors: Doors,
 }
 
 impl View3D {
@@ -105,6 +113,7 @@ impl View3D {
             controls: OrbitControls::default(),
             interaction: Interaction::default(),
             slide: None,
+            doors: Doors::default(),
         };
         let Some(host) = host else {
             return failed(NO_WGPU_TEXT.to_string());
@@ -143,6 +152,7 @@ impl View3D {
             controls: OrbitControls::default(),
             interaction: Interaction::default(),
             slide,
+            doors: Doors::default(),
         }
     }
 
@@ -152,8 +162,8 @@ impl View3D {
     /// the pointer, lit up, and the hardware as `machine` has it; returns
     /// the area it took and what the pointer did to the parts. While the
     /// renderer has yet to upload the image last set on `screen` (it is
-    /// new, resized or set with other options), the camera dollies or the
-    /// cartridge slides, it asks for another frame.
+    /// new, resized or set with other options), the camera dollies, the
+    /// cartridge slides or a drive door swings, it asks for another frame.
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
@@ -168,7 +178,9 @@ impl View3D {
         // Before the presses: the frame that releases a held part does
         // not turn the camera either.
         self.steer(ui, &response);
-        let mut actions = self.interact(ui, &response, machine.port);
+        // Before the presses: a click meets each door where it is drawn.
+        let drives = self.swing_doors(ui, machine.drives);
+        let mut actions = self.interact(ui, &response, machine.port, drives.open);
         actions.extend(self.slide_on(ui));
         let cartridge = self
             .slide
@@ -192,6 +204,7 @@ impl View3D {
                 keys: machine.keys,
                 power: machine.power,
                 cartridge,
+                drives,
             };
             let callback = window.callback(rect, state);
             ui.painter()
@@ -249,6 +262,20 @@ impl View3D {
         action
     }
 
+    /// Swings the drive doors on by this frame's time toward what
+    /// `drives` holds; how the renderer draws the drives.
+    fn swing_doors(&mut self, ui: &egui::Ui, drives: DriveStates) -> DrivePose {
+        let seconds = ui.input(|input| input.stable_dt);
+        let open = self.doors.advance(seconds, drives.loaded);
+        if self.doors.swinging(drives.loaded) {
+            ui.ctx().request_repaint();
+        }
+        DrivePose {
+            open,
+            lit: drives.lit,
+        }
+    }
+
     /// Slides the ROM pak at `path` into the computer's empty slot (the
     /// app picked it after [`Action::PickCartridge`]); the port holds
     /// `port`. Whether it started: not without a slot cartridge, nor while
@@ -263,12 +290,14 @@ impl View3D {
     /// order, to the parts under them, and finds the part the pointer
     /// hovers, showing a hand over it; what the presses did. The slot
     /// cartridge counts as a part only while a click on it does something
-    /// with the port holding `port`.
+    /// with the port holding `port`; each drive door is as far open as
+    /// `doors` draws it.
     fn interact(
         &mut self,
         ui: &egui::Ui,
         response: &egui::Response,
         port: PortState,
+        doors: [f32; DRIVES],
     ) -> Vec<Action> {
         let geometry = self.geometry();
         let rect = response.rect;
@@ -291,7 +320,7 @@ impl View3D {
         for (pos, pressed) in buttons {
             let action = if pressed {
                 let part = (over_view && rect.contains(pos))
-                    .then(|| self.part_at(&geometry, rect, pos, port))
+                    .then(|| self.part_at(&geometry, rect, pos, port, doors))
                     .flatten();
                 self.interaction.press(part)
             } else {
@@ -304,7 +333,7 @@ impl View3D {
         let hovered = response
             .hover_pos()
             .filter(|_| over_view && !turning)
-            .and_then(|pos| self.part_at(&geometry, rect, pos, port));
+            .and_then(|pos| self.part_at(&geometry, rect, pos, port, doors));
         self.interaction.hover(hovered);
         if hovered.is_some() || self.interaction.holding() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -313,19 +342,21 @@ impl View3D {
     }
 
     /// The part at `pos` of the view filling `rect`, the port holding
-    /// `port`: the slot cartridge only while it takes a click.
+    /// `port` and the drive doors as far open as `doors`: the slot
+    /// cartridge only while it takes a click.
     fn part_at(
         &mut self,
         geometry: &super::orbit::SceneGeometry,
         rect: egui::Rect,
         pos: egui::Pos2,
         port: PortState,
+        doors: [f32; DRIVES],
     ) -> Option<Part> {
         let orbit = self.controls.orbit();
         let ndc = to_ndc(rect, pos);
         let part = self
             .interaction
-            .part_at(geometry, orbit, rect.aspect_ratio(), ndc)?;
+            .part_at(geometry, orbit, rect.aspect_ratio(), ndc, doors)?;
         let clickable = self
             .slide
             .as_ref()
@@ -411,3 +442,7 @@ pub(crate) use input_tests::{KEY as TEST_KEY, Pointer as TestPointer};
 #[cfg(test)]
 #[path = "view_cartridge_test.rs"]
 mod cartridge_tests;
+
+#[cfg(test)]
+#[path = "view_drives_test.rs"]
+mod drives_tests;

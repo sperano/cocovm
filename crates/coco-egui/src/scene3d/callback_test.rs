@@ -8,6 +8,16 @@ use crate::scene3d::window::Status;
 
 /// SHIFT `(6, 7)` and A `(0, 1)` held.
 const KEYS: KeyMatrix = KeyMatrix::new([0b10, 0, 0, 0, 0, 0, 0b1000_0000]);
+/// Drive 0's door half open and drive 1 lit, the rest shut and dark.
+const DRIVES: DrivePose = {
+    let mut pose = DrivePose {
+        open: [0.0; crate::scene3d::drives::DRIVES],
+        lit: [false; crate::scene3d::drives::DRIVES],
+    };
+    pose.open[0] = 0.5;
+    pose.lit[1] = true;
+    pose
+};
 
 fn open(host: &GpuHost) -> WindowGuard {
     let status = Arc::new(std::sync::Mutex::new(Status::Loading));
@@ -96,6 +106,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_
         keys: KEYS,
         power: true,
         cartridge: Pose::Out(0.25),
+        drives: DRIVES,
     };
     let callback = window.callback(rect, frame);
     let mut encoder = device.create_command_encoder(&Default::default());
@@ -121,6 +132,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_
     assert_eq!(scene.keys(), KEYS);
     assert!(scene.power());
     assert_eq!(scene.cartridge(), Pose::Out(0.25));
+    assert_eq!(scene.drives(), DRIVES);
     assert!(scene.has_room(), "the room's uniforms are on the GPU");
     drop(renderer);
     queue.submit([encoder.finish()]);

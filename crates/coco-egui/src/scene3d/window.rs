@@ -1,10 +1,11 @@
 //! One 3D window's GPU side, kept in egui_wgpu's `callback_resources`:
 //! its models from the decode to the GPU, its offscreen target, the bind
 //! group of the emulated frame, its CRT surfaces, its room's uniforms,
-//! the part it highlights, the keys it draws down, its power switch and
-//! its slot cartridge. Every paint runs the CRT passes, renders the room and the
-//! scene into the target ([`WindowScene::prepare`]) and composites it
-//! into egui's pass ([`WindowScene::paint`]).
+//! the part it highlights, the keys it draws down, its power switch, its
+//! slot cartridge and its FD-502 drives' doors and LEDs. Every paint runs
+//! the CRT passes, renders the room and the scene into the target
+//! ([`WindowScene::prepare`]) and composites it into egui's pass
+//! ([`WindowScene::paint`]).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -15,6 +16,7 @@ use super::camera::Camera;
 use super::cartridge::Pose;
 use super::crt::CrtParams;
 use super::crt_targets::CrtTargets;
+use super::drives::DrivePose;
 use super::gpu_scene::GpuScene;
 use super::keys::KeyMatrix;
 use super::layout::LayoutError;
@@ -101,6 +103,11 @@ pub struct WindowScene {
     cartridge: Pose,
     /// …and where the scene's node buffer draws it now (uploaded seated).
     cartridge_drawn: Pose,
+    /// How the next [`Self::prepare`] draws the FD-502's drives…
+    drives: DrivePose,
+    /// …and how the scene's node buffer draws them now (uploaded shut and
+    /// dark).
+    drives_drawn: DrivePose,
     status: SharedStatus,
     on_status_change: OnStatusChange,
     geometry: SharedGeometry,
@@ -132,6 +139,8 @@ impl WindowScene {
             power_drawn: false,
             cartridge: Pose::SEATED,
             cartridge_drawn: Pose::SEATED,
+            drives: DrivePose::default(),
+            drives_drawn: DrivePose::default(),
             status,
             on_status_change,
             geometry,
@@ -171,6 +180,11 @@ impl WindowScene {
     /// Where the next [`Self::prepare`] draws the slot cartridge.
     pub fn set_cartridge(&mut self, pose: Pose) {
         self.cartridge = pose;
+    }
+
+    /// How the next [`Self::prepare`] draws the FD-502's drives.
+    pub fn set_drives(&mut self, pose: DrivePose) {
+        self.drives = pose;
     }
 
     /// Renders the room and the scene into the target, sized `size` pixels (recreated
@@ -243,6 +257,10 @@ impl WindowScene {
             if self.cartridge_drawn != self.cartridge {
                 scene.set_cartridge(queue, self.cartridge);
                 self.cartridge_drawn = self.cartridge;
+            }
+            if self.drives_drawn != self.drives {
+                scene.set_drives(queue, self.drives_drawn, self.drives);
+                self.drives_drawn = self.drives;
             }
         }
         place_glow(crt, queue, scene, &camera, aspect, self.crt_params);
@@ -324,6 +342,18 @@ impl WindowScene {
         self.cartridge_drawn
     }
 
+    /// How the next [`Self::prepare`] draws the drives.
+    #[cfg(test)]
+    pub fn drives(&self) -> DrivePose {
+        self.drives
+    }
+
+    /// How the scene's node buffer draws the drives.
+    #[cfg(test)]
+    pub fn drives_drawn(&self) -> DrivePose {
+        self.drives_drawn
+    }
+
     /// The part the scene's node buffer highlights.
     #[cfg(test)]
     pub fn highlighted(&self) -> Option<Part> {
@@ -338,14 +368,7 @@ impl WindowScene {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> Option<Vec<glam::Mat4>> {
-        let models = self
-            .models
-            .get_mut()
-            .unwrap_or_else(PoisonError::into_inner);
-        match models.poll(|_| panic!("read back before a prepare uploaded the scene")) {
-            Stage::Ready { gpu: Ok(scene), .. } => Some(scene.transforms(device, queue)),
-            _ => None,
-        }
+        self.read_scene(|scene| scene.transforms(device, queue))
     }
 
     /// Each node slot's highlight bytes on the GPU; `None` until a
@@ -356,12 +379,30 @@ impl WindowScene {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> Option<Vec<[u8; 16]>> {
+        self.read_scene(|scene| scene.highlights(device, queue))
+    }
+
+    /// Each node slot's emissive bytes on the GPU; `None` until a
+    /// [`Self::prepare`] uploaded the scene.
+    #[cfg(test)]
+    pub fn node_emissives(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Option<Vec<[u8; 16]>> {
+        self.read_scene(|scene| scene.emissives(device, queue))
+    }
+
+    /// What `read` reads off the uploaded scene; `None` until a
+    /// [`Self::prepare`] uploaded it.
+    #[cfg(test)]
+    fn read_scene<T>(&mut self, read: impl FnOnce(&GpuScene) -> T) -> Option<T> {
         let models = self
             .models
             .get_mut()
             .unwrap_or_else(PoisonError::into_inner);
         match models.poll(|_| panic!("read back before a prepare uploaded the scene")) {
-            Stage::Ready { gpu: Ok(scene), .. } => Some(scene.highlights(device, queue)),
+            Stage::Ready { gpu: Ok(scene), .. } => Some(read(scene)),
             _ => None,
         }
     }

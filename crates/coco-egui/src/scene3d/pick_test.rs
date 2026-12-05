@@ -2,7 +2,9 @@ use glam::{Mat4, Vec3};
 use serde_json::json;
 
 use super::*;
+use crate::scene3d::drives::DriveNodes;
 use crate::scene3d::model::{Mesh, Node};
+use crate::scene3d::test_door::{door, door_pick};
 use crate::scene3d::test_scene::{mesh_node, modeled_draws, node, square};
 
 const TOLERANCE: f32 = 1e-6;
@@ -246,4 +248,80 @@ fn an_added_box_in_front_of_a_part_hides_it() {
     scene.add_box(Part::Cartridge, in_front);
     let part = scene.pick(Vec3::new(0.2, 0.3, 5.0), Vec3::NEG_Z);
     assert_eq!(part, Some(Part::Cartridge));
+}
+
+#[test]
+fn a_drive_s_own_nodes_and_their_children_are_that_drive() {
+    let model = Model {
+        nodes: vec![
+            node("FD-502 Drive | move assembly", None, Vec3::ZERO),
+            node("Drive 1 | door hinge — rotate local X", Some(0), Vec3::ZERO),
+            mesh_node("Drive 1 | broad locking door", Some(1), Vec3::ZERO, 0),
+            mesh_node("latch knob", Some(2), Vec3::ZERO, 0),
+            mesh_node("Drive | front surround", Some(0), Vec3::ZERO, 0),
+            mesh_node("Drive 7 | red activity lens", Some(0), Vec3::ZERO, 0),
+        ],
+        roots: vec![0],
+        ..Model::default()
+    };
+    assert_eq!(Part::of(&model, 2), Some(Part::Drive(1)));
+    assert_eq!(Part::of(&model, 3), Some(Part::Drive(1)), "under the door");
+    assert_eq!(Part::of(&model, 4), None, "the cabinet is no drive's");
+    assert_eq!(Part::of(&model, 5), None, "past the drives the app mounts");
+}
+
+#[test]
+fn a_shut_door_is_picked_where_it_is_modeled() {
+    let scene = door_pick();
+    let part = scene.pick_with_doors(Vec3::new(0.2, 0.5, 5.0), Vec3::NEG_Z, [0.0; DRIVES]);
+    assert_eq!(part, Some(Part::Drive(0)));
+    let past_door = scene.pick_with_doors(Vec3::new(0.2, 5.0, 0.5), Vec3::NEG_Y, [0.0; DRIVES]);
+    assert_eq!(past_door, None);
+}
+
+#[test]
+fn an_open_door_is_picked_where_it_is_drawn_not_where_it_was_shut() {
+    let scene = door_pick();
+    let mut open = [0.0; DRIVES];
+    open[0] = 1.0;
+    let swung_out = scene.pick_with_doors(Vec3::new(0.2, 5.0, 0.5), Vec3::NEG_Y, open);
+    assert_eq!(swung_out, Some(Part::Drive(0)));
+    let where_shut = scene.pick_with_doors(Vec3::new(0.2, 0.5, 5.0), Vec3::NEG_Z, open);
+    assert_eq!(where_shut, None);
+}
+
+#[test]
+fn an_open_door_is_hit_at_its_turned_distance() {
+    // A body at y = 1 over the open door at y = 0: from above the body is
+    // nearer, from below the door is.
+    let mut model = door();
+    model.nodes.push(mesh_node("body", None, Vec3::Y, 1));
+    model.roots.push(2);
+    let mut flat = square(0.0);
+    for vertex in &mut flat.vertices {
+        // The square on X and Z, at the node's y.
+        vertex.position = [vertex.position[0], 0.0, vertex.position[1]];
+    }
+    model.meshes.push(Mesh {
+        primitives: vec![flat],
+    });
+    let draws = modeled_draws(&model);
+    let mut scene = PickScene::build(&[&model], &draws);
+    scene.hinge_doors(DriveNodes::build(&[&model], &draws).doors());
+    let mut open = [0.0; DRIVES];
+    open[0] = 1.0;
+    let above = scene.pick_with_doors(Vec3::new(0.2, 5.0, 0.5), Vec3::NEG_Y, open);
+    assert_eq!(above, None, "the body at y = 1 is nearer and no part");
+    let below = scene.pick_with_doors(Vec3::new(0.2, -5.0, 0.5), Vec3::Y, open);
+    assert_eq!(below, Some(Part::Drive(0)), "the door at y = 0 is nearer");
+}
+
+#[test]
+fn hinging_doors_again_unhinges_nodes_no_longer_listed() {
+    let mut scene = door_pick();
+    scene.hinge_doors(&[]);
+    let mut open = [0.0; DRIVES];
+    open[0] = 1.0;
+    let where_shut = scene.pick_with_doors(Vec3::new(0.2, 0.5, 5.0), Vec3::NEG_Z, open);
+    assert_eq!(where_shut, Some(Part::Drive(0)));
 }

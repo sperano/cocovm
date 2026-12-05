@@ -1,6 +1,7 @@
 // A model's surfaces, appended to `common.wgsl`: base color (material x
 // texture x vertex color) lit by a key light, a fill light and ambient,
-// plus the node's highlight while its part is hovered or held.
+// plus the node's highlight while its part is hovered or held and the
+// light it gives off (a lit drive LED).
 // Bind group 2 is the material.
 
 struct Material {
@@ -26,5 +27,5 @@ fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
     let key = frame.key_color.rgb * max(dot(n, frame.key_direction.xyz), 0.0);
     let fill = frame.fill_color.rgb * max(dot(n, frame.fill_direction.xyz), 0.0);
     let light = frame.ambient.rgb + key + fill;
-    return vec4<f32>(albedo.rgb * light + node.highlight.rgb, albedo.a);
+    return vec4<f32>(albedo.rgb * light + node.highlight.rgb + node.emissive.rgb, albedo.a);
 }

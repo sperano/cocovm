@@ -275,6 +275,7 @@ impl CocoApp {
     /// [`Self::step_emulation`] to have already run this frame.
     pub(crate) fn draw_display(&mut self, ui: &mut egui::Ui) {
         let port = self.scene_port();
+        let drives = self.scene_drives();
         let rect = match &mut self.scene_3d {
             Some(scene) => {
                 let screen = self
@@ -289,6 +290,7 @@ impl CocoApp {
                     keys: crate::scene3d::KeyMatrix::new(self.machine.bus.keyboard.rows()),
                     power: self.running,
                     port,
+                    drives,
                 };
                 let shown = scene.show(ui, self.room_style, self.crt_params, screen, machine);
                 self.apply_scene_actions(&shown.actions);

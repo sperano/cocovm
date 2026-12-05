@@ -1,8 +1,9 @@
 //! What the 3D view's pointer does to the machine
 //! ([`crate::scene3d::Action`]): a key pressed with the mouse goes down in
 //! the keyboard matrix until the button comes up, a press on the power
-//! switch turns the machine off or on, and the slot's ROM pak is ejected
-//! or inserted once it slid out or in. The view never touches the machine
+//! switch turns the machine off or on, the slot's ROM pak is ejected
+//! or inserted once it slid out or in, and a click on an FD-502 drive
+//! opens the disk picker for it. The view never touches the machine
 //! itself.
 
 use std::path::PathBuf;
@@ -11,7 +12,7 @@ use coco_core::cart::Cart;
 use coco_core::keyboard::Pos;
 
 use crate::CocoApp;
-use crate::scene3d::{Action, Part, PortState};
+use crate::scene3d::{Action, DriveStates, Part, PortState};
 
 impl CocoApp {
     /// Applies the 3D view's `actions`, in order.
@@ -21,9 +22,15 @@ impl CocoApp {
                 Action::Press(Part::Key(pos)) => self.press_scene_key(*pos),
                 Action::Release(Part::Key(pos)) => self.release_scene_key(*pos),
                 Action::Press(Part::PowerSwitch) => self.flip_power_switch(),
+                Action::Press(Part::Drive(drive)) => {
+                    if let Some(path) = crate::new_vm::disk_file_dialog().pick_file() {
+                        self.insert_disk(*drive, path);
+                    }
+                }
                 // The switch stays where the press put it; the view
                 // handles the cartridge's clicks itself.
                 Action::Release(Part::PowerSwitch)
+                | Action::Release(Part::Drive(_))
                 | Action::Press(Part::Cartridge)
                 | Action::Release(Part::Cartridge) => {}
                 Action::PickCartridge => {
@@ -43,6 +50,18 @@ impl CocoApp {
             Cart::Empty(_) => PortState::Empty,
             Cart::ROMPak(_) | Cart::BankedROMPak(_) => PortState::ROMPak,
             _ => PortState::Other,
+        }
+    }
+
+    /// What the FD-502's drives hold and light, for the 3D view; all
+    /// empty and dark without a controller.
+    pub(crate) fn scene_drives(&mut self) -> DriveStates {
+        let Some(cart) = self.machine.bus.cart.as_disk_cart() else {
+            return DriveStates::default();
+        };
+        DriveStates {
+            loaded: std::array::from_fn(|drive| cart.disk(drive).is_some()),
+            lit: std::array::from_fn(|drive| cart.drive_active(drive)),
         }
     }
 

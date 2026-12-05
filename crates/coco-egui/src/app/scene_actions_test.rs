@@ -2,7 +2,7 @@ use coco_core::keyboard::{self as kbd, Pos};
 use eframe::egui;
 
 use crate::rom_load::load_default_rom;
-use crate::scene3d::{Action, Part, PortState, TEST_KEY, TestPointer};
+use crate::scene3d::{Action, DriveStates, Part, PortState, TEST_KEY, TestPointer};
 use crate::{AppParams, CocoApp, MachineConfig};
 
 fn test_app() -> CocoApp {
@@ -241,4 +241,32 @@ fn a_pak_picked_without_a_3d_view_goes_nowhere() {
     let (_dir, path) = rom_pak("scene-pick-flat");
     app.slide_in_cartridge(path);
     assert_eq!(app.scene_port(), PortState::Empty);
+}
+
+#[test]
+fn without_a_controller_the_drives_are_empty_and_dark() {
+    let mut app = test_app();
+    assert_eq!(app.scene_drives(), DriveStates::default());
+}
+
+#[test]
+fn the_drives_show_their_disks_and_the_selected_drive_s_motor() {
+    use coco_core::cart::Cartridge;
+    use coco_core::fdc::{JVCDisk, dskreg};
+    /// The FD-502's drive-select latch (`DSKREG`).
+    const DSKREG: u16 = 0xFF40;
+    let mut app = test_app();
+    app.insert_disk_controller(Default::default()).unwrap();
+    let cart = app.machine.bus.cart.as_disk_cart().unwrap();
+    cart.insert_disk(1, JVCDisk::from_bytes(Vec::new()).unwrap());
+    cart.write(DSKREG, dskreg::DRIVE0 | dskreg::MOTOR_ON);
+    let mut expected = DriveStates::default();
+    expected.loaded[1] = true;
+    expected.lit[0] = true;
+    assert_eq!(app.scene_drives(), expected);
+    // Selected with its motor off, the drive stays dark.
+    let cart = app.machine.bus.cart.as_disk_cart().unwrap();
+    cart.write(DSKREG, dskreg::DRIVE0);
+    expected.lit[0] = false;
+    assert_eq!(app.scene_drives(), expected);
 }
