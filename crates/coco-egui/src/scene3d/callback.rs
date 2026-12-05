@@ -29,6 +29,7 @@ use super::orbit::Orbit;
 use super::pick::Part;
 use super::pipelines::{Pipelines, supported_samples};
 use super::screen::ScreenFrame;
+use super::transport::TransportPose;
 use super::window::{
     OnStatusChange, Scene3DResources, SharedGeometry, SharedStatus, Uploaded, WindowScene,
 };
@@ -169,6 +170,8 @@ pub struct FrameState {
     pub cartridge: Pose,
     /// How the FD-502's doors and LEDs are drawn.
     pub drives: DrivePose,
+    /// How the CCR-81's transport is posed.
+    pub transport: TransportPose,
 }
 
 impl Default for FrameState {
@@ -183,6 +186,7 @@ impl Default for FrameState {
             power: false,
             cartridge: Pose::SEATED,
             drives: DrivePose::default(),
+            transport: TransportPose::REST,
         }
     }
 }
@@ -233,6 +237,7 @@ impl CallbackTrait for SceneCallback {
             window.set_power(frame.power);
             window.set_cartridge(frame.cartridge);
             window.set_drives(frame.drives);
+            window.set_transport(frame.transport);
             window.prepare(device, queue, pipelines, egui_encoder, size, screen);
         }
         Vec::new()

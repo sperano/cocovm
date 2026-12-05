@@ -72,6 +72,19 @@ pub(crate) const ONE_BIT_PERIOD: u32 = ONE_BIT_HIGH + ONE_BIT_LOW;
 
 /// Leader byte: alternating bits used for bit-sync (Service Manual §5.10).
 const LEADER: u8 = 0x55;
+
+/// Bits in a tape byte.
+const BITS_PER_BYTE: u32 = 8;
+
+/// CPU cycles one byte takes to play when its bits are half zeros and half
+/// ones, as in a [`LEADER`] byte: the tape's mean byte length, for showing
+/// the tape's play time (the 3D view's tape counter). A byte's real length
+/// depends on its bits.
+pub const NOMINAL_BYTE_CYCLES: u32 = BITS_PER_BYTE * (ZERO_BIT_PERIOD + ONE_BIT_PERIOD) / 2;
+
+/// Bytes a second the tape plays at [`NOMINAL_BYTE_CYCLES`] each, at the
+/// real clock ([`crate::CPU_HZ`]).
+pub const NOMINAL_BYTES_PER_SECOND: f64 = crate::CPU_HZ / NOMINAL_BYTE_CYCLES as f64;
 /// Block sync byte following a leader run (Service Manual §5.10).
 ///
 /// `pub(crate)`: [`crate::cassette_wav::decode_wav`] uses this to pick the

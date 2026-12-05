@@ -276,6 +276,7 @@ impl CocoApp {
     pub(crate) fn draw_display(&mut self, ui: &mut egui::Ui) {
         let port = self.scene_port();
         let drives = self.scene_drives();
+        let tape = self.scene_tape();
         let rect = match &mut self.scene_3d {
             Some(scene) => {
                 let screen = self
@@ -291,6 +292,7 @@ impl CocoApp {
                     power: self.running,
                     port,
                     drives,
+                    tape,
                 };
                 let shown = scene.show(ui, self.room_style, self.crt_params, screen, machine);
                 self.apply_scene_actions(&shown.actions);

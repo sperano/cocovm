@@ -1,7 +1,7 @@
-//! Decodes a GLB into a [`Model`]: nodes, triangle meshes, materials and
-//! their base-color textures (PNG, decoded with their mip chains). Only
-//! self-contained binary glTF is read: the bundle's GLBs carry their
-//! buffers and images in the file.
+//! Decodes a GLB into a [`Model`]: nodes, triangle meshes, materials,
+//! their base-color textures (PNG, decoded with their mip chains) and the
+//! animation clips (`gltf_anim.rs`). Only self-contained binary glTF is
+//! read: the bundle's GLBs carry their buffers and images in the file.
 
 use std::fmt;
 use std::path::Path;
@@ -17,6 +17,7 @@ use image::imageops::{self, FilterType};
 use serde_json::{Map, Value};
 
 use super::blender;
+use super::gltf_anim;
 use super::model::{
     AlphaMode, Filter, Image, Material, Mesh, Model, Node, Primitive, Sampler, Texture, Transform,
     Vertex, Wrap,
@@ -57,6 +58,9 @@ pub enum LoadError {
     /// A node listed as a child twice, or its own ancestor: the nodes do
     /// not form a tree.
     NodeGraph(usize),
+    /// An animation channel (its index in its animation) whose keyframe
+    /// times and values do not pair up, or whose times go backward.
+    Animation(usize),
 }
 
 impl fmt::Display for LoadError {
@@ -74,6 +78,12 @@ impl fmt::Display for LoadError {
                 write!(f, "a textured mesh primitive has no TEXCOORD_{set}")
             }
             LoadError::NodeGraph(node) => write!(f, "node {node} is not part of a node tree"),
+            LoadError::Animation(channel) => {
+                write!(
+                    f,
+                    "animation channel {channel} has keyframes that do not pair up or go backward"
+                )
+            }
         }
     }
 }
@@ -114,6 +124,7 @@ pub fn decode(glb: &[u8]) -> Result<Model, LoadError> {
         materials: document.materials().map(|m| decode_material(&m)).collect(),
         textures: document.textures().map(|t| decode_texture(&t)).collect(),
         images,
+        clips: gltf_anim::decode_clips(document, blob)?,
     })
 }
 

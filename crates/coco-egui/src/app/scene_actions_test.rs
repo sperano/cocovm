@@ -2,7 +2,7 @@ use coco_core::keyboard::{self as kbd, Pos};
 use eframe::egui;
 
 use crate::rom_load::load_default_rom;
-use crate::scene3d::{Action, DriveStates, Part, PortState, TEST_KEY, TestPointer};
+use crate::scene3d::{Action, DriveStates, Part, PortState, TEST_KEY, TapeState, TestPointer};
 use crate::{AppParams, CocoApp, MachineConfig};
 
 fn test_app() -> CocoApp {
@@ -269,4 +269,35 @@ fn the_drives_show_their_disks_and_the_selected_drive_s_motor() {
     cart.write(DSKREG, dskreg::DRIVE0);
     expected.lit[0] = false;
     assert_eq!(app.scene_drives(), expected);
+}
+
+#[test]
+fn without_a_tape_the_deck_is_empty_and_its_motor_off() {
+    let app = test_app();
+    assert_eq!(app.scene_tape(), TapeState::default());
+}
+
+#[test]
+fn the_deck_shows_its_tape_head_rem_motor_and_recording() {
+    /// PIA1's side A control register, whose CA2 is the REM relay.
+    const CRA: u8 = 1;
+    /// CA2 a set/reset output, raised (`pia_test.rs`).
+    const CA2_HIGH: u8 = 0x3C;
+    /// A DAC level away from the deck's idle one.
+    const DAC_LEVEL: u8 = 40;
+    let mut app = test_app();
+    app.machine.bus.cassette.insert_tape(vec![0x55; 10]);
+    app.machine.bus.cassette.seek(4);
+    let expected = TapeState {
+        loaded: true,
+        motor: false,
+        recording: false,
+        position: 4,
+    };
+    assert_eq!(app.scene_tape(), expected);
+    app.machine.bus.pia1.write(CRA, CA2_HIGH);
+    app.machine.bus.cassette.record_dac(DAC_LEVEL, true);
+    let tape = app.scene_tape();
+    assert!(tape.motor, "REM runs the motor");
+    assert!(tape.recording, "a capture is under way");
 }

@@ -5,8 +5,9 @@
 //! part's highlight ([`GpuScene::set_highlight`]) and the transforms of
 //! the keys going up or down ([`GpuScene::set_keys`]), the power switch
 //! ([`GpuScene::set_power`]), the slot cartridge
-//! ([`GpuScene::set_cartridge`]) and the FD-502's doors, plus its LEDs'
-//! light ([`GpuScene::set_drives`]), change.
+//! ([`GpuScene::set_cartridge`]), the FD-502's doors, plus its LEDs'
+//! light ([`GpuScene::set_drives`]), and the CCR-81's transport
+//! ([`GpuScene::set_transport`]) change.
 
 use eframe::wgpu;
 use std::sync::Arc;
@@ -32,6 +33,8 @@ use super::orbit::SceneGeometry;
 use super::pick::{Part, PickScene};
 use super::pipelines::{PipelineKey, Pipelines};
 use super::switch::SwitchNodes;
+use super::transport::TransportPose;
+use super::transport_nodes::TransportNodes;
 use super::{SCREEN_NODE, SceneSpec};
 
 /// One primitive to draw.
@@ -74,6 +77,8 @@ pub struct GpuScene {
     cartridge: Option<CartridgeNodes>,
     /// The draw nodes of the FD-502 drives' doors and LEDs.
     drives: DriveNodes,
+    /// The CCR-81's transport.
+    transport: Option<TransportNodes>,
     pub draws: Vec<Draw>,
     /// The world-space box around the scene, for the camera framing.
     pub bounds: Option<(Vec3, Vec3)>,
@@ -126,6 +131,7 @@ impl GpuScene {
         let nodes = nodes_buffer(device, &node_bytes);
         let cartridge = CartridgeNodes::build(spec, &models, &draw_nodes);
         let drives = DriveNodes::build(&models, &draw_nodes);
+        let transport = TransportNodes::build(spec, &models, &draw_nodes);
         let pick = pick_scene(&models, &draw_nodes, cartridge.as_ref(), &drives);
         Ok(GpuScene {
             materials: material_groups(device, pipelines, &models, &gpu_models),
@@ -141,6 +147,7 @@ impl GpuScene {
             switch: SwitchNodes::build(&models, &draw_nodes),
             cartridge,
             drives,
+            transport,
             draws,
             bounds: layout::scene_bounds(&models, &draw_nodes),
             screen_bounds,
@@ -154,6 +161,7 @@ impl GpuScene {
             bounds: self.bounds,
             screen: self.screen_bounds,
             pick: Some(self.pick.clone()),
+            transport: self.transport.as_ref().map(TransportNodes::timings),
         }
     }
 
@@ -227,44 +235,23 @@ impl GpuScene {
         }
     }
 
-    /// Each node slot's world transform as the GPU holds it.
-    #[cfg(test)]
-    pub fn transforms(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<glam::Mat4> {
-        let bytes = super::test_scene::read_buffer(device, queue, &self.nodes);
-        (0..self.slots as u64)
-            .map(|slot| {
-                let start = (slot * self.stride + MODEL_OFFSET) as usize;
-                let end = start + super::lighting::MODEL_BYTES;
-                let model: [u8; super::lighting::MODEL_BYTES] =
-                    bytes[start..end].try_into().expect("a matrix's bytes");
-                glam::Mat4::from_cols_array_2d(&bytemuck::cast(model))
-            })
-            .collect()
-    }
-
-    /// Each node slot's highlight bytes as the GPU holds them.
-    #[cfg(test)]
-    pub fn highlights(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<[u8; 16]> {
-        self.slot_vec4s(device, queue, HIGHLIGHT_OFFSET)
-    }
-
-    /// Each node slot's emissive bytes as the GPU holds them.
-    #[cfg(test)]
-    pub fn emissives(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<[u8; 16]> {
-        self.slot_vec4s(device, queue, EMISSIVE_OFFSET)
-    }
-
-    /// Each node slot's vec4 at `offset` as the GPU holds it.
-    #[cfg(test)]
-    fn slot_vec4s(&self, device: &wgpu::Device, queue: &wgpu::Queue, offset: u64) -> Vec<[u8; 16]> {
-        let bytes = super::test_scene::read_buffer(device, queue, &self.nodes);
-        (0..self.slots as u64)
-            .map(|slot| {
-                let start = (slot * self.stride + offset) as usize;
-                let end = start + size_of::<[u8; 16]>();
-                bytes[start..end].try_into().expect("a vec4's bytes")
-            })
-            .collect()
+    /// Poses the CCR-81's transport as `to`, rewriting only the nodes
+    /// it draws otherwise than `from`: their transforms (keys, door and
+    /// reels turn, so normals too), or a zero model matrix for the
+    /// hidden cassette's. Nothing without a recorder.
+    pub fn set_transport(&self, queue: &wgpu::Queue, from: &TransportPose, to: &TransportPose) {
+        let Some(transport) = &self.transport else {
+            return;
+        };
+        for (slot, world) in transport.changed(from, to) {
+            debug_assert!(slot < self.slots, "the recorder's slot is a draw node's");
+            let offset = slot as u64 * self.stride + MODEL_OFFSET;
+            if world == glam::Mat4::ZERO {
+                queue.write_buffer(&self.nodes, offset, &model_bytes(world));
+            } else {
+                queue.write_buffer(&self.nodes, offset, &transform_bytes(world));
+            }
+        }
     }
 
     /// Writes this frame's uniforms for `camera` and a target `aspect` wide.
@@ -385,7 +372,8 @@ pub fn node_stride(device: &wgpu::Device) -> u64 {
 }
 
 /// The node buffer: written whole at upload; highlights, pressed keys,
-/// the power switch, the cartridge, drive doors and LEDs rewritten later.
+/// the power switch, the cartridge, drive doors and LEDs, and the
+/// recorder's transport rewritten later.
 fn nodes_buffer(device: &wgpu::Device, bytes: &[u8]) -> wgpu::Buffer {
     device.create_buffer_init(&BufferInitDescriptor {
         label: Some("scene3d nodes"),
@@ -497,5 +485,13 @@ fn material_group(
 }
 
 #[cfg(test)]
+#[path = "gpu_scene_probe.rs"]
+mod probe;
+
+#[cfg(test)]
 #[path = "gpu_scene_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "gpu_scene_transport_test.rs"]
+mod transport_tests;

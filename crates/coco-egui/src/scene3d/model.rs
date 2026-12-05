@@ -1,12 +1,15 @@
 //! One device model decoded from its GLB, ready for the GPU upload: the node
 //! hierarchy with each node's name and extras (keys, moving parts and
 //! `Port | …` empties stay addressable), triangle meshes with vertex colors,
-//! the materials' base color, and the base-color textures with their mip
-//! chains. Everything is in glTF axes and meters (+Y up), the conversion from
-//! the Blender sources done once at load (`blender.rs`).
+//! the materials' base color, the base-color textures with their mip
+//! chains, and the animation clips. Everything is in glTF axes and meters
+//! (+Y up), the conversion from the Blender sources done once at load
+//! (`blender.rs`).
 
 use glam::{Mat4, Quat, Vec3};
 use serde_json::{Map, Value};
+
+use super::clip::Clip;
 
 /// A model's node, in the GLB's order.
 #[derive(Debug, Clone, PartialEq)]
@@ -171,12 +174,19 @@ pub struct Model {
     pub materials: Vec<Material>,
     pub textures: Vec<Texture>,
     pub images: Vec<Image>,
+    /// The animation clips, in the GLB's order.
+    pub clips: Vec<Clip>,
 }
 
 impl Model {
     /// The first node named `name`.
     pub fn node(&self, name: &str) -> Option<usize> {
         self.nodes.iter().position(|node| node.name == name)
+    }
+
+    /// The first clip named `name`.
+    pub fn clip(&self, name: &str) -> Option<&Clip> {
+        self.clips.iter().find(|clip| clip.name == name)
     }
 
     /// The `Port | …` empty whose `port` extra is `port`. Ports are looked

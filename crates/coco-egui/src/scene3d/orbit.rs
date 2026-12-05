@@ -13,6 +13,7 @@ use glam::{Vec2, Vec3};
 
 use super::camera::{Camera, DEFAULT_PITCH, DEFAULT_YAW, ray_hits_box};
 use super::pick::PickScene;
+use super::transport::TransportTimings;
 
 const DEGREE: f32 = std::f32::consts::PI / 180.0;
 /// How far a drag of one point turns the camera, in radians.
@@ -43,6 +44,9 @@ pub struct SceneGeometry {
     pub screen: Option<(Vec3, Vec3)>,
     /// Every drawn triangle, for the pointer's picking (`pick.rs`).
     pub pick: Option<Arc<PickScene>>,
+    /// The CCR-81's clip timings, for the view to pose its transport
+    /// (`tape.rs`); `None` without a recorder.
+    pub transport: Option<TransportTimings>,
 }
 
 /// Where the camera is, relative to the scene: what the renderer needs.

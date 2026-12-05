@@ -53,5 +53,6 @@ pub fn door_geometry() -> SceneGeometry {
         bounds: Some((Vec3::new(-1.0, -1.0, 0.0), Vec3::new(1.0, 1.0, 0.0))),
         screen: None,
         pick: Some(Arc::new(door_pick())),
+        transport: None,
     }
 }
