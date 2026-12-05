@@ -1,6 +1,6 @@
 //! The joysticks' sticks and fire buttons in the node buffer.
 
-use coco_core::joystick::{LEFT, POT_MAX};
+use coco_core::joystick::{LEFT, POT_MAX, RIGHT};
 use glam::{Mat3, Vec3};
 
 use super::*;
@@ -14,20 +14,29 @@ const EPS: f32 = 1e-5;
 
 /// The left port's joystick alone, standing unturned.
 fn upload() -> (GpuScene, wgpu::Device, wgpu::Queue) {
+    upload_sides(&[Side::Left])
+}
+
+/// A joystick on each of `sides`, in that device order, standing unturned.
+fn upload_sides(sides: &[Side]) -> (GpuScene, wgpu::Device, wgpu::Queue) {
     let (device, queue) = device();
     let pipelines = pipelines(&device, &queue);
+    let devices = sides.iter().map(|&side| Device {
+        role: Role::Joystick(side),
+        asset: Asset::DeluxeJoystick,
+        placement: Placement::Floor(FloorSpot { x: 0.0, z: 0.0 }),
+    });
     let spec = SceneSpec {
-        devices: vec![Device {
-            role: Role::Joystick(Side::Left),
-            asset: Asset::DeluxeJoystick,
-            placement: Placement::Floor(FloorSpot { x: 0.0, z: 0.0 }),
-        }],
+        devices: devices.collect(),
         mounts: Vec::new(),
     };
-    let loaded = [LoadedModel {
-        asset: Asset::DeluxeJoystick,
-        model: asset_joystick(),
-    }];
+    let loaded: Vec<LoadedModel> = sides
+        .iter()
+        .map(|_| LoadedModel {
+            asset: Asset::DeluxeJoystick,
+            model: asset_joystick(),
+        })
+        .collect();
     let scene = GpuScene::upload(&device, &queue, &pipelines, &spec, &loaded).unwrap();
     (scene, device, queue)
 }
@@ -74,13 +83,19 @@ fn the_stick_turns_and_the_button_goes_down_in_the_node_buffer() {
 }
 
 #[test]
-fn the_other_port_moves_nothing() {
-    use coco_core::joystick::RIGHT;
-    let (scene, device, queue) = upload();
+fn the_other_port_moves_only_its_own_joystick() {
+    let (scene, device, queue) = upload_sides(&[Side::Left, Side::Right]);
     let rest = scene.transforms(&device, &queue);
     let mut other = JoystickStates::CENTERED;
     other.pots[RIGHT] = [0, POT_MAX];
     other.fire[RIGHT] = true;
     scene.set_joysticks(&queue, JoystickStates::CENTERED, other);
-    assert_eq!(scene.transforms(&device, &queue), rest);
+    let posed = scene.transforms(&device, &queue);
+    let moved: Vec<usize> = (0..rest.len()).filter(|&i| posed[i] != rest[i]).collect();
+    let right = rest.len() / 2;
+    assert_eq!(
+        moved,
+        [right + GRIP_SLOT, right + BUTTON_SLOT],
+        "only the right joystick's stick and button"
+    );
 }

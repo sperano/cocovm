@@ -234,10 +234,12 @@ fn tilt_limits(extras: &Map<String, Value>) -> Option<[f32; 2]> {
 }
 
 /// How far the button with slide `extras` goes down, in meters; `None`
-/// when it does not move, or its extra is not a finite number.
+/// when it does not move, or its extra is not a finite number. A
+/// negative travel counts as none: it would raise the button when
+/// pressed.
 fn press_travel(extras: &Map<String, Value>) -> Option<f32> {
     let travel = finite(extras, &format!("{PRESS_TRAVEL_STEM}{M_SUFFIX}"))?;
-    (travel != 0.0).then_some(travel)
+    (travel > 0.0).then_some(travel)
 }
 
 #[cfg(test)]

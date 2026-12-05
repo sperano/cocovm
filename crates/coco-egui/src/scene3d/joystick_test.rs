@@ -119,6 +119,18 @@ fn right_tilts_the_grip_right_and_down_tilts_it_toward_the_player() {
 }
 
 #[test]
+fn a_diagonal_tilts_toward_the_player_after_turning_right() {
+    let nodes = build_one(&asset_joystick(), Side::Left);
+    let pivot = ROOT_AT + PIVOT_AT;
+    let (sin, cos) = (TILT_DEG as f32).to_radians().sin_cos();
+    // Right first turns the grip to (sin, cos, 0); down then turns that
+    // about X, toward the player at +Z.
+    let expected = pivot + Vec3::new(sin, cos * cos, cos * sin) * GRIP_RISE;
+    let at = grip_at(&nodes, [POT_MAX, POT_MAX]);
+    assert!(at.abs_diff_eq(expected, EPS), "{at} != {expected}");
+}
+
+#[test]
 fn the_button_goes_down_its_travel_and_back_up() {
     let nodes = build_one(&asset_joystick(), Side::Right);
     let [button] = nodes.buttons() else {
@@ -213,6 +225,10 @@ fn a_part_with_no_usable_motion_does_not_move() {
                 &[(TILT_X_EXTRA, json!(0.0)), (TILT_Y_EXTRA, json!(0))],
                 &[("pressed_travel_m", json!(0.0))],
             ),
+        ),
+        (
+            "negative",
+            joystick(&[], &[("pressed_travel_m", json!(-TRAVEL_M))]),
         ),
         (
             "not a number",
