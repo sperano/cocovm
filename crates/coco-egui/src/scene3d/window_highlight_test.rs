@@ -189,3 +189,47 @@ fn the_cartridge_pose_is_recorded_once_the_scene_is_ready() {
     gpu.prepare(&mut window, SIZE);
     assert_eq!(window.cartridge_drawn(), Pose::Out(0.5));
 }
+
+/// [`by_path`]'s models, the FD-502's drive mesh drive 0's activity lens.
+fn with_lens(path: &Path) -> Result<Model, LoadError> {
+    let mut model = by_path(path)?;
+    if path == Path::new(Asset::FD502.id()) {
+        let index = model.node("drive").unwrap();
+        model.nodes[index].name = "Drive 0 | red activity lens".to_string();
+    }
+    Ok(model)
+}
+
+#[test]
+fn the_drive_led_waits_for_the_scene_then_lights_and_goes_dark_on_the_gpu() {
+    use crate::scene3d::drives::DrivePose;
+    use crate::scene3d::lighting::emissive_bytes;
+    /// The FD-502's drive, after the computer's body and its controller.
+    const LENS_SLOT: usize = 2;
+    let lit_only = |lit: bool| -> Vec<[u8; 16]> {
+        (0..SLOTS)
+            .map(|slot| emissive_bytes(lit && slot == LENS_SLOT))
+            .collect()
+    };
+    let gpu = Gpu::new();
+    let mut blocked = Blocked::decoding(with_lens);
+    let mut lit = DrivePose::default();
+    lit.lit[0] = true;
+    blocked.window.set_drives(lit);
+    gpu.prepare(&mut blocked.window, SIZE);
+    assert_eq!(
+        blocked.window.drives_drawn(),
+        DrivePose::default(),
+        "nothing to light yet"
+    );
+    let (mut window, _, _) = blocked.finish_decoding();
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(window.drives_drawn(), lit);
+    let emissives = window.node_emissives(&gpu.device, &gpu.queue).unwrap();
+    assert_eq!(emissives, lit_only(true));
+    window.set_drives(DrivePose::default());
+    gpu.prepare(&mut window, SIZE);
+    assert_eq!(window.drives_drawn(), DrivePose::default());
+    let emissives = window.node_emissives(&gpu.device, &gpu.queue).unwrap();
+    assert_eq!(emissives, lit_only(false));
+}

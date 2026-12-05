@@ -4,8 +4,9 @@
 //! last). The transforms are written at upload; after, only the hovered
 //! part's highlight ([`GpuScene::set_highlight`]) and the transforms of
 //! the keys going up or down ([`GpuScene::set_keys`]), the power switch
-//! ([`GpuScene::set_power`]) and the slot cartridge
-//! ([`GpuScene::set_cartridge`]) change.
+//! ([`GpuScene::set_power`]), the slot cartridge
+//! ([`GpuScene::set_cartridge`]) and the FD-502's doors, plus its LEDs'
+//! light ([`GpuScene::set_drives`]), change.
 
 use eframe::wgpu;
 use std::sync::Arc;
@@ -17,12 +18,13 @@ use super::camera::Camera;
 use super::cartridge::Pose;
 use super::cartridge_nodes::CartridgeNodes;
 use super::crt::GlowQuad;
+use super::drives::{DriveNodes, DrivePose};
 use super::gpu_model::GpuModel;
 use super::keys::{KeyMatrix, KeyNodes};
 use super::layout::{self, DrawNode, LayoutError};
 use super::lighting::{
-    FrameUniforms, HIGHLIGHT_OFFSET, MODEL_OFFSET, MaterialUniforms, NodeUniforms, highlight_bytes,
-    model_bytes,
+    EMISSIVE_OFFSET, FrameUniforms, HIGHLIGHT_OFFSET, MODEL_OFFSET, MaterialUniforms, NodeUniforms,
+    emissive_bytes, highlight_bytes, model_bytes, transform_bytes,
 };
 use super::model::{AlphaMode, DEFAULT_MATERIAL, Material, Model};
 use super::model_loader::LoadedModel;
@@ -70,6 +72,8 @@ pub struct GpuScene {
     switch: SwitchNodes,
     /// The draw nodes of the ROM pak in the computer's slot.
     cartridge: Option<CartridgeNodes>,
+    /// The draw nodes of the FD-502 drives' doors and LEDs.
+    drives: DriveNodes,
     pub draws: Vec<Draw>,
     /// The world-space box around the scene, for the camera framing.
     pub bounds: Option<(Vec3, Vec3)>,
@@ -135,6 +139,7 @@ impl GpuScene {
             keys: KeyNodes::build(&models, &draw_nodes),
             switch: SwitchNodes::build(&models, &draw_nodes),
             cartridge,
+            drives: DriveNodes::build(&models, &draw_nodes),
             draws,
             bounds: layout::scene_bounds(&models, &draw_nodes),
             screen_bounds,
@@ -205,6 +210,22 @@ impl GpuScene {
         }
     }
 
+    /// Moves the drive doors and lights the LEDs that `to` draws
+    /// otherwise than `from`, rewriting only those nodes: a door's
+    /// transforms (it turns, so its normals too), a lens's light.
+    pub fn set_drives(&self, queue: &wgpu::Queue, from: DrivePose, to: DrivePose) {
+        for (door, open) in self.drives.doors_changed(from, to) {
+            debug_assert!(door.slot < self.slots, "a door's slot is a draw node's");
+            let offset = door.slot as u64 * self.stride + MODEL_OFFSET;
+            queue.write_buffer(&self.nodes, offset, &transform_bytes(door.world(open)));
+        }
+        for (lens, lit) in self.drives.lenses_changed(from, to) {
+            debug_assert!(lens.slot < self.slots, "a lens's slot is a draw node's");
+            let offset = lens.slot as u64 * self.stride + EMISSIVE_OFFSET;
+            queue.write_buffer(&self.nodes, offset, &emissive_bytes(lit));
+        }
+    }
+
     /// Each node slot's world transform as the GPU holds it.
     #[cfg(test)]
     pub fn transforms(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<glam::Mat4> {
@@ -223,12 +244,24 @@ impl GpuScene {
     /// Each node slot's highlight bytes as the GPU holds them.
     #[cfg(test)]
     pub fn highlights(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<[u8; 16]> {
+        self.slot_vec4s(device, queue, HIGHLIGHT_OFFSET)
+    }
+
+    /// Each node slot's emissive bytes as the GPU holds them.
+    #[cfg(test)]
+    pub fn emissives(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<[u8; 16]> {
+        self.slot_vec4s(device, queue, EMISSIVE_OFFSET)
+    }
+
+    /// Each node slot's vec4 at `offset` as the GPU holds it.
+    #[cfg(test)]
+    fn slot_vec4s(&self, device: &wgpu::Device, queue: &wgpu::Queue, offset: u64) -> Vec<[u8; 16]> {
         let bytes = super::test_scene::read_buffer(device, queue, &self.nodes);
         (0..self.slots as u64)
             .map(|slot| {
-                let start = (slot * self.stride + HIGHLIGHT_OFFSET) as usize;
+                let start = (slot * self.stride + offset) as usize;
                 let end = start + size_of::<[u8; 16]>();
-                bytes[start..end].try_into().expect("a highlight's bytes")
+                bytes[start..end].try_into().expect("a vec4's bytes")
             })
             .collect()
     }

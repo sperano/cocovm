@@ -30,6 +30,8 @@ mod crt;
 mod crt_pipelines;
 mod crt_settings;
 mod crt_targets;
+mod doors;
+mod drives;
 mod gltf_decode;
 mod gpu_model;
 mod gpu_scene;
@@ -63,6 +65,8 @@ pub(crate) use test_scene::prepared_cartridge as test_prepared_cartridge;
 #[cfg(test)]
 pub(crate) use test_scene::prepared_crt_params as test_prepared_crt_params;
 #[cfg(test)]
+pub(crate) use test_scene::prepared_drives as test_prepared_drives;
+#[cfg(test)]
 pub(crate) use test_scene::prepared_keys as test_prepared_keys;
 #[cfg(test)]
 pub(crate) use test_scene::prepared_power as test_prepared_power;
@@ -75,6 +79,7 @@ pub(crate) use callback::GpuHost;
 pub(crate) use cartridge::PortState;
 pub(crate) use crt::CrtParams;
 pub(crate) use crt_settings::window as crt_settings_window;
+pub(crate) use drives::DriveStates;
 pub(crate) use interact::Action;
 pub(crate) use keys::KeyMatrix;
 pub(crate) use launch_check::asset_installed;

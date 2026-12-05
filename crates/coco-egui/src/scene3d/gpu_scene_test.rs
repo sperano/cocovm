@@ -475,3 +475,82 @@ fn a_scene_without_a_slot_cartridge_ignores_its_pose() {
     assert_eq!(scene.transforms(&device, &queue), before);
     assert_eq!(scene.pick.slots(Part::Cartridge).count(), 0);
 }
+
+/// The FD-502 of [`fd502`] with drive 0's door hinge over a door mesh at
+/// its front, and its drive mesh drive 0's activity lens.
+fn fd502_with_drive_front() -> Model {
+    use crate::scene3d::test_scene::node;
+    /// Where the hinge sits on the drive, and the door below it.
+    const HINGE_AT: Vec3 = Vec3::new(0.02, 0.03, 0.15);
+    const DOOR_AT: Vec3 = Vec3::new(0.0, -0.01, 0.0);
+    let mut model = fd502();
+    let lens = model.node("drive").unwrap();
+    model.nodes[lens].name = "Drive 0 | red activity lens".to_string();
+    let hinge = model.nodes.len();
+    model.nodes.push(node(
+        "Drive 0 | door hinge — rotate local X",
+        Some(0),
+        HINGE_AT,
+    ));
+    model.nodes.push(mesh_node(
+        "Drive 0 | broad locking door",
+        Some(hinge),
+        DOOR_AT,
+        0,
+    ));
+    model.nodes[0].children.push(hinge);
+    model.nodes[hinge].children.push(hinge + 1);
+    model
+}
+
+/// Each slot's 128 bytes of transforms (model, then normal matrix).
+fn transform_slots(scene: &GpuScene, device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<Vec<u8>> {
+    let bytes = crate::scene3d::test_scene::read_buffer(device, queue, &scene.nodes);
+    (0..scene.slots as u64)
+        .map(|slot| {
+            let start = (slot * scene.stride + MODEL_OFFSET) as usize;
+            bytes[start..start + crate::scene3d::lighting::TRANSFORM_BYTES].to_vec()
+        })
+        .collect()
+}
+
+#[test]
+fn the_drive_door_turns_and_its_led_lights_in_the_node_buffer() {
+    use crate::scene3d::drives::{DEFAULT_OPEN_ROTATION_DEG, DrivePose};
+    use crate::scene3d::lighting::{emissive_bytes, transform_bytes};
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let mut models = loaded(computer());
+    models[2].model = fd502_with_drive_front();
+    let scene = GpuScene::upload(&device, &queue, &pipelines, &spec(), &models).unwrap();
+    let shut = scene.transforms(&device, &queue);
+    let dark = scene.emissives(&device, &queue);
+    assert!(dark.iter().all(|bytes| *bytes == [0; 16]), "uploaded dark");
+    let mut open = DrivePose::default();
+    open.open[0] = 1.0;
+    open.lit[0] = true;
+    scene.set_drives(&queue, DrivePose::default(), open);
+    let turned = scene.transforms(&device, &queue);
+    let moved: Vec<usize> = (0..shut.len()).filter(|&i| turned[i] != shut[i]).collect();
+    let [door] = moved[..] else {
+        panic!("only the door moves: {moved:?}")
+    };
+    // The drives stand unturned, so the door turns about the world's X.
+    let turn = glam::Mat3::from_mat4(turned[door]) * glam::Mat3::from_mat4(shut[door]).inverse();
+    let expected = glam::Mat3::from_rotation_x(DEFAULT_OPEN_ROTATION_DEG.to_radians());
+    assert!(turn.abs_diff_eq(expected, 1e-5), "{turn:?}");
+    assert_eq!(
+        transform_slots(&scene, &device, &queue)[door],
+        transform_bytes(turned[door]),
+        "its normals turn with it"
+    );
+    let lit = scene.emissives(&device, &queue);
+    let glowing: Vec<usize> = (0..lit.len()).filter(|&i| lit[i] != [0; 16]).collect();
+    let [lens] = glowing[..] else {
+        panic!("only the lens glows: {glowing:?}")
+    };
+    assert_eq!(lit[lens], emissive_bytes(true));
+    scene.set_drives(&queue, open, DrivePose::default());
+    assert_eq!(scene.transforms(&device, &queue), shut);
+    assert_eq!(scene.emissives(&device, &queue), dark);
+}

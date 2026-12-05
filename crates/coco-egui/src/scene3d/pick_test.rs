@@ -247,3 +247,23 @@ fn an_added_box_in_front_of_a_part_hides_it() {
     let part = scene.pick(Vec3::new(0.2, 0.3, 5.0), Vec3::NEG_Z);
     assert_eq!(part, Some(Part::Cartridge));
 }
+
+#[test]
+fn a_drive_s_own_nodes_and_their_children_are_that_drive() {
+    let model = Model {
+        nodes: vec![
+            node("FD-502 Drive | move assembly", None, Vec3::ZERO),
+            node("Drive 1 | door hinge — rotate local X", Some(0), Vec3::ZERO),
+            mesh_node("Drive 1 | broad locking door", Some(1), Vec3::ZERO, 0),
+            mesh_node("latch knob", Some(2), Vec3::ZERO, 0),
+            mesh_node("Drive | front surround", Some(0), Vec3::ZERO, 0),
+            mesh_node("Drive 7 | red activity lens", Some(0), Vec3::ZERO, 0),
+        ],
+        roots: vec![0],
+        ..Model::default()
+    };
+    assert_eq!(Part::of(&model, 2), Some(Part::Drive(1)));
+    assert_eq!(Part::of(&model, 3), Some(Part::Drive(1)), "under the door");
+    assert_eq!(Part::of(&model, 4), None, "the cabinet is no drive's");
+    assert_eq!(Part::of(&model, 5), None, "past the drives the app mounts");
+}

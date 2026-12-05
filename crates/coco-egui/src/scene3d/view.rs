@@ -7,7 +7,9 @@
 //! picture on the display glass, and writes what it waits for, or why
 //! nothing is drawn, over it. Pressing and releasing a part become
 //! [`Action`]s the app applies; the ROM pak in the computer's slot slides
-//! out and in first (`cartridge.rs`). The view never takes keyboard
+//! out and in first (`cartridge.rs`). The FD-502's doors swing after
+//! its drives' disks (`doors.rs`) and its LEDs follow the drives'
+//! lights. The view never takes keyboard
 //! focus, so the keys still go to the emulated machine.
 
 use std::path::{Path, PathBuf};
@@ -20,6 +22,8 @@ use super::RoomStyle;
 use super::callback::{FrameState, GpuHost, WindowGuard};
 use super::cartridge::{PortState, Slide};
 use super::crt::CrtParams;
+use super::doors::Doors;
+use super::drives::{DrivePose, DriveStates};
 use super::interact::{Action, Interaction};
 use super::keys::KeyMatrix;
 use super::model_loader::{SceneModels, model_path};
@@ -58,6 +62,8 @@ pub struct MachineState {
     pub power: bool,
     /// What its own cartridge port holds.
     pub port: PortState,
+    /// What its FD-502 drives hold and light.
+    pub drives: DriveStates,
 }
 
 /// What one frame of [`View3D::show`] did.
@@ -81,6 +87,8 @@ pub struct View3D {
     /// The slides of the ROM pak in the computer's slot; `None` when the
     /// scene has none there (none at all, or one inert in a Multi-Pak).
     slide: Option<Slide>,
+    /// The FD-502 drive doors' swings.
+    doors: Doors,
 }
 
 impl View3D {
@@ -105,6 +113,7 @@ impl View3D {
             controls: OrbitControls::default(),
             interaction: Interaction::default(),
             slide: None,
+            doors: Doors::default(),
         };
         let Some(host) = host else {
             return failed(NO_WGPU_TEXT.to_string());
@@ -143,6 +152,7 @@ impl View3D {
             controls: OrbitControls::default(),
             interaction: Interaction::default(),
             slide,
+            doors: Doors::default(),
         }
     }
 
@@ -152,8 +162,8 @@ impl View3D {
     /// the pointer, lit up, and the hardware as `machine` has it; returns
     /// the area it took and what the pointer did to the parts. While the
     /// renderer has yet to upload the image last set on `screen` (it is
-    /// new, resized or set with other options), the camera dollies or the
-    /// cartridge slides, it asks for another frame.
+    /// new, resized or set with other options), the camera dollies, the
+    /// cartridge slides or a drive door swings, it asks for another frame.
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
@@ -170,6 +180,7 @@ impl View3D {
         self.steer(ui, &response);
         let mut actions = self.interact(ui, &response, machine.port);
         actions.extend(self.slide_on(ui));
+        let drives = self.swing_doors(ui, machine.drives);
         let cartridge = self
             .slide
             .as_ref()
@@ -192,6 +203,7 @@ impl View3D {
                 keys: machine.keys,
                 power: machine.power,
                 cartridge,
+                drives,
             };
             let callback = window.callback(rect, state);
             ui.painter()
@@ -247,6 +259,20 @@ impl View3D {
             ui.ctx().request_repaint();
         }
         action
+    }
+
+    /// Swings the drive doors on by this frame's time toward what
+    /// `drives` holds; how the renderer draws the drives.
+    fn swing_doors(&mut self, ui: &egui::Ui, drives: DriveStates) -> DrivePose {
+        let seconds = ui.input(|input| input.stable_dt);
+        let open = self.doors.advance(seconds, drives.loaded);
+        if self.doors.swinging(drives.loaded) {
+            ui.ctx().request_repaint();
+        }
+        DrivePose {
+            open,
+            lit: drives.lit,
+        }
     }
 
     /// Slides the ROM pak at `path` into the computer's empty slot (the
@@ -411,3 +437,7 @@ pub(crate) use input_tests::{KEY as TEST_KEY, Pointer as TestPointer};
 #[cfg(test)]
 #[path = "view_cartridge_test.rs"]
 mod cartridge_tests;
+
+#[cfg(test)]
+#[path = "view_drives_test.rs"]
+mod drives_tests;

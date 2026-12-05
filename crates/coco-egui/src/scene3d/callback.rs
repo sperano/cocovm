@@ -22,6 +22,7 @@ use eframe::wgpu;
 
 use super::cartridge::Pose;
 use super::crt::CrtParams;
+use super::drives::DrivePose;
 use super::keys::KeyMatrix;
 use super::model_loader::SceneModels;
 use super::orbit::Orbit;
@@ -166,6 +167,8 @@ pub struct FrameState {
     pub power: bool,
     /// Where the ROM pak in the computer's slot is drawn.
     pub cartridge: Pose,
+    /// How the FD-502's doors and LEDs are drawn.
+    pub drives: DrivePose,
 }
 
 impl Default for FrameState {
@@ -179,6 +182,7 @@ impl Default for FrameState {
             keys: KeyMatrix::default(),
             power: false,
             cartridge: Pose::SEATED,
+            drives: DrivePose::default(),
         }
     }
 }
@@ -228,6 +232,7 @@ impl CallbackTrait for SceneCallback {
             window.set_keys(frame.keys);
             window.set_power(frame.power);
             window.set_cartridge(frame.cartridge);
+            window.set_drives(frame.drives);
             window.prepare(device, queue, pipelines, egui_encoder, size, screen);
         }
         Vec::new()

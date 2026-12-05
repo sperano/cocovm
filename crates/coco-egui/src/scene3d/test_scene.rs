@@ -367,6 +367,18 @@ pub fn prepared_power(
     prepared_windows(host, device, queue, ctx, shapes, power)
 }
 
+/// [`prepared_crt_params`] for how each window draws its drives next.
+pub fn prepared_drives(
+    host: &super::GpuHost,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    ctx: &eframe::egui::Context,
+    shapes: Vec<eframe::egui::epaint::ClippedShape>,
+) -> Vec<super::drives::DrivePose> {
+    let drives = super::window::WindowScene::drives;
+    prepared_windows(host, device, queue, ctx, shapes, drives)
+}
+
 /// Where each open 3D window draws its slot cartridge once the scene
 /// callbacks among `shapes` are prepared, as [`prepared_crt_params`]
 /// prepares them.

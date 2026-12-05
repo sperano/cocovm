@@ -6,7 +6,8 @@
 //! nearest surface wins, so a key behind the display stays hidden. Each
 //! node knows the [`Part`] it belongs to, found by walking up from it to
 //! the first node the asset contract names: a `key_<NAME>` with its
-//! matrix extras, or the computer's power switch. The ROM pak in the
+//! matrix extras, the computer's power switch, or one of an FD-502
+//! drive's own nodes (`Drive <n> | …`, `drives.rs`). The ROM pak in the
 //! computer's slot is a part as a whole device ([`PickScene::assign`]),
 //! and so is a box over the slot's mouth ([`PickScene::add_box`]), which
 //! has no mesh of its own to click.
@@ -15,6 +16,7 @@ use coco_core::keyboard::{COLS, Pos, ROWS};
 use glam::Vec3;
 use serde_json::Value;
 
+use super::drives::drive_node;
 use super::layout::DrawNode;
 use super::model::Model;
 
@@ -33,6 +35,9 @@ pub enum Part {
     PowerSwitch,
     /// The ROM pak in the computer's cartridge slot, or the slot itself.
     Cartridge,
+    /// The front of the FD-502 drive with this number: its door, slot
+    /// and LED ([`super::drives::drive_node`]).
+    Drive(usize),
 }
 
 impl Part {
@@ -60,6 +65,9 @@ fn own_part(model: &Model, index: usize) -> Option<Part> {
     let node = &model.nodes[index];
     if node.name == POWER_SWITCH_NODE {
         return Some(Part::PowerSwitch);
+    }
+    if let Some((drive, _)) = drive_node(&node.name) {
+        return Some(Part::Drive(drive));
     }
     if !node.name.starts_with(KEY_PREFIX) {
         return None;
