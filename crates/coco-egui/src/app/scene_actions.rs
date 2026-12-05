@@ -1,7 +1,8 @@
 //! What the 3D view's pointer does to the machine
 //! ([`crate::scene3d::Action`]): a key pressed with the mouse goes down in
-//! the keyboard matrix until the button comes up. The view never touches
-//! the machine itself.
+//! the keyboard matrix until the button comes up, and a press on the power
+//! switch turns the machine off or on. The view never touches the machine
+//! itself.
 
 use coco_core::keyboard::Pos;
 
@@ -15,11 +16,26 @@ impl CocoApp {
             match action {
                 Action::Press(Part::Key(pos)) => self.press_scene_key(pos),
                 Action::Release(Part::Key(pos)) => self.release_scene_key(pos),
-                // Picked and lit up, but it switches nothing yet: powering
-                // the machine through it is the power switch's own change.
-                Action::Press(Part::PowerSwitch) | Action::Release(Part::PowerSwitch) => {}
+                Action::Press(Part::PowerSwitch) => self.flip_power_switch(),
+                // The switch stays where the press put it.
+                Action::Release(Part::PowerSwitch) => {}
             }
         }
+    }
+
+    /// Turns the machine off, or on from cold. Power is whether emulation
+    /// runs (the Run/Pause path), so a machine paused any other way is
+    /// off to the switch too; on is a power cycle (the hard reset path),
+    /// RAM cleared. A suspended machine is the manager's to resume, so
+    /// the switch leaves it alone.
+    fn flip_power_switch(&mut self) {
+        if self.suspended {
+            return;
+        }
+        if !self.running {
+            self.power_cycle();
+        }
+        self.set_running(!self.running);
     }
 
     /// Holds `pos` down for the mouse; the positional keyboard pass

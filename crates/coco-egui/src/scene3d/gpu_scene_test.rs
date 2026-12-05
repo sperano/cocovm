@@ -379,3 +379,28 @@ fn keys_go_down_and_up_in_the_node_buffer_keeping_their_highlight() {
     scene.set_keys(&queue, a_held, KeyMatrix::default());
     assert_eq!(scene.transforms(&device, &queue), up);
 }
+
+#[test]
+fn the_power_switch_goes_on_and_off_in_the_node_buffer() {
+    use crate::scene3d::pick::POWER_SWITCH_NODE;
+    /// The switch's on travel, in meters, along its local −Y.
+    const SWITCH_TRAVEL: f32 = 0.003;
+    const SWITCH_SLOT: usize = 0;
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let mut computer = computer();
+    let switch = &mut computer.nodes[2];
+    switch.name = POWER_SWITCH_NODE.to_string();
+    switch
+        .extras
+        .insert("on_travel_m".to_string(), SWITCH_TRAVEL.into());
+    let models = loaded(computer);
+    let scene = GpuScene::upload(&device, &queue, &pipelines, &spec(), &models).unwrap();
+    let off = scene.transforms(&device, &queue);
+    scene.set_power(&queue, true);
+    let mut on = off.clone();
+    on[SWITCH_SLOT] = glam::Mat4::from_translation(Vec3::NEG_Y * SWITCH_TRAVEL) * off[SWITCH_SLOT];
+    assert_eq!(scene.transforms(&device, &queue), on);
+    scene.set_power(&queue, false);
+    assert_eq!(scene.transforms(&device, &queue), off);
+}

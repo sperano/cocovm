@@ -161,6 +161,8 @@ pub struct FrameState {
     pub highlight: Option<Part>,
     /// The keys the emulated matrix holds down, drawn down.
     pub keys: KeyMatrix,
+    /// Whether the machine is on, its power switch drawn on.
+    pub power: bool,
 }
 
 impl Default for FrameState {
@@ -172,6 +174,7 @@ impl Default for FrameState {
             screen: None,
             highlight: None,
             keys: KeyMatrix::default(),
+            power: false,
         }
     }
 }
@@ -219,6 +222,7 @@ impl CallbackTrait for SceneCallback {
             window.set_crt_params(frame.crt);
             window.set_highlight(frame.highlight);
             window.set_keys(frame.keys);
+            window.set_power(frame.power);
             window.prepare(device, queue, pipelines, egui_encoder, size, screen);
         }
         Vec::new()
