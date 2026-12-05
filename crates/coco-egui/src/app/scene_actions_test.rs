@@ -264,4 +264,9 @@ fn the_drives_show_their_disks_and_the_selected_drive_s_motor() {
     expected.loaded[1] = true;
     expected.lit[0] = true;
     assert_eq!(app.scene_drives(), expected);
+    // Selected with its motor off, the drive stays dark.
+    let cart = app.machine.bus.cart.as_disk_cart().unwrap();
+    cart.write(DSKREG, dskreg::DRIVE0);
+    expected.lit[0] = false;
+    assert_eq!(app.scene_drives(), expected);
 }

@@ -10,13 +10,16 @@
 //! drive's own nodes (`Drive <n> | …`, `drives.rs`). The ROM pak in the
 //! computer's slot is a part as a whole device ([`PickScene::assign`]),
 //! and so is a box over the slot's mouth ([`PickScene::add_box`]), which
-//! has no mesh of its own to click.
+//! has no mesh of its own to click. A drive door's nodes keep their
+//! triangles shut, as modeled ([`PickScene::hinge_doors`]); a pick turns
+//! the ray the other way about the hinge instead, so it meets the door
+//! where it is drawn.
 
 use coco_core::keyboard::{COLS, Pos, ROWS};
 use glam::Vec3;
 use serde_json::Value;
 
-use super::drives::drive_node;
+use super::drives::{DRIVES, DoorNode, drive_node};
 use super::layout::DrawNode;
 use super::model::Model;
 
@@ -87,6 +90,8 @@ struct PickNode {
     /// the draw nodes); `None` for a box that draws nothing.
     slot: Option<usize>,
     part: Option<Part>,
+    /// The drive door it turns with, when it is under one.
+    door: Option<DoorNode>,
     /// Low and high corners around `triangles`.
     bounds: (Vec3, Vec3),
     triangles: Vec<[Vec3; 3]>,
@@ -111,11 +116,35 @@ impl PickScene {
         PickScene { nodes }
     }
 
-    /// The part whose surface the ray from `origin` along `direction`
-    /// meets first, if the first surface it meets is a part's.
+    /// [`PickScene::pick_with_doors`] with every door shut, as modeled.
+    #[cfg(test)]
     pub fn pick(&self, origin: Vec3, direction: Vec3) -> Option<Part> {
+        self.pick_with_doors(origin, direction, [0.0; DRIVES])
+    }
+
+    /// The part whose surface the ray from `origin` along `direction`
+    /// meets first, if the first surface it meets is a part's, with each
+    /// drive's door as far `open` as it is drawn (0 shut, 1 open).
+    pub fn pick_with_doors(
+        &self,
+        origin: Vec3,
+        direction: Vec3,
+        open: [f32; DRIVES],
+    ) -> Option<Part> {
         let mut nearest: Option<(f32, Option<Part>)> = None;
         for node in &self.nodes {
+            // The ray in the shut door's frame. An affine map keeps the
+            // distance along the ray, so hits stay comparable.
+            let (origin, direction) = match node.door {
+                Some(door) if open[door.drive] != 0.0 => {
+                    let unturn = door.shut * door.world(open[door.drive]).inverse();
+                    (
+                        unturn.transform_point3(origin),
+                        unturn.transform_vector3(direction),
+                    )
+                }
+                _ => (origin, direction),
+            };
             let Some(entry) = ray_box_entry(origin, direction, node.bounds) else {
                 continue;
             };
@@ -133,6 +162,16 @@ impl PickScene {
             }
         }
         nearest.and_then(|(_, part)| part)
+    }
+
+    /// Makes the nodes at the `doors`' slots turn with their door.
+    pub fn hinge_doors(&mut self, doors: &[DoorNode]) {
+        for node in &mut self.nodes {
+            node.door = doors
+                .iter()
+                .find(|door| node.slot == Some(door.slot))
+                .copied();
+        }
     }
 
     /// The node-buffer slots of `part`'s nodes.
@@ -158,6 +197,7 @@ impl PickScene {
         self.nodes.push(PickNode {
             slot: None,
             part: Some(part),
+            door: None,
             bounds,
             triangles: box_triangles(bounds),
         });
@@ -191,6 +231,7 @@ fn pick_node(model: &Model, draw: &DrawNode, slot: usize) -> Option<PickNode> {
     Some(PickNode {
         slot: Some(slot),
         part: Part::of(model, draw.node),
+        door: None,
         bounds,
         triangles,
     })

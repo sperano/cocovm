@@ -154,7 +154,6 @@ impl DriveNodes {
     }
 
     /// Every door node.
-    #[cfg(test)]
     pub fn doors(&self) -> &[DoorNode] {
         &self.doors
     }

@@ -23,7 +23,7 @@ use super::callback::{FrameState, GpuHost, WindowGuard};
 use super::cartridge::{PortState, Slide};
 use super::crt::CrtParams;
 use super::doors::Doors;
-use super::drives::{DrivePose, DriveStates};
+use super::drives::{DRIVES, DrivePose, DriveStates};
 use super::interact::{Action, Interaction};
 use super::keys::KeyMatrix;
 use super::model_loader::{SceneModels, model_path};
@@ -178,9 +178,10 @@ impl View3D {
         // Before the presses: the frame that releases a held part does
         // not turn the camera either.
         self.steer(ui, &response);
-        let mut actions = self.interact(ui, &response, machine.port);
-        actions.extend(self.slide_on(ui));
+        // Before the presses: a click meets each door where it is drawn.
         let drives = self.swing_doors(ui, machine.drives);
+        let mut actions = self.interact(ui, &response, machine.port, drives.open);
+        actions.extend(self.slide_on(ui));
         let cartridge = self
             .slide
             .as_ref()
@@ -289,12 +290,14 @@ impl View3D {
     /// order, to the parts under them, and finds the part the pointer
     /// hovers, showing a hand over it; what the presses did. The slot
     /// cartridge counts as a part only while a click on it does something
-    /// with the port holding `port`.
+    /// with the port holding `port`; each drive door is as far open as
+    /// `doors` draws it.
     fn interact(
         &mut self,
         ui: &egui::Ui,
         response: &egui::Response,
         port: PortState,
+        doors: [f32; DRIVES],
     ) -> Vec<Action> {
         let geometry = self.geometry();
         let rect = response.rect;
@@ -317,7 +320,7 @@ impl View3D {
         for (pos, pressed) in buttons {
             let action = if pressed {
                 let part = (over_view && rect.contains(pos))
-                    .then(|| self.part_at(&geometry, rect, pos, port))
+                    .then(|| self.part_at(&geometry, rect, pos, port, doors))
                     .flatten();
                 self.interaction.press(part)
             } else {
@@ -330,7 +333,7 @@ impl View3D {
         let hovered = response
             .hover_pos()
             .filter(|_| over_view && !turning)
-            .and_then(|pos| self.part_at(&geometry, rect, pos, port));
+            .and_then(|pos| self.part_at(&geometry, rect, pos, port, doors));
         self.interaction.hover(hovered);
         if hovered.is_some() || self.interaction.holding() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -339,19 +342,21 @@ impl View3D {
     }
 
     /// The part at `pos` of the view filling `rect`, the port holding
-    /// `port`: the slot cartridge only while it takes a click.
+    /// `port` and the drive doors as far open as `doors`: the slot
+    /// cartridge only while it takes a click.
     fn part_at(
         &mut self,
         geometry: &super::orbit::SceneGeometry,
         rect: egui::Rect,
         pos: egui::Pos2,
         port: PortState,
+        doors: [f32; DRIVES],
     ) -> Option<Part> {
         let orbit = self.controls.orbit();
         let ndc = to_ndc(rect, pos);
         let part = self
             .interaction
-            .part_at(geometry, orbit, rect.aspect_ratio(), ndc)?;
+            .part_at(geometry, orbit, rect.aspect_ratio(), ndc, doors)?;
         let clickable = self
             .slide
             .as_ref()

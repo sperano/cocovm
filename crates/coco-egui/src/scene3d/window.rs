@@ -1,10 +1,11 @@
 //! One 3D window's GPU side, kept in egui_wgpu's `callback_resources`:
 //! its models from the decode to the GPU, its offscreen target, the bind
 //! group of the emulated frame, its CRT surfaces, its room's uniforms,
-//! the part it highlights, the keys it draws down, its power switch and
-//! its slot cartridge. Every paint runs the CRT passes, renders the room and the
-//! scene into the target ([`WindowScene::prepare`]) and composites it
-//! into egui's pass ([`WindowScene::paint`]).
+//! the part it highlights, the keys it draws down, its power switch, its
+//! slot cartridge and its FD-502 drives' doors and LEDs. Every paint runs
+//! the CRT passes, renders the room and the scene into the target
+//! ([`WindowScene::prepare`]) and composites it into egui's pass
+//! ([`WindowScene::paint`]).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};

@@ -53,6 +53,8 @@ mod target;
 #[cfg(test)]
 mod test_cartridge;
 #[cfg(test)]
+mod test_door;
+#[cfg(test)]
 mod test_glb;
 #[cfg(test)]
 mod test_scene;

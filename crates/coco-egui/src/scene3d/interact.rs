@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use glam::{Vec2, Vec3};
 
+use super::drives::DRIVES;
 use super::orbit::{Orbit, SceneGeometry};
 use super::pick::{Part, PickScene};
 
@@ -47,6 +48,7 @@ struct Query {
     orbit: Orbit,
     aspect: f32,
     ndc: Vec2,
+    doors: [f32; DRIVES],
 }
 
 impl PartialEq for Query {
@@ -59,19 +61,22 @@ impl PartialEq for Query {
             && self.orbit == other.orbit
             && self.aspect == other.aspect
             && self.ndc == other.ndc
+            && self.doors == other.doors
     }
 }
 
 impl Interaction {
     /// The part at `ndc` (normalized device coordinates, +Y up) of a
-    /// viewport `aspect` wide, seeing `geometry` from `orbit`; `None`
-    /// before the scene is ready.
+    /// viewport `aspect` wide, seeing `geometry` from `orbit` with each
+    /// drive door as far open as `doors` draws it; `None` before the
+    /// scene is ready.
     pub fn part_at(
         &mut self,
         geometry: &SceneGeometry,
         orbit: Orbit,
         aspect: f32,
         ndc: Vec2,
+        doors: [f32; DRIVES],
     ) -> Option<Part> {
         let scene = geometry.pick.as_ref()?;
         let query = Query {
@@ -81,6 +86,7 @@ impl Interaction {
             orbit,
             aspect,
             ndc,
+            doors,
         };
         if let Some((last, part)) = &self.last
             && *last == query
@@ -88,7 +94,7 @@ impl Interaction {
             return *part;
         }
         let (origin, direction) = orbit.camera(geometry, aspect).ray(aspect, ndc);
-        let part = scene.pick(origin, direction);
+        let part = scene.pick_with_doors(origin, direction, doors);
         self.last = Some((query, part));
         part
     }

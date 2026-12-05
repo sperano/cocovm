@@ -125,7 +125,8 @@ impl GpuScene {
         let glow_quad = screen_bounds.map(|glass| glow_quad(&models, &draw_nodes, glass));
         let nodes = nodes_buffer(device, &node_bytes);
         let cartridge = CartridgeNodes::build(spec, &models, &draw_nodes);
-        let pick = pick_scene(&models, &draw_nodes, cartridge.as_ref());
+        let drives = DriveNodes::build(&models, &draw_nodes);
+        let pick = pick_scene(&models, &draw_nodes, cartridge.as_ref(), &drives);
         Ok(GpuScene {
             materials: material_groups(device, pipelines, &models, &gpu_models),
             models: gpu_models,
@@ -139,7 +140,7 @@ impl GpuScene {
             keys: KeyNodes::build(&models, &draw_nodes),
             switch: SwitchNodes::build(&models, &draw_nodes),
             cartridge,
-            drives: DriveNodes::build(&models, &draw_nodes),
+            drives,
             draws,
             bounds: layout::scene_bounds(&models, &draw_nodes),
             screen_bounds,
@@ -317,13 +318,15 @@ impl GpuScene {
 
 /// The picking of `draws` (the [`layout::draw_nodes`] of `models`): the
 /// slot cartridge, when there is one, is a part, and so is its slot's
-/// mouth.
+/// mouth; a drive door's nodes turn with the door.
 fn pick_scene(
     models: &[&Model],
     draws: &[DrawNode],
     cartridge: Option<&CartridgeNodes>,
+    drives: &DriveNodes,
 ) -> PickScene {
     let mut pick = PickScene::build(models, draws);
+    pick.hinge_doors(drives.doors());
     if let Some(cartridge) = cartridge {
         pick.assign(Part::Cartridge, &cartridge.slots());
         pick.add_box(Part::Cartridge, cartridge.slot_box());
@@ -381,7 +384,8 @@ pub fn node_stride(device: &wgpu::Device) -> u64 {
     (size_of::<NodeUniforms>() as u64).next_multiple_of(align)
 }
 
-/// The node buffer: written whole at upload, highlights rewritten later.
+/// The node buffer: written whole at upload; highlights, pressed keys,
+/// the power switch, the cartridge, drive doors and LEDs rewritten later.
 fn nodes_buffer(device: &wgpu::Device, bytes: &[u8]) -> wgpu::Buffer {
     device.create_buffer_init(&BufferInitDescriptor {
         label: Some("scene3d nodes"),

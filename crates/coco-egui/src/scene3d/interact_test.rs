@@ -1,9 +1,13 @@
 use super::*;
+use crate::scene3d::orbit::MIN_PITCH;
+use crate::scene3d::test_door::door_geometry;
 use crate::scene3d::test_scene::key_wall_geometry;
 
 const A: Part = Part::Key((0, 1));
 const B: Part = Part::Key((0, 2));
 const ASPECT: f32 = 4.0 / 3.0;
+/// Every drive door shut.
+const SHUT: [f32; DRIVES] = [0.0; DRIVES];
 
 #[test]
 fn pressing_a_part_holds_it_until_the_button_comes_up() {
@@ -63,12 +67,15 @@ fn the_part_at_the_middle_is_the_one_the_camera_looks_at() {
     let geometry = key_wall_geometry((0, 1));
     let orbit = Orbit::default();
     assert_eq!(
-        interaction.part_at(&geometry, orbit, ASPECT, Vec2::ZERO),
+        interaction.part_at(&geometry, orbit, ASPECT, Vec2::ZERO, SHUT),
         Some(A)
     );
     // The corner looks past the key.
     let corner = Vec2::new(-0.95, 0.95);
-    assert_eq!(interaction.part_at(&geometry, orbit, ASPECT, corner), None);
+    assert_eq!(
+        interaction.part_at(&geometry, orbit, ASPECT, corner, SHUT),
+        None
+    );
 }
 
 #[test]
@@ -78,7 +85,7 @@ fn nothing_is_picked_before_the_scene_is_ready() {
         pick: None,
         ..key_wall_geometry((0, 1))
     };
-    let part = interaction.part_at(&geometry, Orbit::default(), ASPECT, Vec2::ZERO);
+    let part = interaction.part_at(&geometry, Orbit::default(), ASPECT, Vec2::ZERO, SHUT);
     assert_eq!(part, None);
 }
 
@@ -87,10 +94,10 @@ fn a_new_scene_is_picked_afresh_at_the_same_spot() {
     let mut interaction = Interaction::default();
     let orbit = Orbit::default();
     let first = key_wall_geometry((0, 1));
-    interaction.part_at(&first, orbit, ASPECT, Vec2::ZERO);
+    interaction.part_at(&first, orbit, ASPECT, Vec2::ZERO, SHUT);
     // Equal bounds, same pointer and camera: only the scene differs.
     let second = key_wall_geometry((0, 2));
-    let part = interaction.part_at(&second, orbit, ASPECT, Vec2::ZERO);
+    let part = interaction.part_at(&second, orbit, ASPECT, Vec2::ZERO, SHUT);
     assert_eq!(part, Some(B));
 }
 
@@ -100,8 +107,35 @@ fn a_turned_camera_is_picked_afresh() {
     let geometry = key_wall_geometry((0, 1));
     let ndc = Vec2::new(0.0, 0.8);
     let orbit = Orbit::default();
-    assert_eq!(interaction.part_at(&geometry, orbit, ASPECT, ndc), None);
+    assert_eq!(
+        interaction.part_at(&geometry, orbit, ASPECT, ndc, SHUT),
+        None
+    );
     // Zoomed in, the same spot of the window lands on the key.
     let closer = Orbit { zoom: 0.5, ..orbit };
-    assert_eq!(interaction.part_at(&geometry, closer, ASPECT, ndc), Some(A));
+    assert_eq!(
+        interaction.part_at(&geometry, closer, ASPECT, ndc, SHUT),
+        Some(A)
+    );
+}
+
+#[test]
+fn a_door_swung_open_is_picked_afresh_at_the_same_spot() {
+    let mut interaction = Interaction::default();
+    let geometry = door_geometry();
+    // Nearly level, the ray below the middle meets the shut door below
+    // its hinge; it crosses the hinge's height far in front of the open
+    // door, which lies flat there.
+    let orbit = Orbit {
+        yaw: 0.0,
+        pitch: MIN_PITCH,
+        ..Orbit::default()
+    };
+    let ndc = Vec2::new(0.0, -0.5);
+    let shut = interaction.part_at(&geometry, orbit, ASPECT, ndc, SHUT);
+    assert_eq!(shut, Some(Part::Drive(0)));
+    let mut open = SHUT;
+    open[0] = 1.0;
+    let part = interaction.part_at(&geometry, orbit, ASPECT, ndc, open);
+    assert_eq!(part, None);
 }
