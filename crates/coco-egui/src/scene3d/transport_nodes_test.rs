@@ -179,6 +179,47 @@ fn a_counter_without_a_clip_rate_stays_put() {
     assert!(nodes.changed(&TransportPose::REST, &pose).is_empty());
 }
 
+/// [`TransportNodes`] of the recorder after `edit` changes its take-up
+/// reel's play loop channel.
+fn with_play_loop(edit: impl FnOnce(&mut Channel)) -> TransportNodes {
+    let mut model = recorder();
+    let clip = model
+        .clips
+        .iter_mut()
+        .find(|clip| clip.name == REELS_PLAY_CLIP)
+        .unwrap();
+    edit(&mut clip.channels[0]);
+    let draws = modeled_draws(&model);
+    TransportNodes::build(&spec(Role::Recorder), &[&model], &draws).unwrap()
+}
+
+/// A reel phase of half its loop moves nothing on `nodes`.
+fn assert_reel_rests(nodes: &TransportNodes) {
+    let pose = TransportPose {
+        reels: [0.0, 0.5],
+        ..TransportPose::REST
+    };
+    assert!(nodes.changed(&TransportPose::REST, &pose).is_empty());
+}
+
+#[test]
+fn a_play_loop_without_turns_leaves_the_reel_at_rest() {
+    let nodes = with_play_loop(|channel| channel.values.fill(turn_reel(0.0)));
+    let timings = nodes.timings();
+    assert_eq!(timings.reel_loop_turns[TAKE_UP], 0.0);
+    assert_eq!(timings.play[TAKE_UP], 0.0);
+    assert_reel_rests(&nodes);
+}
+
+#[test]
+fn a_play_loop_without_length_leaves_the_reel_at_rest() {
+    let nodes = with_play_loop(|channel| channel.times.fill(0.0));
+    let timings = nodes.timings();
+    assert_eq!(timings.reel_loop_turns[TAKE_UP], 0.0);
+    assert_eq!(timings.play[TAKE_UP], 0.0);
+    assert_reel_rests(&nodes);
+}
+
 #[test]
 fn a_hidden_cassette_draws_zero_and_comes_back_where_it_was() {
     let hidden = TransportPose {

@@ -79,7 +79,10 @@ impl fmt::Display for LoadError {
             }
             LoadError::NodeGraph(node) => write!(f, "node {node} is not part of a node tree"),
             LoadError::Animation(channel) => {
-                write!(f, "animation channel {channel} has mismatched keyframes")
+                write!(
+                    f,
+                    "animation channel {channel} has keyframes that do not pair up or go backward"
+                )
             }
         }
     }

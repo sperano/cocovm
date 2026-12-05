@@ -1,5 +1,5 @@
 use super::*;
-use crate::scene3d::transport::{STOP_EJECT, SUPPLY};
+use crate::scene3d::transport::SUPPLY;
 
 const EPSILON: f32 = 1e-5;
 /// How close a counter reading must come: a whole byte of tape is 0.0014
@@ -278,10 +278,16 @@ fn a_finished_recording_settles_without_a_wind() {
     let pose = advance(&mut tape, landed);
     assert!(close(pose.counter, reading(landed.position)));
     assert_eq!(pose.keys[REWIND], 0.0);
+    assert!(
+        close(pose.keys[RECORD], KEY_PRESS - FRAME),
+        "RECORD comes up"
+    );
+    let pose = tape.advance(KEY_PRESS, landed, Some(&TIMINGS));
+    assert_eq!(pose.keys, down(PLAY), "PLAY stays down alone");
 }
 
 #[test]
-fn without_a_wind_speed_the_counter_jumps_to_the_head() {
+fn without_a_play_rate_the_counter_jumps_to_the_head() {
     let timings = TransportTimings {
         play: [0.0; REELS],
         ..TIMINGS
@@ -294,6 +300,20 @@ fn without_a_wind_speed_the_counter_jumps_to_the_head() {
 }
 
 #[test]
+fn without_a_wind_rate_the_counter_jumps_to_the_head() {
+    let timings = TransportTimings {
+        rewind: [0.0; REELS],
+        ..TIMINGS
+    };
+    let mut tape = Tape::default();
+    tape.advance(FRAME, loaded_at(10.0), Some(&timings));
+    let pose = tape.advance(FRAME, loaded_at(0.0), Some(&timings));
+    assert_eq!(pose.counter, 0.0);
+    assert_eq!(pose.keys[REWIND], 0.0);
+    assert_eq!(pose.reels, [0.0; REELS]);
+}
+
+#[test]
 fn an_open_door_lets_the_counter_follow_the_head() {
     let mut tape = started(TapeState::default());
     let state = TapeState {
@@ -302,7 +322,7 @@ fn an_open_door_lets_the_counter_follow_the_head() {
     };
     let pose = advance(&mut tape, state);
     assert!(close(pose.counter, reading(state.position)));
-    assert_eq!(pose.keys[STOP_EJECT], 0.0);
+    assert!(!pose.eject_tap, "the open door taps nothing");
 }
 
 #[test]

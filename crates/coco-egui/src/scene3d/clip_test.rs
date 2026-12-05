@@ -98,6 +98,9 @@ fn turns_add_up_each_step_the_short_way_with_the_axis_sign() {
     assert!((channel.turns(Vec3::NEG_Y) + 2.0).abs() < EPSILON);
     let backward: Vec<f32> = degrees.iter().map(|d| -d).collect();
     assert!((rotation(&backward).turns(Vec3::Y) + 2.0).abs() < EPSILON);
+    // A 270° step counterclockwise is a 90° step clockwise the short way.
+    assert!((rotation(&[0.0, 270.0]).turns(Vec3::Y) + 0.25).abs() < EPSILON);
+    assert!((rotation(&[0.0, -270.0]).turns(Vec3::Y) - 0.25).abs() < EPSILON);
 }
 
 #[test]

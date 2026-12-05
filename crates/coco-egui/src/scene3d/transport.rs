@@ -27,7 +27,6 @@ pub const RECORD: usize = 0;
 pub const PLAY: usize = 1;
 pub const REWIND: usize = 2;
 pub const FAST_FORWARD: usize = 3;
-pub const STOP_EJECT: usize = 4;
 
 /// The cassette's two reels.
 pub const REELS: usize = 2;

@@ -106,7 +106,7 @@ fn keyframe_times_and_values_that_do_not_pair_up_are_refused() {
     assert_eq!(error, LoadError::Animation(0));
     assert_eq!(
         error.to_string(),
-        "animation channel 0 has mismatched keyframes"
+        "animation channel 0 has keyframes that do not pair up or go backward"
     );
 }
 
