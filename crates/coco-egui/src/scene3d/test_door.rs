@@ -13,7 +13,7 @@ use super::pick::PickScene;
 use super::test_scene::{mesh_node, modeled_draws, node, square};
 
 /// How far [`door`] turns open, in degrees: shut it faces +Z, open it
-/// lies edge-on along the Z axis.
+/// lies flat on the X-Z plane.
 const QUARTER_TURN_DEG: f64 = 90.0;
 
 /// Drive 0's hinge at the origin, holding a door covering -1..1 on X and

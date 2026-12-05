@@ -554,3 +554,46 @@ fn the_drive_door_turns_and_its_led_lights_in_the_node_buffer() {
     assert_eq!(scene.transforms(&device, &queue), shut);
     assert_eq!(scene.emissives(&device, &queue), dark);
 }
+
+#[test]
+fn the_built_scene_picks_a_drive_door_where_it_is_drawn() {
+    use crate::scene3d::drives::{DRIVES, DrivePose};
+    /// A spot on the door mesh's triangle, in the door's own frame.
+    const ON_DOOR: Vec3 = Vec3::new(0.25, 0.0, 0.25);
+    /// How far from the door each ray starts, nearer than any other
+    /// surface of the scene.
+    const RAY_START_M: f32 = 0.001;
+    let (device, queue) = device();
+    let pipelines = pipelines(&device, &queue);
+    let mut models = loaded(computer());
+    models[2].model = fd502_with_drive_front();
+    let scene = GpuScene::upload(&device, &queue, &pipelines, &spec(), &models).unwrap();
+    let shut = scene.transforms(&device, &queue);
+    let mut open = DrivePose::default();
+    open.open[0] = 1.0;
+    scene.set_drives(&queue, DrivePose::default(), open);
+    let turned = scene.transforms(&device, &queue);
+    let door = (0..shut.len())
+        .find(|&i| turned[i] != shut[i])
+        .expect("the door turns");
+    // A ray straight at the door's face (its mesh lies on its X-Z plane)
+    // from just off it, in its world frame `world`.
+    let at_door = |world: glam::Mat4| {
+        let normal = world.transform_vector3(Vec3::Y).normalize();
+        let origin = world.transform_point3(ON_DOOR) - normal * RAY_START_M;
+        (origin, normal)
+    };
+    let mut doors_open = [0.0; DRIVES];
+    doors_open[0] = 1.0;
+    let (origin, direction) = at_door(turned[door]);
+    let drawn = scene.pick.pick_with_doors(origin, direction, doors_open);
+    assert_eq!(drawn, Some(Part::Drive(0)), "picked where it is drawn");
+    let (origin, direction) = at_door(shut[door]);
+    let where_shut = scene.pick.pick_with_doors(origin, direction, doors_open);
+    assert_eq!(where_shut, None, "not where it was shut");
+    assert_eq!(
+        scene.pick.pick(origin, direction),
+        Some(Part::Drive(0)),
+        "shut, it is picked where it is modeled"
+    );
+}
