@@ -42,6 +42,14 @@ pub struct Placed {
     pub carried: Option<Carried>,
 }
 
+impl Placed {
+    /// A model already in world space: the generated cables.
+    pub const WORLD: Placed = Placed {
+        root: Mat4::IDENTITY,
+        carried: None,
+    };
+}
+
 /// A node, and everything under it, moved by `transform` in world space
 /// (applied after the device root).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -207,22 +215,26 @@ pub fn draw_nodes(models: &[&Model], placed: &[Placed]) -> Vec<DrawNode> {
     for (index, (model, placed)) in models.iter().zip(placed).enumerate() {
         for (node_index, node) in model.nodes.iter().enumerate() {
             let Some(mesh) = node.mesh else { continue };
-            let mut world = placed.root * model.world(node_index);
-            if let Some(carried) = placed.carried
-                && is_under(model, node_index, carried.node)
-            {
-                world = carried.transform * world;
-            }
             draws.push(DrawNode {
                 model: index,
                 node: node_index,
                 mesh,
-                world,
+                world: node_world(model, placed, node_index),
                 root: placed.root,
             });
         }
     }
     draws
+}
+
+/// `node`'s world transform once its device is `placed`: the device root,
+/// then the carried transform when the node lies under the carried node.
+pub fn node_world(model: &Model, placed: &Placed, node: usize) -> Mat4 {
+    let world = placed.root * model.world(node);
+    match placed.carried {
+        Some(carried) if is_under(model, node, carried.node) => carried.transform * world,
+        _ => world,
+    }
 }
 
 /// Whether `node` is `ancestor` or lies under it.

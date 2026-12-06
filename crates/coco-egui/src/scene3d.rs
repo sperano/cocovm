@@ -1,5 +1,6 @@
 //! The 3D view. This file is its scene composition: which device models a
-//! machine definition puts on the floor, and how they mount into each other.
+//! machine definition puts on the floor, and how they mount into each other
+//! (the cables between them are in `cables.rs`).
 //! Pure data, no GPU: the renderer (`layout.rs`) resolves each [`PortRef`]
 //! against the `Port | <name>` empties of the loaded models (looked up by
 //! their `port` extra), so placements come from the assets, not from
@@ -23,6 +24,10 @@ mod asset;
 #[cfg(test)]
 mod asset_contract;
 mod blender;
+mod cable_mesh;
+mod cable_path;
+mod cable_scene;
+mod cables;
 mod callback;
 mod camera;
 mod cartridge;
@@ -246,7 +251,7 @@ pub const RECORDER_SPOT: FloorSpot = FloorSpot {
     z: -20.0 * MM,
 };
 /// The left port's joystick, in front of the computer and left of its
-/// center, its captive lead running back toward it. Invented:
+/// center, its lead (`cables.rs`) running back beneath it. Invented:
 /// `layout.json` has one joystick, beside the CoCo 2. The two joysticks
 /// stand clear of each other, the computer's front (175 mm ahead of its
 /// origin) and the recorder.
