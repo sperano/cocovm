@@ -66,13 +66,16 @@ fn coco3() -> Model {
     ])
 }
 
-/// A CM-8 with its captive lead under a group, and a bezel.
+/// A CM-8 with its captive lead under a group that carries the
+/// `replaced_by_port` extra (the lead itself has none), and a bezel.
 fn cm8() -> Model {
+    let mut group = captive("lead group", 0, RGB_LEAD_PORT);
+    group.mesh = None;
     model(vec![
         node("cm8", None, Vec3::ZERO),
         turned_port(RGB_LEAD_PORT, 0, LEAD_AT, facing_back()),
-        node("lead group", Some(0), Vec3::ZERO),
-        captive("Captive RGB lead", 2, RGB_LEAD_PORT),
+        group,
+        mesh_node("Captive RGB lead", Some(2), Vec3::ZERO, 0),
         mesh_node("bezel", Some(0), Vec3::ZERO, 0),
     ])
 }
@@ -118,8 +121,8 @@ fn cable<'a>(scene: &'a CableScene, name: &str) -> &'a [Primitive] {
     &model.meshes[model.nodes[node].mesh.unwrap()].primitives
 }
 
-/// The centers of a swept primitive's start and end caps (each the last
-/// `2 × points` vertices, in that order).
+/// The centers of a swept primitive's start and end caps: its last
+/// `2 × points` vertices hold both, `points` each, the start cap first.
 fn caps(primitive: &Primitive, points: usize) -> (Vec3, Vec3) {
     let len = primitive.vertices.len();
     let center = |range: std::ops::Range<usize>| {

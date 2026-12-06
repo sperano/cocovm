@@ -100,7 +100,8 @@ pub enum Gauge {
 pub enum Anchor {
     /// The device's root (devices on the floor are unrotated).
     Device(Role),
-    /// The cable's `from` port.
+    /// Where the cable leaves its `from` port: the tip of the plug when
+    /// it has one, so an offset behind it lies past the plug.
     From,
 }
 
@@ -133,8 +134,10 @@ pub struct Cable {
     pub via: Vec<Via>,
 }
 
-/// How far behind a rear port a lead reaches the floor (`layout.json`: 38
-/// mm for the RF lead, 42 mm for the cassette cable).
+/// How far behind a rear port's plug tip ([`Anchor::From`]) a lead reaches
+/// the floor, past its 25 mm lead-out. `layout.json` drops the RF lead
+/// 38 mm and the cassette cable 42 mm behind the computer; one rounded
+/// value serves both, so these two drops depart from it by 2 mm.
 const DROP_BEHIND_MM: f32 = 40.0;
 /// The height a round lead's route runs at on the floor (`layout.json`);
 /// the mesh lifts it to its own radius where that is more.
@@ -227,6 +230,8 @@ const CASSETTE_TAILS: [(&str, &str, f32, &[Via]); 3] = [
 const RGB_LEAD_RADIUS: f32 = 3.0;
 const RF_LEAD_RADIUS: f32 = 2.5;
 const CASSETTE_RADIUS: f32 = 3.0;
+/// The joystick lead's radius, in millimeters (invented, as its route:
+/// the RF lead's).
 const JOYSTICK_LEAD_RADIUS: f32 = 2.5;
 
 /// Every cable `spec`'s devices take, between ports of devices it holds.

@@ -25,8 +25,8 @@ const COCO3_DESK: &str = "variant = \"coco3\"\ndisplay = \"rgb\"\n\
 /// A CoCo 2 on its TV with a tape: the RF lead and the cassette cable.
 const COCO2_DESK: &str = "variant = \"coco2\"\n[media]\ntape = \"a.cas\"\n";
 
-/// A CoCo 3 with the FD-502 controller in a Multi-Pak: the ribbon runs
-/// straight from the upright controller.
+/// A CoCo 3 with the FD-502 controller in a Multi-Pak: the ribbon, from
+/// the upright controller.
 const MULTIPAK_DESK: &str = "variant = \"coco3\"\ndisplay = \"rgb\"\n\
     [peripherals.cartridge]\nkind = \"mpi\"\nslots = [{ kind = \"empty\" }, \
     { kind = \"empty\" }, { kind = \"empty\" }, { kind = \"fd502\" }]\n";
@@ -128,7 +128,7 @@ fn the_installed_coco2_desk_is_cabled() {
 }
 
 #[test]
-fn the_installed_multipak_ribbon_rises_to_the_upright_controller() {
+fn the_installed_multipak_desk_routes_the_ribbon_and_hides_its_captive() {
     let Some((spec, models)) = installed(MULTIPAK_DESK) else {
         eprintln!("skipping: no 3D assets installed");
         return;
