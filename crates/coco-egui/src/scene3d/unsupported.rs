@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-/// Which of the two joystick ports a [`Component`] sits on.
+/// Which of the two joystick ports a joystick or a [`Component`] sits on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
     Left,
@@ -67,7 +67,6 @@ pub enum Component {
         kind: CartridgeKind,
         mpi_slot: Option<usize>,
     },
-    Joystick(Side),
     HiResInterface(Side),
     DriveWire,
     Printer(Printer),
@@ -86,7 +85,6 @@ impl fmt::Display for Component {
                 kind,
                 mpi_slot: Some(slot),
             } => write!(f, "{} in Multi-Pak slot {slot}", kind.label()),
-            Component::Joystick(side) => write!(f, "{} joystick", side.label()),
             Component::HiResInterface(side) => {
                 write!(f, "hi-res joystick interface ({})", side.label())
             }
@@ -98,7 +96,8 @@ impl fmt::Display for Component {
 }
 
 /// Every configured component without a 3D model, in configuration order
-/// (computer, display, cartridges, joysticks, DriveWire, printer). Never
+/// (computer, display, cartridges, hi-res interfaces, DriveWire,
+/// printer). Never
 /// empty when [`super::compose`] returns it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unsupported {

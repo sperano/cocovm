@@ -6,8 +6,9 @@
 //! the keys going up or down ([`GpuScene::set_keys`]), the power switch
 //! ([`GpuScene::set_power`]), the slot cartridge
 //! ([`GpuScene::set_cartridge`]), the FD-502's doors, plus its LEDs'
-//! light ([`GpuScene::set_drives`]), and the CCR-81's transport
-//! ([`GpuScene::set_transport`]) change.
+//! light ([`GpuScene::set_drives`]), the CCR-81's transport
+//! ([`GpuScene::set_transport`]) and the joysticks' sticks and buttons
+//! ([`GpuScene::set_joysticks`]) change.
 
 use eframe::wgpu;
 use std::sync::Arc;
@@ -21,6 +22,7 @@ use super::cartridge_nodes::CartridgeNodes;
 use super::crt::GlowQuad;
 use super::drives::{DriveNodes, DrivePose};
 use super::gpu_model::GpuModel;
+use super::joystick::{JoystickNodes, JoystickStates};
 use super::keys::{KeyMatrix, KeyNodes};
 use super::layout::{self, DrawNode, LayoutError};
 use super::lighting::{
@@ -79,6 +81,8 @@ pub struct GpuScene {
     drives: DriveNodes,
     /// The CCR-81's transport.
     transport: Option<TransportNodes>,
+    /// The joysticks' sticks and fire buttons.
+    joysticks: JoystickNodes,
     pub draws: Vec<Draw>,
     /// The world-space box around the scene, for the camera framing.
     pub bounds: Option<(Vec3, Vec3)>,
@@ -132,7 +136,8 @@ impl GpuScene {
         let cartridge = CartridgeNodes::build(spec, &models, &draw_nodes);
         let drives = DriveNodes::build(&models, &draw_nodes);
         let transport = TransportNodes::build(spec, &models, &draw_nodes);
-        let pick = pick_scene(&models, &draw_nodes, cartridge.as_ref(), &drives);
+        let joysticks = JoystickNodes::build(spec, &models, &draw_nodes);
+        let pick = PickScene::for_scene(&models, &draw_nodes, cartridge.as_ref(), &drives);
         Ok(GpuScene {
             materials: material_groups(device, pipelines, &models, &gpu_models),
             models: gpu_models,
@@ -148,6 +153,7 @@ impl GpuScene {
             cartridge,
             drives,
             transport,
+            joysticks,
             draws,
             bounds: layout::scene_bounds(&models, &draw_nodes),
             screen_bounds,
@@ -254,6 +260,21 @@ impl GpuScene {
         }
     }
 
+    /// Poses the joysticks as `to` reads, rewriting only the nodes of the
+    /// ports it reads otherwise than `from`: a stick's transforms (it
+    /// turns, so normals too), a button's model matrix.
+    pub fn set_joysticks(&self, queue: &wgpu::Queue, from: JoystickStates, to: JoystickStates) {
+        for (slot, world, turns) in self.joysticks.changed(from, to) {
+            debug_assert!(slot < self.slots, "a joystick's slot is a draw node's");
+            let offset = slot as u64 * self.stride + MODEL_OFFSET;
+            if turns {
+                queue.write_buffer(&self.nodes, offset, &transform_bytes(world));
+            } else {
+                queue.write_buffer(&self.nodes, offset, &model_bytes(world));
+            }
+        }
+    }
+
     /// Writes this frame's uniforms for `camera` and a target `aspect` wide.
     pub fn update(&self, queue: &wgpu::Queue, camera: &Camera, aspect: f32) {
         let uniforms = FrameUniforms::new(camera.view_proj(aspect));
@@ -301,24 +322,6 @@ impl GpuScene {
             (pipelines.scene(draw.key), material)
         }
     }
-}
-
-/// The picking of `draws` (the [`layout::draw_nodes`] of `models`): the
-/// slot cartridge, when there is one, is a part, and so is its slot's
-/// mouth; a drive door's nodes turn with the door.
-fn pick_scene(
-    models: &[&Model],
-    draws: &[DrawNode],
-    cartridge: Option<&CartridgeNodes>,
-    drives: &DriveNodes,
-) -> PickScene {
-    let mut pick = PickScene::build(models, draws);
-    pick.hinge_doors(drives.doors());
-    if let Some(cartridge) = cartridge {
-        pick.assign(Part::Cartridge, &cartridge.slots());
-        pick.add_box(Part::Cartridge, cartridge.slot_box());
-    }
-    pick
 }
 
 /// The glow quad over the glass in box `glass`, in front of whatever of
@@ -495,3 +498,7 @@ mod tests;
 #[cfg(test)]
 #[path = "gpu_scene_transport_test.rs"]
 mod transport_tests;
+
+#[cfg(test)]
+#[path = "gpu_scene_joystick_test.rs"]
+mod joystick_tests;

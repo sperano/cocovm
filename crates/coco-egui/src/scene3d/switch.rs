@@ -103,7 +103,7 @@ fn on_motion(extras: &Map<String, Value>) -> Option<Mat4> {
 
 /// The f32 extra `key`, 0 when absent; `None` when it is there but not a
 /// number that stays finite as an f32.
-fn finite(extras: &Map<String, Value>, key: &str) -> Option<f32> {
+pub(super) fn finite(extras: &Map<String, Value>, key: &str) -> Option<f32> {
     let Some(value) = extras.get(key) else {
         return Some(0.0);
     };

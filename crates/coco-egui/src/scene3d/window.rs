@@ -19,6 +19,7 @@ use super::crt::CrtParams;
 use super::crt_targets::CrtTargets;
 use super::drives::DrivePose;
 use super::gpu_scene::GpuScene;
+use super::joystick::JoystickStates;
 use super::keys::KeyMatrix;
 use super::layout::LayoutError;
 use super::model_loader::{SceneModels, Stage};
@@ -114,6 +115,12 @@ pub struct WindowScene {
     transport: TransportPose,
     /// …and how the scene's node buffer poses it now (uploaded at rest).
     transport_drawn: TransportPose,
+    /// What the joystick ports the next [`Self::prepare`] poses the
+    /// joysticks for read…
+    joysticks: JoystickStates,
+    /// …and those the scene's node buffer poses them for now (uploaded
+    /// centered, buttons up).
+    joysticks_drawn: JoystickStates,
     status: SharedStatus,
     on_status_change: OnStatusChange,
     geometry: SharedGeometry,
@@ -149,6 +156,8 @@ impl WindowScene {
             drives_drawn: DrivePose::default(),
             transport: TransportPose::REST,
             transport_drawn: TransportPose::REST,
+            joysticks: JoystickStates::CENTERED,
+            joysticks_drawn: JoystickStates::CENTERED,
             status,
             on_status_change,
             geometry,
@@ -198,6 +207,12 @@ impl WindowScene {
     /// How the next [`Self::prepare`] poses the CCR-81's transport.
     pub fn set_transport(&mut self, pose: TransportPose) {
         self.transport = pose;
+    }
+
+    /// What the joystick ports the next [`Self::prepare`] poses the
+    /// joysticks for read.
+    pub fn set_joysticks(&mut self, states: JoystickStates) {
+        self.joysticks = states;
     }
 
     /// Renders the room and the scene into the target, sized `size` pixels (recreated
@@ -278,6 +293,10 @@ impl WindowScene {
             if self.transport_drawn != self.transport {
                 scene.set_transport(queue, &self.transport_drawn, &self.transport);
                 self.transport_drawn = self.transport;
+            }
+            if self.joysticks_drawn != self.joysticks {
+                scene.set_joysticks(queue, self.joysticks_drawn, self.joysticks);
+                self.joysticks_drawn = self.joysticks;
             }
         }
         place_glow(crt, queue, scene, &camera, aspect, self.crt_params);
@@ -368,3 +387,7 @@ mod highlight_tests;
 #[cfg(test)]
 #[path = "window_transport_test.rs"]
 mod transport_tests;
+
+#[cfg(test)]
+#[path = "window_joystick_test.rs"]
+mod joystick_tests;

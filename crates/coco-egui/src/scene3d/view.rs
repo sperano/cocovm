@@ -10,7 +10,8 @@
 //! out and in first (`cartridge.rs`). The FD-502's doors swing after
 //! its drives' disks (`doors.rs`) and its LEDs follow the drives'
 //! lights; the CCR-81's keys, door, reels and counter follow the
-//! cassette deck (`tape.rs`). The view never takes keyboard focus, so
+//! cassette deck (`tape.rs`); each joystick's stick and fire button,
+//! its port (`joystick.rs`). The view never takes keyboard focus, so
 //! the keys still go to the emulated machine.
 
 use std::path::{Path, PathBuf};
@@ -26,6 +27,7 @@ use super::crt::CrtParams;
 use super::doors::Doors;
 use super::drives::{DRIVES, DrivePose, DriveStates};
 use super::interact::{Action, Interaction};
+use super::joystick::JoystickStates;
 use super::keys::KeyMatrix;
 use super::model_loader::{SceneModels, model_path};
 use super::orbit::OrbitControls;
@@ -69,6 +71,8 @@ pub struct MachineState {
     pub drives: DriveStates,
     /// What its cassette deck does.
     pub tape: TapeState,
+    /// What its joystick ports read.
+    pub joysticks: JoystickStates,
 }
 
 /// What one frame of [`View3D::show`] did.
@@ -217,6 +221,7 @@ impl View3D {
                 cartridge,
                 drives,
                 transport,
+                joysticks: machine.joysticks,
             };
             let callback = window.callback(rect, state);
             ui.painter()

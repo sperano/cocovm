@@ -17,6 +17,7 @@ use crate::machine_def::{
     CartridgeDTO, HiResInterfaceDTO, JoySourceDTO, MachineDef, MachineVariantDTO, SerialDTO,
     SlotDTO,
 };
+use occupant::{Occupant, cartridge_occupant, slot_occupant};
 
 mod asset;
 #[cfg(test)]
@@ -38,12 +39,14 @@ mod gltf_decode;
 mod gpu_model;
 mod gpu_scene;
 mod interact;
+mod joystick;
 mod keys;
 mod launch_check;
 mod layout;
 mod lighting;
 mod model;
 mod model_loader;
+mod occupant;
 mod orbit;
 mod pick;
 mod pipelines;
@@ -59,6 +62,8 @@ mod test_cartridge;
 mod test_door;
 #[cfg(test)]
 mod test_glb;
+#[cfg(test)]
+mod test_joystick;
 #[cfg(test)]
 mod test_recorder;
 #[cfg(test)]
@@ -90,6 +95,7 @@ pub(crate) use crt::CrtParams;
 pub(crate) use crt_settings::window as crt_settings_window;
 pub(crate) use drives::DriveStates;
 pub(crate) use interact::Action;
+pub(crate) use joystick::{FIRE_BUTTON, JoystickStates};
 pub(crate) use keys::KeyMatrix;
 pub(crate) use launch_check::asset_installed;
 pub use launch_check::{ASSETS_DIR_ENV, ASSETS_SUBDIR, LaunchError, assets_root, check_launch};
@@ -101,7 +107,8 @@ pub(crate) use view::{MachineState, ScreenImage, View3D};
 #[cfg(test)]
 pub(crate) use view::{TEST_KEY, TestPointer};
 
-/// What a device is in the scene; a scene holds at most one of each.
+/// What a device is in the scene; a scene holds at most one of each (one
+/// joystick per port).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Computer,
@@ -111,6 +118,8 @@ pub enum Role {
     Recorder,
     /// A ROM pak.
     Cartridge,
+    /// The joystick plugged into one port.
+    Joystick(Side),
 }
 
 /// A point on the floor, in glTF axes and meters: +X to the right, +Z
@@ -236,6 +245,20 @@ pub const RECORDER_SPOT: FloorSpot = FloorSpot {
     x: -350.0 * MM,
     z: -20.0 * MM,
 };
+/// The left port's joystick, in front of the computer and left of its
+/// center, its captive lead running back toward it. Invented:
+/// `layout.json` has one joystick, beside the CoCo 2. The two joysticks
+/// stand clear of each other, the computer's front (175 mm ahead of its
+/// origin) and the recorder.
+pub const JOYSTICK_LEFT_SPOT: FloorSpot = FloorSpot {
+    x: -180.0 * MM,
+    z: 400.0 * MM,
+};
+/// The right port's joystick, mirroring [`JOYSTICK_LEFT_SPOT`].
+pub const JOYSTICK_RIGHT_SPOT: FloorSpot = FloorSpot {
+    x: 180.0 * MM,
+    z: 400.0 * MM,
+};
 
 /// Composes the 3D scene for `def`, or lists every configured component
 /// with no model. Hard-disk images (`vhd0`/`vhd1`) attach to no physical
@@ -248,6 +271,7 @@ pub fn compose(def: &MachineDef) -> Result<SceneSpec, Unsupported> {
     if def.media.tape.is_some() {
         scene.floor(Role::Recorder, Asset::CCR81, RECORDER_SPOT);
     }
+    scene.joysticks(def);
     scene.unmodeled_ports(def);
     scene.finish()
 }
@@ -256,16 +280,6 @@ pub fn compose(def: &MachineDef) -> Result<SceneSpec, Unsupported> {
 struct Composer {
     scene: SceneSpec,
     missing: Vec<Component>,
-}
-
-/// What one cartridge port (the computer's or a Multi-Pak slot) holds.
-enum Occupant {
-    Empty,
-    FD502,
-    MultiPak,
-    /// A plain or banked ROM pak: [`Asset::PredatorCartridge`].
-    ROMPak,
-    Cartridge(CartridgeKind),
 }
 
 impl Composer {
@@ -432,14 +446,23 @@ impl Composer {
         self.floor(Role::Drives, Asset::FD502, spot);
     }
 
-    fn unmodeled_ports(&mut self, def: &MachineDef) {
-        for (side, joy, hires) in [
-            (Side::Left, def.ui.joy_left, def.ui.hires_left),
-            (Side::Right, def.ui.joy_right, def.ui.hires_right),
+    /// A Deluxe Joystick for each port with a joystick source.
+    fn joysticks(&mut self, def: &MachineDef) {
+        for (side, joy, spot) in [
+            (Side::Left, def.ui.joy_left, JOYSTICK_LEFT_SPOT),
+            (Side::Right, def.ui.joy_right, JOYSTICK_RIGHT_SPOT),
         ] {
             if joy != JoySourceDTO::None {
-                self.missing.push(Component::Joystick(side));
+                self.floor(Role::Joystick(side), Asset::DeluxeJoystick, spot);
             }
+        }
+    }
+
+    fn unmodeled_ports(&mut self, def: &MachineDef) {
+        for (side, hires) in [
+            (Side::Left, def.ui.hires_left),
+            (Side::Right, def.ui.hires_right),
+        ] {
             if hires != HiResInterfaceDTO::None {
                 self.missing.push(Component::HiResInterface(side));
             }
@@ -463,35 +486,6 @@ impl Composer {
                 components: self.missing,
             })
         }
-    }
-}
-
-fn cartridge_occupant(cartridge: &CartridgeDTO) -> Occupant {
-    match cartridge {
-        CartridgeDTO::None => Occupant::Empty,
-        CartridgeDTO::FD502 { .. } => Occupant::FD502,
-        CartridgeDTO::MPI { .. } => Occupant::MultiPak,
-        CartridgeDTO::ROMPak { .. } | CartridgeDTO::BankedROMPak { .. } => Occupant::ROMPak,
-        CartridgeDTO::GamesMaster { .. } => Occupant::Cartridge(CartridgeKind::GamesMaster),
-        CartridgeDTO::RTC => Occupant::Cartridge(CartridgeKind::RTC),
-        CartridgeDTO::RS232 { .. } => Occupant::Cartridge(CartridgeKind::RS232),
-        CartridgeDTO::Orch90 => Occupant::Cartridge(CartridgeKind::Orch90),
-        CartridgeDTO::SoundSpeech => Occupant::Cartridge(CartridgeKind::SoundSpeech),
-        CartridgeDTO::CoCoMax => Occupant::Cartridge(CartridgeKind::CoCoMax),
-    }
-}
-
-fn slot_occupant(slot: &SlotDTO) -> Occupant {
-    match slot {
-        SlotDTO::Empty => Occupant::Empty,
-        SlotDTO::FD502 { .. } => Occupant::FD502,
-        SlotDTO::ROMPak { .. } | SlotDTO::BankedROMPak { .. } => Occupant::ROMPak,
-        SlotDTO::GamesMaster { .. } => Occupant::Cartridge(CartridgeKind::GamesMaster),
-        SlotDTO::RTC => Occupant::Cartridge(CartridgeKind::RTC),
-        SlotDTO::RS232 { .. } => Occupant::Cartridge(CartridgeKind::RS232),
-        SlotDTO::Orch90 => Occupant::Cartridge(CartridgeKind::Orch90),
-        SlotDTO::SoundSpeech => Occupant::Cartridge(CartridgeKind::SoundSpeech),
-        SlotDTO::CoCoMax => Occupant::Cartridge(CartridgeKind::CoCoMax),
     }
 }
 

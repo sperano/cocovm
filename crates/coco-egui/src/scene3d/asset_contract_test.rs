@@ -231,6 +231,22 @@ fn an_fd502_needs_its_edge_and_its_controller_assembly() {
 }
 
 #[test]
+fn a_joystick_needs_its_stick_and_fire_button() {
+    use crate::scene3d::joystick::{FIRE_BUTTON_NODE, STICK_NODE};
+    let bare = check_nodes(Some(Asset::DeluxeJoystick), &[]);
+    let expected = [
+        Breach::MissingNode(STICK_NODE),
+        Breach::MissingNode(FIRE_BUTTON_NODE),
+    ];
+    assert_eq!(bare, expected);
+    let whole = [
+        (STICK_NODE.to_string(), Value::Null),
+        (FIRE_BUTTON_NODE.to_string(), Value::Null),
+    ];
+    assert_eq!(check_nodes(Some(Asset::DeluxeJoystick), &whole), []);
+}
+
+#[test]
 fn a_rom_pak_needs_its_edge() {
     let bare = check_nodes(Some(Asset::PredatorCartridge), &[]);
     assert_eq!(bare, [Breach::MissingPort(CARTRIDGE_EDGE_PORT)]);
@@ -335,13 +351,14 @@ fn bundle_directories_map_back_to_their_assets() {
         ("tandy-fd502", Asset::FD502),
         ("tandy-multipak", Asset::MultiPak),
         ("radioshack-ccr81", Asset::CCR81),
+        ("tandy-deluxe-joystick", Asset::DeluxeJoystick),
         ("predator-cartridge", Asset::PredatorCartridge),
     ];
     assert_eq!(dirs.map(|(_, asset)| asset), ASSETS);
     for (dir, asset) in dirs {
         assert_eq!(asset_for_dir(dir), Some(asset), "{dir}");
     }
-    assert_eq!(asset_for_dir("tandy-deluxe-joystick"), None);
+    assert_eq!(asset_for_dir("tandy-cm8-mk2"), None);
 }
 
 /// Every `<root>/<dir>/*.glb`, sorted, with the asset its directory holds.
@@ -384,7 +401,7 @@ fn installed_glbs_are_listed_per_asset_directory() {
     };
     write("tandy-cm8/tandy_cm8.glb");
     write("tandy-cm8/preview.png");
-    write("tandy-deluxe-joystick/STICK.GLB");
+    write("unknown-device/STICK.GLB");
     write("NOTICE.glb");
     let found = installed_glbs(root.path());
     let expected = [
@@ -392,7 +409,7 @@ fn installed_glbs_are_listed_per_asset_directory() {
             Some(Asset::CM8),
             root.path().join("tandy-cm8/tandy_cm8.glb"),
         ),
-        (None, root.path().join("tandy-deluxe-joystick/STICK.GLB")),
+        (None, root.path().join("unknown-device/STICK.GLB")),
     ];
     assert_eq!(found, expected);
 }
