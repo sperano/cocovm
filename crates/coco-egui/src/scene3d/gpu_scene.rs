@@ -16,6 +16,7 @@ use std::sync::Arc;
 use glam::Vec3;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 
+use super::cable_scene::CableScene;
 use super::camera::Camera;
 use super::cartridge::Pose;
 use super::cartridge_nodes::CartridgeNodes;
@@ -93,8 +94,10 @@ pub struct GpuScene {
 }
 
 impl GpuScene {
-    /// Lays out `loaded` (one model per device of `spec`, in its order)
-    /// and uploads it. The models' images must still hold their pixels.
+    /// Lays out `loaded` (one model per device of `spec`, in its order),
+    /// routes the cables between them (`cable_scene.rs`, uploaded as one
+    /// more model after the devices') and uploads it. The models' images
+    /// must still hold their pixels.
     pub fn upload(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -102,9 +105,13 @@ impl GpuScene {
         spec: &SceneSpec,
         loaded: &[LoadedModel],
     ) -> Result<Self, LayoutError> {
-        let models: Vec<&Model> = loaded.iter().map(|loaded| &loaded.model).collect();
-        let placed = layout::place(spec, &models)?;
-        let draw_nodes = layout::draw_nodes(&models, &placed);
+        let mut models: Vec<&Model> = loaded.iter().map(|loaded| &loaded.model).collect();
+        let mut placed = layout::place(spec, &models)?;
+        let cables = CableScene::build(spec, &models, &placed);
+        models.push(&cables.model);
+        placed.push(layout::Placed::WORLD);
+        let mut draw_nodes = layout::draw_nodes(&models, &placed);
+        draw_nodes.retain(|draw| !cables.replaces(&models, draw));
         let stride = node_stride(device);
         let mut node_bytes = Vec::new();
         let mut draws = Vec::new();
@@ -126,9 +133,9 @@ impl GpuScene {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let gpu_models: Vec<GpuModel> = loaded
+        let gpu_models: Vec<GpuModel> = models
             .iter()
-            .map(|loaded| GpuModel::upload(device, queue, &loaded.model))
+            .map(|model| GpuModel::upload(device, queue, model))
             .collect();
         let screen_bounds = layout::node_bounds(&models, &draw_nodes, SCREEN_NODE);
         let glow_quad = screen_bounds.map(|glass| glow_quad(&models, &draw_nodes, glass));
