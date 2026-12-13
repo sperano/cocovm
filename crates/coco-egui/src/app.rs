@@ -6,7 +6,10 @@
 use crate::*;
 
 mod control;
+mod debug_control;
 pub(crate) use control::{PAUSED_ERROR, RemoteHold, RemoteStick};
+#[cfg(test)]
+pub(crate) use debug_control::RUNNING_ERROR;
 pub(crate) mod fast_forward;
 mod frame;
 #[cfg(test)]

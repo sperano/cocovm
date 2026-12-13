@@ -103,6 +103,13 @@ fn screen_text_without_a_cursor_says_so() {
 
 #[test]
 fn every_listed_tool_round_trips_through_the_mock() {
+    let registers = crate::control::CpuRegisters::capture(&mc6809::MC6809::new());
+    let nop = crate::control::DisasmLine {
+        addr: 0,
+        bytes: vec![0x12],
+        mnemonic: "NOP".into(),
+        operand: String::new(),
+    };
     let cases: Vec<(&str, Value, Vec<Reply>)> = vec![
         ("list_vms", json!({}), vec![Reply::Vms(vec![])]),
         ("start_vm", json!({"vm": "coco3"}), vec![Reply::Done]),
@@ -198,6 +205,30 @@ fn every_listed_tool_round_trips_through_the_mock() {
             "load_state",
             json!({"path": "/tmp/state.ccstate"}),
             vec![Reply::Done],
+        ),
+        (
+            "get_registers",
+            json!({}),
+            vec![Reply::Registers(registers)],
+        ),
+        (
+            "set_registers",
+            json!({"pc": 0x4000}),
+            vec![Reply::Registers(registers)],
+        ),
+        (
+            "step",
+            json!({}),
+            vec![Reply::Stepped(crate::control::StepOutcome {
+                executed: 1,
+                registers,
+                next: nop.clone(),
+            })],
+        ),
+        (
+            "disassemble",
+            json!({}),
+            vec![Reply::Disassembly(vec![nop])],
         ),
     ];
     assert_eq!(

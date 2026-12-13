@@ -160,8 +160,9 @@ claude mcp add --transport http cocovm http://127.0.0.1:6809/mcp
 The server provides tools to list, start, stop, and suspend virtual machines,
 read text or a PNG from the display, type text, enter a BASIC listing, press
 keys, move joysticks, manage media, reset or pause a machine, wait for video
-fields or matching screen text, and read or write memory. The VM list includes
-each machine's model, RAM size, CPU, cartridge, and mounted media.
+fields or matching screen text, read or write memory, and debug the CPU. The VM
+list includes each machine's model, RAM size, CPU, cartridge, and mounted
+media.
 
 The media tools insert and eject floppies, cassette tapes, virtual hard disks
 (VHDs), and DriveWire disks, and rewind the tape. They also swap the cartridge
@@ -178,6 +179,16 @@ by default. With `physical` set, they address installed RAM directly, from
 offset 0 to the end of RAM. `peek` returns a hex dump with an ASCII column. Call
 `tools/list` through an MCP client for the complete schemas.
 
+The debugger tools work on the MC6809. `get_registers` reads the registers,
+with CC also broken out as the E, F, H, I, N, Z, V, and C flags.
+`disassemble` lists instructions from an address, or from the program counter,
+through the current memory map. Both work while the VM runs. `set_registers`
+writes registers or single flags, and `step` executes a number of instructions
+and returns the registers and the next instruction. These two change the CPU,
+so they're refused while the VM runs: pause it first with `set_running`. They
+don't pause the VM for you, so a VM never stays paused unless you ask. `step`
+ignores breakpoints.
+
 The `wait` and `wait_for_text` tools run at real-time speed by default, so a
 3,600-field wait takes a minute. Set `fast_forward` to `true` to run the VM as
 fast as the host allows until the call returns. Audio is dropped during a
@@ -192,8 +203,8 @@ must exist on the CoCo keyboard. Typing takes about 0.1 seconds per character,
 so a long listing can take several minutes.
 
 Clients that negotiate MCP protocol version 2025-06-18 also receive structured
-results: `list_vms`, `screen_text`, `enter_basic`, `wait_for_text`, and `peek`
-declare an output schema and return JSON alongside their text. Clients on
+results: `list_vms`, `screen_text`, `enter_basic`, `wait_for_text`, `peek`,
+and the debugger tools declare an output schema and return JSON alongside their text. Clients on
 earlier protocol versions receive the text only.
 
 The server also publishes each VM's screen as MCP resources, so a client can

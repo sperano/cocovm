@@ -10,6 +10,7 @@ use super::jsonrpc::{INVALID_PARAMS, RpcError};
 use super::protocol::{Action, ControlError, Reply, Request, ScreenSnapshot, Stick, TextMatcher};
 use super::tool_defs;
 
+mod debug;
 mod load_binary;
 mod media;
 mod memory;
@@ -112,6 +113,10 @@ fn dispatch(backend: &mut dyn Backend, params: Value) -> Result<Value, RpcError>
         "load_binary" => load_binary::dispatch(backend, args),
         "save_state" => state::dispatch_save(backend, args),
         "load_state" => state::dispatch_load(backend, args),
+        "get_registers" => debug::dispatch_get_registers(backend, args),
+        "set_registers" => debug::dispatch_set_registers(backend, args),
+        "step" => debug::dispatch_step(backend, args),
+        "disassemble" => debug::dispatch_disassemble(backend, args),
         other => Err(RpcError::new(
             INVALID_PARAMS,
             format!("unknown tool: {other}"),

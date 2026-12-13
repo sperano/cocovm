@@ -26,8 +26,9 @@ pub mod tool_defs;
 pub mod tools;
 
 pub use protocol::{
-    Action, CartridgeTarget, ControlError, Cpu, MemAddr, PrinterOutput, Reply, Request, Response,
-    ScreenSnapshot, StateTarget, Stick, TextMatcher, VmInfo, VmMedia, VmStatus,
+    Action, CartridgeTarget, ControlError, Cpu, CpuRegisters, DisasmLine, MemAddr, PrinterOutput,
+    RegisterWrites, Reply, Request, Response, ScreenSnapshot, StateTarget, StepOutcome, Stick,
+    TextMatcher, VmInfo, VmMedia, VmStatus,
 };
 pub use server::ControlServer;
 
@@ -55,6 +56,12 @@ pub const MAX_POKE_LEN: usize = 4096;
 /// byte of the largest RAM option. The app rejects any offset past the
 /// target machine's own installed RAM.
 pub const MAX_PHYSICAL_ADDR: u32 = (coco_core::config::MemorySize::K2048.bytes() - 1) as u32;
+/// Most CPU units a single `step` may execute.
+pub const MAX_STEP_COUNT: u32 = 10_000;
+/// Instructions a `disassemble` lists when the call gives no count.
+pub const DEFAULT_DISASSEMBLE_COUNT: u16 = 16;
+/// Most instructions a single `disassemble` may list.
+pub const MAX_DISASSEMBLE_COUNT: u16 = 256;
 /// Most characters a single `type_text` may queue — about a minute of typing
 /// at the nominal tap pace, so the deferred reply stays bounded.
 pub const MAX_TYPE_TEXT_CHARS: usize = 600;

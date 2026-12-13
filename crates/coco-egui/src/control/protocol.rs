@@ -12,6 +12,9 @@ use serde::Deserialize;
 use crate::UI_DRIVES;
 use crate::machine_def::{CartridgeDTO, SlotDTO};
 
+mod debug;
+pub use debug::{CC_FLAGS, CpuRegisters, DisasmLine, RegisterWrites, StepOutcome, state_id};
+
 /// A literal or compiled regex used by `wait_for_text`.
 #[derive(Clone, Debug)]
 pub enum TextMatcher {
@@ -201,6 +204,22 @@ pub enum Action {
     LoadState {
         target: StateTarget,
     },
+    /// The CPU registers, live or paused.
+    GetRegisters,
+    /// Write CPU registers; refused while the VM runs.
+    SetRegisters {
+        writes: RegisterWrites,
+    },
+    /// Execute `count` CPU units on a paused VM.
+    Step {
+        count: u32,
+    },
+    /// Disassemble `count` instructions from `addr`, or from the PC when
+    /// `None`, through the logical memory map.
+    Disassemble {
+        addr: Option<u16>,
+        count: u16,
+    },
 }
 
 /// What an [`Action::InsertCartridge`] installs, in a machine definition's
@@ -311,6 +330,9 @@ pub enum Reply {
     },
     Printer(PrinterOutput),
     Bytes(Vec<u8>),
+    Registers(CpuRegisters),
+    Stepped(StepOutcome),
+    Disassembly(Vec<DisasmLine>),
 }
 
 /// Text captured from bytes delivered to a VM's printer port.

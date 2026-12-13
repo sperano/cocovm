@@ -34,6 +34,10 @@ const EXPECTED_NAMES: &[&str] = &[
     "load_binary",
     "save_state",
     "load_state",
+    "get_registers",
+    "set_registers",
+    "step",
+    "disassemble",
 ];
 
 #[test]
@@ -151,6 +155,10 @@ fn annotations_classify_read_only_and_mutating_tools() {
         ("load_binary", false, true, false),
         ("save_state", false, true, false),
         ("load_state", false, true, false),
+        ("get_registers", true, false, true),
+        ("set_registers", false, true, true),
+        ("step", false, true, false),
+        ("disassemble", true, false, true),
     ];
     for (name, read_only, destructive, idempotent) in expected {
         let annotations = &defs
@@ -187,7 +195,11 @@ fn only_tools_with_structured_results_declare_an_output_schema() {
             "read_printer",
             "enter_basic",
             "wait_for_text",
-            "peek"
+            "peek",
+            "get_registers",
+            "set_registers",
+            "step",
+            "disassemble"
         ]
     );
     for def in defs.iter().filter(|d| d.get("outputSchema").is_some()) {
