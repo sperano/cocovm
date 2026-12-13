@@ -96,6 +96,32 @@ fn get_registers_reports_text_and_every_register_with_flags() {
 }
 
 #[test]
+fn get_registers_reports_h_n_v_and_c_each_on_its_own_bit() {
+    for (cc, flag, letters) in [
+        (mc6809::cc::HALF_CARRY, "h", "..H....."),
+        (mc6809::cc::NEGATIVE, "n", "....N..."),
+        (mc6809::cc::OVERFLOW, "v", "......V."),
+        (mc6809::cc::CARRY, "c", ".......C"),
+    ] {
+        let regs = CpuRegisters {
+            cc,
+            ..sample_registers()
+        };
+        let mut mock = MockBackend::new(vec![Ok(Reply::Registers(regs))]);
+        let result = call_tool(&mut mock, "get_registers", json!({}));
+        let flags = result["structuredContent"]["flags"].as_object().unwrap();
+        for (name, set) in flags {
+            assert_eq!(set, &json!(name == flag), "cc={cc:02X} flag {name}");
+        }
+        assert!(
+            text(&result).contains(&format!("CC={cc:02X} ({letters})")),
+            "{}",
+            text(&result)
+        );
+    }
+}
+
+#[test]
 fn set_registers_splits_d_into_a_and_b() {
     assert_eq!(
         set_registers_action(json!({"d": 0xABCD, "pc": 0x4000, "s": 0x7F00})),
@@ -120,6 +146,22 @@ fn set_registers_turns_flags_into_set_and_clear_masks_after_cc() {
                 cc: Some(0x50),
                 cc_set: mc6809::cc::ZERO | mc6809::cc::CARRY,
                 cc_clear: mc6809::cc::IRQ_MASK,
+                ..RegisterWrites::default()
+            }
+        }
+    );
+}
+
+#[test]
+fn set_registers_maps_e_f_h_n_and_v_to_their_cc_bits() {
+    assert_eq!(
+        set_registers_action(
+            json!({"flags": {"e": true, "f": false, "h": true, "n": false, "v": true}})
+        ),
+        Action::SetRegisters {
+            writes: RegisterWrites {
+                cc_set: mc6809::cc::ENTIRE | mc6809::cc::HALF_CARRY | mc6809::cc::OVERFLOW,
+                cc_clear: mc6809::cc::FIRQ_MASK | mc6809::cc::NEGATIVE,
                 ..RegisterWrites::default()
             }
         }
@@ -307,5 +349,48 @@ fn debugger_tools_report_an_unexpected_reply() {
         let result = call_tool(&mut mock, name, arguments);
         assert_eq!(result["isError"], json!(true), "{name}");
         assert_eq!(text(&result), UNEXPECTED_REPLY, "{name}");
+    }
+}
+
+#[test]
+fn debugger_tools_route_the_call_to_the_named_vm() {
+    let stepped = StepOutcome {
+        executed: 1,
+        registers: sample_registers(),
+        next: sample_line(),
+    };
+    for (name, arguments, reply) in [
+        (
+            "set_registers",
+            json!({"vm": "coco", "a": 1}),
+            Reply::Registers(sample_registers()),
+        ),
+        ("step", json!({"vm": "coco"}), Reply::Stepped(stepped)),
+        (
+            "disassemble",
+            json!({"vm": "coco"}),
+            Reply::Disassembly(vec![sample_line()]),
+        ),
+    ] {
+        let mut mock = MockBackend::new(vec![Ok(reply)]);
+        call_tool(&mut mock, name, arguments);
+        assert_eq!(mock.calls[0].vm.as_deref(), Some("coco"), "{name}");
+    }
+}
+
+#[test]
+fn get_registers_step_and_disassemble_reject_unknown_arguments() {
+    for (name, arguments, needle) in [
+        ("get_registers", json!({"cpu": "MC6809"}), "unknown field `cpu`"),
+        ("step", json!({"cnt": 1000}), "unknown field `cnt`"),
+        ("disassemble", json!({"address": 0xA000}), "unknown field `address`"),
+    ] {
+        let err = call_err(name, arguments);
+        assert_eq!(err.code, INVALID_PARAMS, "{name}");
+        assert!(
+            err.message.starts_with("invalid arguments: ") && err.message.contains(needle),
+            "{name}: {}",
+            err.message
+        );
     }
 }

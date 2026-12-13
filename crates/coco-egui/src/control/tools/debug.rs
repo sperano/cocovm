@@ -105,6 +105,7 @@ fn line_json(line: &DisasmLine) -> Value {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct VmOnly {
     #[serde(default)]
     vm: Option<String>,
@@ -235,6 +236,7 @@ pub(super) fn dispatch_set_registers(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct StepArgs {
     #[serde(default)]
     vm: Option<String>,
@@ -282,6 +284,7 @@ fn step_result(requested: u32, outcome: &StepOutcome) -> Value {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct DisassembleArgs {
     #[serde(default)]
     vm: Option<String>,

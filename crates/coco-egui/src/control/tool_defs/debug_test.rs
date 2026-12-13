@@ -63,3 +63,14 @@ fn step_and_disassemble_bound_their_counts() {
     assert_eq!(disassemble["maximum"], json!(MAX_DISASSEMBLE_COUNT));
     assert_eq!(disassemble["default"], json!(DEFAULT_DISASSEMBLE_COUNT));
 }
+
+#[test]
+fn every_debugger_tool_input_schema_rejects_unknown_properties() {
+    for name in ["get_registers", "set_registers", "step", "disassemble"] {
+        assert_eq!(
+            definition(name)["inputSchema"]["additionalProperties"],
+            json!(false),
+            "{name}"
+        );
+    }
+}

@@ -82,6 +82,14 @@ fn registers_schema() -> Value {
     )
 }
 
+/// An input schema that rejects properties it does not name, as the
+/// handlers' argument parsing does.
+fn closed_input_schema(properties: Value) -> Value {
+    let mut schema = object_schema(properties, &[]);
+    schema["additionalProperties"] = json!(false);
+    schema
+}
+
 fn line_schema() -> Value {
     object_schema(
         json!({
@@ -103,7 +111,7 @@ pub(super) fn get_registers(include_annotations: bool) -> Value {
         "Read the MC6809 registers: PC, A, B, D, X, Y, U, S, DP and CC (also broken out \
          as the E F H I N Z V C flags), whether the CPU is halted by SYNC or CWAI, and the \
          cycle count. Works while the VM runs, as a snapshot between video fields.",
-        object_schema(json!({"vm": vm_property()}), &[]),
+        closed_input_schema(json!({"vm": vm_property()})),
         registers_schema(),
         READ_ONLY,
         include_annotations,
@@ -117,8 +125,7 @@ pub(super) fn set_registers(include_annotations: bool) -> Value {
         "Set (true) or clear (false) single CC flags, applied after `cc`; \
          flags left out keep their value."
     );
-    let mut input = object_schema(
-        json!({
+    let input = closed_input_schema(json!({
             "vm": vm_property(),
             "pc": word_schema(),
             "a": byte_schema(),
@@ -134,10 +141,7 @@ pub(super) fn set_registers(include_annotations: bool) -> Value {
             "dp": byte_schema(),
             "cc": byte_schema(),
             "flags": flags
-        }),
-        &[],
-    );
-    input["additionalProperties"] = json!(false);
+    }));
     tool_with_output(
         "set_registers",
         format!(
@@ -159,18 +163,15 @@ pub(super) fn step(include_annotations: bool) -> Value {
              and the next instruction. While the CPU is halted by SYNC or CWAI, each step \
              is one idle cycle that waits for an interrupt. {PAUSE_FIRST}"
         ),
-        object_schema(
-            json!({
-                "vm": vm_property(),
-                "count": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": MAX_STEP_COUNT,
-                    "default": 1
-                }
-            }),
-            &[],
-        ),
+        closed_input_schema(json!({
+            "vm": vm_property(),
+            "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": MAX_STEP_COUNT,
+                "default": 1
+            }
+        })),
         object_schema(
             json!({
                 "executed": {
@@ -196,25 +197,22 @@ pub(super) fn disassemble(include_annotations: bool) -> Value {
         "Disassemble MC6809 instructions from memory as the CPU sees it now, through the \
          current memory map, without side effects. Bytes that aren't code disassemble \
          anyway; illegal opcodes show as \"???\". Works while the VM runs.",
-        object_schema(
-            json!({
-                "vm": vm_property(),
-                "addr": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": u16::MAX,
-                    "description": "Start address; defaults to the PC."
-                },
-                "count": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": MAX_DISASSEMBLE_COUNT,
-                    "default": DEFAULT_DISASSEMBLE_COUNT,
-                    "description": "Instructions to list; the listing wraps past $FFFF."
-                }
-            }),
-            &[],
-        ),
+        closed_input_schema(json!({
+            "vm": vm_property(),
+            "addr": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": u16::MAX,
+                "description": "Start address; defaults to the PC."
+            },
+            "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": MAX_DISASSEMBLE_COUNT,
+                "default": DEFAULT_DISASSEMBLE_COUNT,
+                "description": "Instructions to list; the listing wraps past $FFFF."
+            }
+        })),
         object_schema(
             json!({
                 "lines": {

@@ -1,3 +1,5 @@
+use coco_core::cart::Cartridge;
+use coco_core::fdc::{DiskCart, dskreg};
 use mc6809::{State, cc};
 
 use super::*;
@@ -35,6 +37,19 @@ fn paused_at_program() -> CocoApp {
     app.machine.cpu.cc = MASKED;
     app.machine.cpu.state = State::Running;
     app
+}
+
+/// A disk controller holding HALT* until a command raises DRQ, which none
+/// will: halt-enable set in DSKREG, then DRQ cleared by a data-register read.
+fn halting_disk_cart() -> DiskCart {
+    const BLANK_ROM: [u8; 1] = [0];
+    const DSKREG: u16 = 0xFF40;
+    const WD1773_DATA: u16 = 0xFF4B;
+    let mut cart = DiskCart::new(Box::new(BLANK_ROM));
+    cart.write(DSKREG, dskreg::HALT_ENABLE);
+    cart.read(WD1773_DATA);
+    assert!(cart.halt_asserted());
+    cart
 }
 
 fn line(addr: u16, bytes: &[u8], mnemonic: &str, operand: &str) -> DisasmLine {
@@ -150,7 +165,17 @@ fn step_cpu_on_a_syncing_cpu_burns_idle_cycles_without_moving_pc() {
 }
 
 #[test]
-fn disassemble_at_lists_from_an_address_through_the_logical_map() {
+fn step_cpu_gives_up_after_the_halt_cycle_cap_with_nothing_executed() {
+    let mut app = paused_at_program();
+    app.machine.insert_cartridge(halting_disk_cart());
+    let outcome = app.step_cpu(1).unwrap();
+    assert_eq!(outcome.executed, 0);
+    assert_eq!(outcome.registers.pc, CODE);
+    assert_eq!(outcome.next, line(CODE, &[0x86, 0x12], "LDA", "#$12"));
+}
+
+#[test]
+fn disassemble_at_lists_from_an_address() {
     let app = paused_at_program();
     assert_eq!(
         app.disassemble_at(Some(CODE), 3),
