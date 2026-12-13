@@ -22,7 +22,7 @@ fn off_entry(slug: &str) -> MachineEntry {
     MachineEntry::new(slug.to_string(), def)
 }
 
-fn running_entry(slug: &str) -> MachineEntry {
+pub(super) fn running_entry(slug: &str) -> MachineEntry {
     let rom_path = crate::installed_roms_dir().join(crate::rom_load::COCO3_ROM_FILE);
     let rom = std::fs::read(&rom_path)
         .expect("installed coco3.rom is required (first-run asset download)")
@@ -39,7 +39,7 @@ fn running_entry(slug: &str) -> MachineEntry {
     entry
 }
 
-fn manager(entries: Vec<MachineEntry>) -> ManagerApp {
+pub(super) fn manager(entries: Vec<MachineEntry>) -> ManagerApp {
     ManagerApp::new(None, None, None, entries, None)
 }
 
@@ -183,7 +183,11 @@ fn deferred_capacity_is_reserved_before_vm_mutation() {
 
 /// Dispatch `action` on `vm` through `dispatch_control` and return the
 /// receiver its reply lands on.
-fn dispatch(manager: &mut ManagerApp, vm: &str, action: Action) -> mpsc::Receiver<Response> {
+pub(super) fn dispatch(
+    manager: &mut ManagerApp,
+    vm: &str,
+    action: Action,
+) -> mpsc::Receiver<Response> {
     let (tx, rx) = mpsc::channel();
     let request = Request {
         vm: Some(vm.to_string()),

@@ -13,6 +13,7 @@ use super::{
     MAX_TYPE_TEXT_CHARS, MAX_WAIT_FIELDS, MAX_WAIT_PATTERN_CHARS,
 };
 
+mod debug;
 mod load_binary;
 mod media;
 mod printer;
@@ -507,6 +508,10 @@ pub fn definitions(include_annotations: bool) -> Vec<Value> {
         load_binary::definition(include_annotations),
         state::save_state(include_annotations),
         state::load_state(include_annotations),
+        debug::get_registers(include_annotations),
+        debug::set_registers(include_annotations),
+        debug::step(include_annotations),
+        debug::disassemble(include_annotations),
     ]
 }
 

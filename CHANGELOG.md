@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- MCP debugger tools: `get_registers`, `set_registers`, `step`, and
+  `disassemble`. Reading registers and disassembling work while the VM runs;
+  writing registers and stepping need the VM paused first.
+
 ## [0.9.0] - 2026-10-24
 
 ### Added

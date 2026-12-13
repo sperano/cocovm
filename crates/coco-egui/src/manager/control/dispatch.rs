@@ -189,6 +189,32 @@ impl ManagerApp {
             Action::LoadState { target } => {
                 reply.reply(response(self.load_state_action(&vm, target)));
             }
+            Action::GetRegisters => {
+                let result = self
+                    .resolve_alive(&vm)
+                    .map(|idx| Reply::Registers(self.vm_ref(idx).cpu_registers()));
+                reply.reply(response(result));
+            }
+            Action::SetRegisters { writes } => {
+                let result = self.resolve_vm(&vm, true).and_then(|idx| {
+                    self.vm_mut(idx)
+                        .set_cpu_registers(&writes)
+                        .map(Reply::Registers)
+                });
+                reply.reply(response(result));
+            }
+            Action::Step { count } => {
+                let result = self
+                    .resolve_vm(&vm, true)
+                    .and_then(|idx| self.vm_mut(idx).step_cpu(count).map(Reply::Stepped));
+                reply.reply(response(result));
+            }
+            Action::Disassemble { addr, count } => {
+                let result = self
+                    .resolve_alive(&vm)
+                    .map(|idx| Reply::Disassembly(self.vm_ref(idx).disassemble_at(addr, count)));
+                reply.reply(response(result));
+            }
         }
     }
 
@@ -360,3 +386,7 @@ fn text_timeout(screen: ScreenSnapshot) -> ControlError {
 #[cfg(test)]
 #[path = "dispatch_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "dispatch_debug_test.rs"]
+mod debug_tests;
