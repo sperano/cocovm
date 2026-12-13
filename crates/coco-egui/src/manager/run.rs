@@ -107,6 +107,7 @@ pub fn run(
         crate::APP_ID,
         options,
         Box::new(move |creation| {
+            crate::ui_zoom::keep_ui_scale(&creation.egui_ctx);
             crate::banner(&crate::StartupInfo {
                 roms: crate::rom_count(),
                 cartridges: crate::cartridge_count(),

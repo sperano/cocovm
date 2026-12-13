@@ -107,6 +107,33 @@ fn the_zoom_stops_at_its_limits() {
 }
 
 #[test]
+fn magnifying_divides_the_distance_by_the_ratio() {
+    let mut controls = OrbitControls::default();
+    controls.magnify(1.25);
+    assert!((controls.orbit().zoom - 0.8).abs() < TOLERANCE);
+    controls.magnify(0.5);
+    assert!((controls.orbit().zoom - 1.6).abs() < TOLERANCE);
+}
+
+#[test]
+fn magnifying_stops_at_the_zoom_limits() {
+    let mut controls = OrbitControls::default();
+    controls.magnify(100.0);
+    assert_eq!(controls.orbit().zoom, MIN_ZOOM);
+    controls.magnify(0.01);
+    assert_eq!(controls.orbit().zoom, MAX_ZOOM);
+}
+
+#[test]
+fn a_ratio_that_is_not_positive_and_finite_is_ignored() {
+    let mut controls = OrbitControls::default();
+    for ratio in [0.0, -2.0, f32::NAN, f32::INFINITY] {
+        controls.magnify(ratio);
+        assert_eq!(controls.orbit(), Orbit::default(), "{ratio}");
+    }
+}
+
+#[test]
 fn double_clicking_the_glass_heads_for_it() {
     let mut controls = OrbitControls::default();
     controls.double_click(glass_center(controls.orbit()), &geometry(), ASPECT);
@@ -220,11 +247,12 @@ fn without_a_glass_a_dollied_orbit_stays_on_the_framing() {
 }
 
 #[test]
-fn at_the_glass_dragging_and_scrolling_do_nothing() {
+fn at_the_glass_dragging_scrolling_and_magnifying_do_nothing() {
     let mut controls = at_screen();
     let before = controls.orbit();
     controls.drag(Vec2::new(40.0, 40.0));
     controls.scroll(200.0);
+    controls.magnify(2.0);
     assert_eq!(controls.orbit(), before);
 }
 

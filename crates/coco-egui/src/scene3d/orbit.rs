@@ -1,6 +1,7 @@
 //! The orbit camera's controls. Dragging turns the camera around the
 //! scene's framing ([`Camera::framing`]) with its pitch clamped, scrolling
-//! zooms in and out by a constant ratio per point, clamped too, and
+//! zooms in and out by a constant ratio per point and pinching (or
+//! Ctrl/Cmd+scroll) by the gesture's ratio, both clamped too, and
 //! double-clicking the display glass dollies to [`Camera::facing`] it; a
 //! second double-click goes back. The UI keeps an [`OrbitControls`] and
 //! hands its [`Orbit`] to the renderer each frame, which makes the camera
@@ -131,6 +132,18 @@ impl OrbitControls {
             return;
         }
         let zoom = self.orbit.zoom * (-points * ZOOM_PER_POINT).exp();
+        self.orbit.zoom = zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+    }
+
+    /// Zooms by a pinch or Ctrl/Cmd+scroll's `ratio` (egui's
+    /// `zoom_delta`): above 1 (spreading) moves in by that ratio, below 1
+    /// moves out. Ignored at the glass, and when `ratio` is not a positive
+    /// finite number.
+    pub fn magnify(&mut self, ratio: f32) {
+        if self.toward_screen || !(ratio.is_finite() && ratio > 0.0) {
+            return;
+        }
+        let zoom = self.orbit.zoom / ratio;
         self.orbit.zoom = zoom.clamp(MIN_ZOOM, MAX_ZOOM);
     }
 
