@@ -1,5 +1,7 @@
-use coco_core::cart::Cartridge;
-use coco_core::fdc::{DiskCart, dskreg};
+use std::cell::Cell;
+use std::rc::Rc;
+
+use coco_core::cart::{Cart, Cartridge};
 use mc6809::{State, cc};
 
 use super::*;
@@ -39,17 +41,50 @@ fn paused_at_program() -> CocoApp {
     app
 }
 
-/// A disk controller holding HALT* until a command raises DRQ, which none
-/// will: halt-enable set in DSKREG, then DRQ cleared by a data-register read.
-fn halting_disk_cart() -> DiskCart {
-    const BLANK_ROM: [u8; 1] = [0];
-    const DSKREG: u16 = 0xFF40;
-    const WD1773_DATA: u16 = 0xFF4B;
-    let mut cart = DiskCart::new(Box::new(BLANK_ROM));
-    cart.write(DSKREG, dskreg::HALT_ENABLE);
-    cart.read(WD1773_DATA);
-    assert!(cart.halt_asserted());
-    cart
+/// Cycles `LDA #imm` takes: the first instruction of [`PROGRAM`].
+const LDA_IMM_CYCLES: u64 = 2;
+/// HALT* cycles [`HaltingCart`] holds the bus for in the release test.
+const HALT_CYCLES_BEFORE_RELEASE: u32 = 50;
+/// The Step In HALT-cycle cap the tool documents, pinned independently of
+/// [`MAX_HALT_CYCLES_PER_STEP`].
+const EXPECTED_HALT_CYCLE_CAP: u32 = 2_000_000;
+
+/// Cartridge double holding HALT* for `halt_for` cycles, then releasing it,
+/// counting in `burned` the cycles it ticked through while holding it.
+struct HaltingCart {
+    halt_for: u32,
+    burned: Rc<Cell<u32>>,
+}
+
+impl HaltingCart {
+    /// Inserts the cart into `app`, returning its burned-cycle counter.
+    fn insert(app: &mut CocoApp, halt_for: u32) -> Rc<Cell<u32>> {
+        let burned = Rc::new(Cell::new(0));
+        let cart = Self {
+            halt_for,
+            burned: Rc::clone(&burned),
+        };
+        app.machine.insert_cartridge(Cart::Custom(Box::new(cart)));
+        burned
+    }
+}
+
+impl Cartridge for HaltingCart {
+    fn read(&mut self, _addr: u16) -> u8 {
+        0xFF
+    }
+
+    fn write(&mut self, _addr: u16, _val: u8) {}
+
+    fn tick(&mut self, cycles: u32) {
+        if self.halt_asserted() {
+            self.burned.set(self.burned.get() + cycles);
+        }
+    }
+
+    fn halt_asserted(&self) -> bool {
+        self.burned.get() < self.halt_for
+    }
 }
 
 fn line(addr: u16, bytes: &[u8], mnemonic: &str, operand: &str) -> DisasmLine {
@@ -165,10 +200,24 @@ fn step_cpu_on_a_syncing_cpu_burns_idle_cycles_without_moving_pc() {
 }
 
 #[test]
+fn step_cpu_skips_halt_cycles_then_executes_the_requested_count() {
+    let mut app = paused_at_program();
+    let burned = HaltingCart::insert(&mut app, HALT_CYCLES_BEFORE_RELEASE);
+    let cycles = app.machine.cpu.cycles;
+    let outcome = app.step_cpu(1).unwrap();
+    assert_eq!(burned.get(), HALT_CYCLES_BEFORE_RELEASE);
+    assert_eq!(outcome.executed, 1);
+    assert_eq!(outcome.registers.a, 0x12);
+    assert_eq!(outcome.registers.pc, CODE + 2);
+    assert_eq!(outcome.registers.cycles, cycles + LDA_IMM_CYCLES);
+}
+
+#[test]
 fn step_cpu_gives_up_after_the_halt_cycle_cap_with_nothing_executed() {
     let mut app = paused_at_program();
-    app.machine.insert_cartridge(halting_disk_cart());
+    let burned = HaltingCart::insert(&mut app, u32::MAX);
     let outcome = app.step_cpu(1).unwrap();
+    assert_eq!(burned.get(), EXPECTED_HALT_CYCLE_CAP);
     assert_eq!(outcome.executed, 0);
     assert_eq!(outcome.registers.pc, CODE);
     assert_eq!(outcome.next, line(CODE, &[0x86, 0x12], "LDA", "#$12"));

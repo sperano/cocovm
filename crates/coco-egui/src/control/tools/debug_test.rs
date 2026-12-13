@@ -381,9 +381,17 @@ fn debugger_tools_route_the_call_to_the_named_vm() {
 #[test]
 fn get_registers_step_and_disassemble_reject_unknown_arguments() {
     for (name, arguments, needle) in [
-        ("get_registers", json!({"cpu": "MC6809"}), "unknown field `cpu`"),
+        (
+            "get_registers",
+            json!({"cpu": "MC6809"}),
+            "unknown field `cpu`",
+        ),
         ("step", json!({"cnt": 1000}), "unknown field `cnt`"),
-        ("disassemble", json!({"address": 0xA000}), "unknown field `address`"),
+        (
+            "disassemble",
+            json!({"address": 0xA000}),
+            "unknown field `address`",
+        ),
     ] {
         let err = call_err(name, arguments);
         assert_eq!(err.code, INVALID_PARAMS, "{name}");
