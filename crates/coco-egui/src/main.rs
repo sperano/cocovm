@@ -61,6 +61,7 @@ mod scene3d;
 mod startup;
 mod status_icons;
 mod typeahead;
+mod ui_zoom;
 mod update;
 mod widgets;
 

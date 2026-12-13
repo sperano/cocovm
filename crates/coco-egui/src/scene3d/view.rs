@@ -251,8 +251,10 @@ impl View3D {
             self.controls.drag(glam::Vec2::new(delta.x, delta.y));
         }
         if response.hovered() {
-            self.controls
-                .scroll(ui.input(|input| input.smooth_scroll_delta.y));
+            let (points, ratio) =
+                ui.input(|input| (input.smooth_scroll_delta.y, input.zoom_delta()));
+            self.controls.scroll(points);
+            self.controls.magnify(ratio);
         }
         let rect = response.rect;
         if response.double_clicked()

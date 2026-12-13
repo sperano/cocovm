@@ -44,7 +44,8 @@ pub(super) struct Shown {
     pub cursor: egui::CursorIcon,
     /// Whether it asked for another frame right away.
     pub repaint: bool,
-    pixels_per_point: f32,
+    /// The UI's scale egui ended the frame at.
+    pub pixels_per_point: f32,
 }
 
 /// One frame of `view.show` in a 400×300 window on `ctx`, `screen` on

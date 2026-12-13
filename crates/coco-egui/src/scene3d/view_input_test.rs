@@ -10,7 +10,7 @@ use super::tests::{MACHINE, SETTLE_PASSES, Shown, coco3, no_models, open, show_m
 use super::{MachineDef, MachineState};
 use crate::scene3d::callback::GpuHost;
 use crate::scene3d::interact::Action;
-use crate::scene3d::orbit::{Orbit, RADIANS_PER_POINT, SceneGeometry, ZOOM_PER_POINT};
+use crate::scene3d::orbit::{MIN_ZOOM, Orbit, RADIANS_PER_POINT, SceneGeometry, ZOOM_PER_POINT};
 use crate::scene3d::pick::Part;
 use crate::scene3d::test_scene::{host, key_wall_geometry};
 
@@ -43,8 +43,11 @@ impl Pointer {
         let (host, _, _) = host();
         let view = open(def, Some(root), Some(&host));
         publish(&host, &view, geometry);
+        // As the app sets it up: the UI never zooms.
+        let ctx = egui::Context::default();
+        crate::ui_zoom::keep_ui_scale(&ctx);
         Pointer {
-            ctx: egui::Context::default(),
+            ctx,
             view,
             machine: MACHINE,
             time: 0.0,
@@ -174,6 +177,59 @@ fn scrolling_over_the_view_zooms() {
     let zoom = pointer.orbit().zoom;
     let expected = (-50.0 * ZOOM_PER_POINT).exp();
     assert!((zoom - expected).abs() < 1e-4, "{zoom} is not {expected}");
+}
+
+/// The UI's scale in [`Pointer`]'s frames: egui's default.
+const PIXELS_PER_POINT: f32 = 1.0;
+
+#[test]
+fn pinching_over_the_view_zooms_by_its_ratio_and_not_the_ui() {
+    let mut pointer = Pointer::new(all_glass());
+    pointer.moved(200.0, 150.0);
+    let shown = pointer.frame(vec![egui::Event::Zoom(1.25)]);
+    let zoom = pointer.orbit().zoom;
+    assert!((zoom - 0.8).abs() < 1e-5, "{zoom} is not 0.8");
+    assert_eq!(shown.pixels_per_point, PIXELS_PER_POINT);
+    pointer.frame(vec![egui::Event::Zoom(100.0)]);
+    assert_eq!(pointer.orbit().zoom, MIN_ZOOM);
+    let shown = pointer.frame(Vec::new());
+    assert_eq!(shown.pixels_per_point, PIXELS_PER_POINT);
+    assert_eq!(pointer.ctx.zoom_factor(), 1.0);
+}
+
+#[test]
+fn pinching_off_the_view_does_nothing() {
+    let mut pointer = Pointer::new(all_glass());
+    pointer.moved(200.0, 150.0);
+    pointer.frame(vec![egui::Event::PointerGone]);
+    pointer.frame(vec![egui::Event::Zoom(1.25)]);
+    assert_eq!(pointer.orbit(), Orbit::default());
+}
+
+#[test]
+fn ctrl_scrolling_over_the_view_zooms_the_camera_and_not_the_ui() {
+    let mut pointer = Pointer::new(all_glass());
+    pointer.moved(200.0, 150.0);
+    pointer.frame(vec![egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, 50.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::COMMAND,
+    }]);
+    let mut shown = Vec::new();
+    for _ in 0..SETTLE_PASSES * 10 {
+        shown.push(pointer.frame(Vec::new()).pixels_per_point);
+    }
+    // egui turns the whole step into a zoom ratio, none of it a scroll.
+    let speed = pointer
+        .ctx
+        .options(|options| options.input_options.scroll_zoom_speed);
+    let zoom = pointer.orbit().zoom;
+    let expected = (-50.0 * speed).exp();
+    assert!((zoom - expected).abs() < 1e-4, "{zoom} is not {expected}");
+    assert!(shown.iter().all(|&scale| scale == PIXELS_PER_POINT));
+    assert_eq!(pointer.ctx.zoom_factor(), 1.0);
 }
 
 #[test]
