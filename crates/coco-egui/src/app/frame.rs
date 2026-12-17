@@ -71,7 +71,8 @@ impl CocoApp {
     }
 
     /// Run `n` fields through the debugger, stopping (and clearing `running`)
-    /// on a breakpoint/watchpoint.
+    /// on a breakpoint/watchpoint or when an MCP `run_until_break` reaches
+    /// its limit.
     pub(crate) fn run_fields(&mut self, n: usize) {
         for _ in 0..n {
             let _perf = crate::perf::span(crate::perf::Stage::FieldExecution);
@@ -85,6 +86,10 @@ impl CocoApp {
             self.advance_remote_hold();
             if self.debugger.run_field(&mut self.machine) {
                 self.fields_run += 1;
+                if self.debugger.note_field() {
+                    self.running = false;
+                    break;
+                }
             } else {
                 self.running = false;
                 break;

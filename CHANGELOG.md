@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MCP debugger tools: `get_registers`, `set_registers`, `step`, and
   `disassemble`. Reading registers and disassembling work while the VM runs;
   writing registers and stepping need the VM paused first.
+- MCP breakpoint, watchpoint, and trace tools: `set_breakpoint`,
+  `clear_breakpoint`, `list_breakpoints`, `set_watchpoint`,
+  `clear_watchpoint`, `run_until_break`, `set_trace`, and `get_trace`. They
+  share breakpoints and watchpoints with the debugger window.
+  `run_until_break` resumes the VM and replies with why it stopped, the
+  registers, and the next instruction.
 
 ## [0.9.0] - 2026-10-24
 

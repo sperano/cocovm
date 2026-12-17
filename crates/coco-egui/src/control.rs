@@ -26,9 +26,10 @@ pub mod tool_defs;
 pub mod tools;
 
 pub use protocol::{
-    Action, CartridgeTarget, ControlError, Cpu, CpuRegisters, DisasmLine, MemAddr, PrinterOutput,
-    RegisterWrites, Reply, Request, Response, ScreenSnapshot, StateTarget, StepOutcome, Stick,
-    TextMatcher, VmInfo, VmMedia, VmStatus,
+    Action, AddrSpan, BreakOutcome, BreakpointInfo, CartridgeTarget, ControlError, Cpu,
+    CpuRegisters, DebugPoints, DisasmLine, MemAddr, PrinterOutput, RegisterWrites, Reply, Request,
+    Response, ScreenSnapshot, StateTarget, StepOutcome, Stick, StopCause, TextMatcher, TraceDump,
+    VmInfo, VmMedia, VmStatus, WatchAccess, WatchRange,
 };
 pub use server::ControlServer;
 
@@ -62,6 +63,21 @@ pub const MAX_STEP_COUNT: u32 = 10_000;
 pub const DEFAULT_DISASSEMBLE_COUNT: u16 = 16;
 /// Most instructions a single `disassemble` may list.
 pub const MAX_DISASSEMBLE_COUNT: u16 = 256;
+/// Most addresses one `set_watchpoint` or `clear_watchpoint` range covers.
+pub const MAX_WATCH_LEN: u16 = 4096;
+/// Fields a `run_until_break` runs when the call gives no limit: ten
+/// seconds of emulated time at 60 Hz.
+pub const DEFAULT_RUN_FIELDS: u32 = 600;
+/// Most fields one `run_until_break` runs: [`MAX_WAIT_FIELDS`], so its
+/// deferred reply fits [`CONTROL_REPLY_TIMEOUT`] as a `wait` does.
+pub const MAX_RUN_FIELDS: u32 = MAX_WAIT_FIELDS;
+/// Most CPU steps one `run_until_break` may be limited to: more than
+/// [`MAX_RUN_FIELDS`] fields execute even at the CoCo 3's double speed.
+pub const MAX_RUN_INSTRUCTIONS: u64 = 100_000_000;
+/// Trace entries a `get_trace` returns when the call gives no count.
+pub const DEFAULT_TRACE_COUNT: u16 = 64;
+/// Most entries one `get_trace` returns: the whole trace ring.
+pub const MAX_TRACE_COUNT: u16 = coco_core::debug::DEFAULT_TRACE_CAP as u16;
 /// Most characters a single `type_text` may queue — about a minute of typing
 /// at the nominal tap pace, so the deferred reply stays bounded.
 pub const MAX_TYPE_TEXT_CHARS: usize = 600;

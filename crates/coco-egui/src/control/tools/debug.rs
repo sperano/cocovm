@@ -31,7 +31,7 @@ fn flag_letters(cc: u8) -> String {
         .collect()
 }
 
-fn format_registers(regs: &CpuRegisters) -> String {
+pub(super) fn format_registers(regs: &CpuRegisters) -> String {
     format!(
         "{}: PC={:04X} A={:02X} B={:02X} D={:04X} X={:04X} Y={:04X} U={:04X} S={:04X} \
          DP={:02X} CC={:02X} ({})\nstate: {}, cycles: {}",
@@ -52,7 +52,7 @@ fn format_registers(regs: &CpuRegisters) -> String {
     )
 }
 
-fn registers_json(regs: &CpuRegisters) -> Value {
+pub(super) fn registers_json(regs: &CpuRegisters) -> Value {
     let flags: Map<String, Value> = CC_FLAGS
         .iter()
         .map(|&(letter, bit)| {
@@ -81,7 +81,7 @@ fn registers_json(regs: &CpuRegisters) -> Value {
 }
 
 /// One listing line: address, bytes, mnemonic, operand.
-fn format_line(line: &DisasmLine) -> String {
+pub(super) fn format_line(line: &DisasmLine) -> String {
     let bytes = line
         .bytes
         .iter()
@@ -95,7 +95,7 @@ fn format_line(line: &DisasmLine) -> String {
     text.trim_end().to_string()
 }
 
-fn line_json(line: &DisasmLine) -> Value {
+pub(super) fn line_json(line: &DisasmLine) -> Value {
     json!({
         "addr": line.addr,
         "bytes": line.bytes,
@@ -106,9 +106,9 @@ fn line_json(line: &DisasmLine) -> Value {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct VmOnly {
+pub(super) struct VmOnly {
     #[serde(default)]
-    vm: Option<String>,
+    pub(super) vm: Option<String>,
 }
 
 pub(super) fn dispatch_get_registers(
@@ -184,7 +184,7 @@ struct SetRegistersArgs {
     flags: Option<FlagArgs>,
 }
 
-fn invalid(message: &str) -> RpcError {
+pub(super) fn invalid(message: &str) -> RpcError {
     RpcError::new(INVALID_PARAMS, format!("invalid arguments: {message}"))
 }
 

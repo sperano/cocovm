@@ -18,7 +18,7 @@ use mc6809::MC6809;
 use crate::{Machine, StepKind};
 
 /// Default depth of the instruction trace ring ([`Debugger::trace`]).
-const DEFAULT_TRACE_CAP: usize = 1024;
+pub const DEFAULT_TRACE_CAP: usize = 1024;
 
 /// Which access direction a memory watchpoint traps.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -309,7 +309,7 @@ impl Debugger {
     // ---- Trace ring --------------------------------------------------------
 
     /// The instruction trace ring, oldest first.
-    pub fn trace(&self) -> impl Iterator<Item = &TraceEntry> {
+    pub fn trace(&self) -> impl ExactSizeIterator<Item = &TraceEntry> + DoubleEndedIterator {
         self.trace.iter()
     }
 
@@ -342,13 +342,25 @@ impl Debugger {
     /// `max_instructions` elapses. A breakpoint fires when the PC reaches
     /// it, even ahead of an interrupt that would preempt that instruction.
     pub fn run_until(&mut self, m: &mut Machine, max_instructions: u64) -> StopReason {
-        m.bus.install_watches(self.watch_table());
-        let reason = self.run_loop(m, max_instructions);
-        m.bus.uninstall_watches();
-        reason
+        self.run_until_counted(m, max_instructions).0
     }
 
-    fn run_loop(&mut self, m: &mut Machine, max_instructions: u64) -> StopReason {
+    /// [`Self::run_until`], also returning how many CPU steps
+    /// ([`Machine::step_instruction`] calls: retired instructions plus
+    /// cycles a cartridge held HALT*) the run took, for a caller that
+    /// spreads one step budget across several runs.
+    pub fn run_until_counted(
+        &mut self,
+        m: &mut Machine,
+        max_instructions: u64,
+    ) -> (StopReason, u64) {
+        m.bus.install_watches(self.watch_table());
+        let result = self.run_loop(m, max_instructions);
+        m.bus.uninstall_watches();
+        result
+    }
+
+    fn run_loop(&mut self, m: &mut Machine, max_instructions: u64) -> (StopReason, u64) {
         for i in 0..max_instructions {
             let pc = m.cpu.pc;
             // Skip the breakpoint check on the first iteration so a resumed
@@ -357,7 +369,7 @@ impl Debugger {
             if stop_at_bp {
                 let bp = self.breakpoints.get_mut(&pc).expect("just matched above");
                 bp.hits += 1;
-                return StopReason::Breakpoint(pc);
+                return (StopReason::Breakpoint(pc), i);
             }
 
             m.bus.clear_watch_hit();
@@ -373,15 +385,16 @@ impl Debugger {
                 if let Some(wp) = self.watchpoints.get_mut(&hit.addr) {
                     wp.hits += 1;
                 }
-                return StopReason::Watchpoint {
+                let reason = StopReason::Watchpoint {
                     addr: hit.addr,
                     kind: hit.kind,
                 };
+                return (reason, i + 1);
             }
             if event.field_complete {
-                return StopReason::FieldComplete;
+                return (StopReason::FieldComplete, i + 1);
             }
         }
-        StopReason::Step
+        (StopReason::Step, max_instructions)
     }
 }

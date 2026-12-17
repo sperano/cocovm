@@ -9,7 +9,8 @@
 //! main viewport.
 //!
 //! [`DebuggerPanel`] owns the `coco_core::debug::Debugger` (breakpoints,
-//! watchpoints, trace ring) and provides the single entry point that
+//! watchpoints, trace ring), which the MCP debugger tools edit too
+//! (`remote.rs`), and provides the single entry point that
 //! [`CocoApp::update`] uses to drive the per-field run loop
 //! ([`DebuggerPanel::run_field`]). A tripped breakpoint or watchpoint pauses
 //! the emulator through the same `running` flag that the debugger's own
@@ -29,11 +30,16 @@ use coco_core::{Machine, StepKind};
 use eframe::egui;
 use mc6809::disasm::disassemble;
 
+use crate::control::StopCause;
+
 mod controls;
 mod disasm;
 mod hardware;
 mod memory;
 mod registers;
+mod remote;
+#[cfg(test)]
+pub(crate) use remote::BREAK_RUN_BUSY_ERROR;
 mod stack;
 
 /// Instructions handed to one [`Debugger::run_until`] call before this module
@@ -99,6 +105,12 @@ pub struct DebuggerPanel {
 
     // ---- Controls panel --------------------------------------------------
     bp_goto_text: String,
+
+    // ---- MCP `run_until_break` (`remote.rs`) ------------------------------
+    /// The limits of the `run_until_break` in progress, if any.
+    break_run: Option<remote::BreakRun>,
+    /// Why [`Self::run_field`] last returned `false`, until taken.
+    last_stop: Option<StopCause>,
 }
 
 impl Default for DebuggerPanel {
@@ -118,6 +130,8 @@ impl Default for DebuggerPanel {
             watch_read: true,
             watch_write: true,
             bp_goto_text: String::new(),
+            break_run: None,
+            last_stop: None,
         }
     }
 }
@@ -132,13 +146,26 @@ impl DebuggerPanel {
     /// Run one video field through the debugger core, for `CocoApp::update`'s running
     /// loop to call instead of `Machine::run_field` directly. Returns `false` if a
     /// breakpoint/watchpoint tripped, so the caller can pause.
+    /// The stop is recorded for [`Self::take_stop`]; an MCP
+    /// `run_until_break` in progress also stops it when its instruction
+    /// budget runs out.
     pub fn run_field(&mut self, machine: &mut Machine) -> bool {
         for _ in 0..MAX_CHAINED_RUNS {
-            match self.core.run_until(machine, RUN_BUDGET) {
-                // Stop here, unlike `run_until_stop`, which keeps going past field boundaries.
-                StopReason::FieldComplete => return true,
-                StopReason::Step => continue,
-                StopReason::Breakpoint(_) | StopReason::Watchpoint { .. } => return false,
+            let (reason, steps) = self.core.run_until_counted(machine, self.run_budget());
+            match reason {
+                StopReason::Breakpoint(addr) => return self.stop(StopCause::Breakpoint(addr)),
+                StopReason::Watchpoint { addr, kind } => {
+                    return self.stop(StopCause::Watchpoint { addr, kind });
+                }
+                StopReason::FieldComplete | StopReason::Step => {
+                    if self.spend_steps(steps) {
+                        return self.stop(StopCause::InstructionLimit);
+                    }
+                    // Stop here, unlike `run_until_stop`, which keeps going past field boundaries.
+                    if reason == StopReason::FieldComplete {
+                        return true;
+                    }
+                }
             }
         }
         // Not physically possible at real CoCo timings; report "continue", not a false breakpoint.

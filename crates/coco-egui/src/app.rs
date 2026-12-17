@@ -5,6 +5,7 @@
 
 use crate::*;
 
+mod break_control;
 mod control;
 mod debug_control;
 pub(crate) use control::{PAUSED_ERROR, RemoteHold, RemoteStick};

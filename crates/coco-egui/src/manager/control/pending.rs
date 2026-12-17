@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use crate::control::{ControlError, Reply, Response, ScreenSnapshot};
+use crate::control::{ControlError, Reply, Response, ScreenSnapshot, StopCause};
 use eframe::egui;
 
 use super::{ManagerApp, PendingCondition, PendingControl};
@@ -38,7 +38,9 @@ fn paused_message(pending: &PendingControl, suspended: bool) -> String {
         ("paused", "set_running")
     };
     let leftover = match pending.condition {
-        PendingCondition::WaitUntilField(_) | PendingCondition::WaitForText { .. } => "",
+        PendingCondition::WaitUntilField(_)
+        | PendingCondition::WaitForText { .. }
+        | PendingCondition::DebuggerStop => "",
         PendingCondition::TypeTextDrained | PendingCondition::KeysReleased => {
             "; the input stays queued until then"
         }
@@ -123,11 +125,24 @@ impl ManagerApp {
             }
             return Outcome::Waiting;
         }
+        if let PendingCondition::DebuggerStop = pending.condition {
+            if !vm.running {
+                let reason = vm.debugger.take_stop().unwrap_or(StopCause::Paused);
+                return Outcome::Done(Reply::Break(vm.break_outcome(reason)));
+            }
+            if now >= pending.deadline {
+                let message = format!("timed out waiting for {}", pending.condition.describe());
+                return Outcome::TimedOut(message.into());
+            }
+            return Outcome::Waiting;
+        }
         let done = match pending.condition {
             PendingCondition::TypeTextDrained => !vm.remote_type_ahead.is_active(),
             PendingCondition::KeysReleased => vm.remote_held.is_none(),
             PendingCondition::WaitUntilField(target) => vm.fields_run >= target,
-            PendingCondition::WaitForText { .. } => unreachable!("handled before generic waits"),
+            PendingCondition::WaitForText { .. } | PendingCondition::DebuggerStop => {
+                unreachable!("handled before generic waits")
+            }
         };
         if done {
             return Outcome::Done(Reply::Done);

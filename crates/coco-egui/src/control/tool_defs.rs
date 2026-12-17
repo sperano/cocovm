@@ -13,6 +13,7 @@ use super::{
     MAX_TYPE_TEXT_CHARS, MAX_WAIT_FIELDS, MAX_WAIT_PATTERN_CHARS,
 };
 
+mod breakpoints;
 mod debug;
 mod load_binary;
 mod media;
@@ -512,6 +513,14 @@ pub fn definitions(include_annotations: bool) -> Vec<Value> {
         debug::set_registers(include_annotations),
         debug::step(include_annotations),
         debug::disassemble(include_annotations),
+        breakpoints::set_breakpoint(include_annotations),
+        breakpoints::clear_breakpoint(include_annotations),
+        breakpoints::list_breakpoints(include_annotations),
+        breakpoints::set_watchpoint(include_annotations),
+        breakpoints::clear_watchpoint(include_annotations),
+        breakpoints::run_until_break(include_annotations),
+        breakpoints::set_trace(include_annotations),
+        breakpoints::get_trace(include_annotations),
     ]
 }
 
