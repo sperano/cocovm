@@ -72,3 +72,12 @@ fn a_field_that_spends_the_step_budget_ends_the_run_on_the_instruction_limit() {
     assert!(panel.note_field());
     assert_eq!(panel.take_stop(), Some(StopCause::InstructionLimit));
 }
+
+#[test]
+fn a_spent_step_budget_ends_the_run_with_fields_still_left() {
+    let mut panel = DebuggerPanel::new();
+    panel.start_break_run(3, Some(FEW_STEPS)).unwrap();
+    assert!(panel.spend_steps(FEW_STEPS));
+    assert!(panel.note_field());
+    assert_eq!(panel.take_stop(), Some(StopCause::InstructionLimit));
+}
