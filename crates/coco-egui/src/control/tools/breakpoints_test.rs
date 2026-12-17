@@ -252,6 +252,20 @@ fn set_watchpoint_takes_every_access_and_a_range_ending_at_ffff() {
 }
 
 #[test]
+fn set_watchpoint_takes_the_longest_range() {
+    assert_eq!(
+        points_action("set_watchpoint", json!({"addr": 0, "len": MAX_WATCH_LEN})),
+        Action::SetWatchpoint {
+            span: AddrSpan {
+                addr: 0,
+                len: MAX_WATCH_LEN
+            },
+            access: WatchAccess::Write
+        }
+    );
+}
+
+#[test]
 fn set_watchpoint_rejects_a_bad_length_range_or_access() {
     for len in [0, MAX_WATCH_LEN + 1] {
         assert_eq!(
@@ -307,6 +321,12 @@ fn clear_watchpoint_rejects_a_mix_of_range_and_all() {
         assert_eq!(
             invalid_message("clear_watchpoint", arguments),
             "invalid arguments: give `addr` (and optionally `len`), or `all: true`"
+        );
+    }
+    for len in [0, MAX_WATCH_LEN + 1] {
+        assert_eq!(
+            invalid_message("clear_watchpoint", json!({"addr": 0, "len": len})),
+            format!("invalid arguments: `len` must be 1..={MAX_WATCH_LEN}")
         );
     }
     assert_eq!(

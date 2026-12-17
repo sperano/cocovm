@@ -157,13 +157,16 @@ impl DebuggerPanel {
                 StopReason::Watchpoint { addr, kind } => {
                     return self.stop(StopCause::Watchpoint { addr, kind });
                 }
-                StopReason::FieldComplete | StopReason::Step => {
+                // Stop here, unlike `run_until_stop`, which keeps going past field boundaries.
+                // A field that completes as the step budget runs out still counts: the
+                // caller's `note_field` then ends the run on the spent budget.
+                StopReason::FieldComplete => {
+                    self.spend_steps(steps);
+                    return true;
+                }
+                StopReason::Step => {
                     if self.spend_steps(steps) {
                         return self.stop(StopCause::InstructionLimit);
-                    }
-                    // Stop here, unlike `run_until_stop`, which keeps going past field boundaries.
-                    if reason == StopReason::FieldComplete {
-                        return true;
                     }
                 }
             }

@@ -63,17 +63,23 @@ impl DebuggerPanel {
     }
 
     /// Count one completed field against the `run_until_break` in
-    /// progress. Returns `true`, recording [`StopCause::FieldLimit`], when
-    /// that was its last field.
+    /// progress. Returns `true` when the run ends there, recording
+    /// [`StopCause::InstructionLimit`] when the field used up its step
+    /// budget, or else [`StopCause::FieldLimit`] when that was its last
+    /// field.
     pub(crate) fn note_field(&mut self) -> bool {
         let Some(run) = self.break_run.as_mut() else {
             return false;
         };
         run.fields_left = run.fields_left.saturating_sub(1);
-        if run.fields_left > 0 {
+        let cause = if run.steps_left == Some(0) {
+            StopCause::InstructionLimit
+        } else if run.fields_left == 0 {
+            StopCause::FieldLimit
+        } else {
             return false;
-        }
-        self.last_stop = Some(StopCause::FieldLimit);
+        };
+        self.last_stop = Some(cause);
         true
     }
 

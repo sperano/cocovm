@@ -63,3 +63,12 @@ fn starting_a_break_run_forgets_the_previous_stop() {
     panel.start_break_run(1, None).unwrap();
     assert_eq!(panel.take_stop(), None);
 }
+
+#[test]
+fn a_field_that_spends_the_step_budget_ends_the_run_on_the_instruction_limit() {
+    let mut panel = DebuggerPanel::new();
+    panel.start_break_run(1, Some(FEW_STEPS)).unwrap();
+    assert!(panel.spend_steps(FEW_STEPS));
+    assert!(panel.note_field());
+    assert_eq!(panel.take_stop(), Some(StopCause::InstructionLimit));
+}

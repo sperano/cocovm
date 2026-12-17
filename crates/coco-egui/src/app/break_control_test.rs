@@ -1,4 +1,4 @@
-use coco_core::debug::WatchKind;
+use coco_core::debug::{StopReason, WatchKind};
 use mc6809::{State, cc};
 
 use super::*;
@@ -217,6 +217,19 @@ fn resetting_a_watched_address_takes_the_new_access() {
 }
 
 #[test]
+fn setting_a_disabled_watchpoint_again_enables_it() {
+    let mut app = boot();
+    let store = AddrSpan {
+        addr: STORE,
+        len: 1,
+    };
+    app.set_watchpoint(store, WatchAccess::Write);
+    app.debugger.core_mut().set_watchpoint_enabled(STORE, false);
+    let points = app.set_watchpoint(store, WatchAccess::Write);
+    assert_eq!(points.watchpoints, vec![range(STORE, 1, false, true, true)]);
+}
+
+#[test]
 fn clearing_a_watch_span_removes_only_the_addresses_inside_it() {
     let mut app = boot();
     app.set_watchpoint(
@@ -326,6 +339,28 @@ fn a_break_run_stops_when_its_instructions_run_out() {
 
     assert!(!app.is_running());
     assert_eq!(app.machine.cpu.pc, FIRST_NOP_AT);
+    assert_eq!(app.debugger.take_stop(), Some(StopCause::InstructionLimit));
+}
+
+#[test]
+fn a_field_ending_on_the_last_instruction_counts_before_the_run_stops() {
+    // Two identical boots: the first measures the steps left in the
+    // current field, the second gets exactly that many.
+    let mut probe = boot();
+    let (reason, field_steps) = probe
+        .debugger
+        .core_mut()
+        .run_until_counted(&mut probe.machine, u64::MAX);
+    assert_eq!(reason, StopReason::FieldComplete);
+    let mut app = boot();
+    let before = app.fields_run;
+    app.start_break_run(MANY_FIELDS, Some(field_steps), false)
+        .unwrap();
+
+    app.run_fields(2);
+
+    assert!(!app.is_running());
+    assert_eq!(app.fields_run, before + 1);
     assert_eq!(app.debugger.take_stop(), Some(StopCause::InstructionLimit));
 }
 

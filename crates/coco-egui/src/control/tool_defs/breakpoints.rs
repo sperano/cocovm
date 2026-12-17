@@ -146,7 +146,7 @@ pub(super) fn set_watchpoint(include_annotations: bool) -> Value {
             "Stop the CPU after an instruction reads or writes a CPU address in \
              `addr`..`addr + len - 1`, during run_until_break or a normal run (which \
              pauses the VM). Reads include opcode and operand fetches. Addresses already \
-             watched take the new `access`. Returns every breakpoint and watchpoint. {SHARED}"
+             watched take the new `access` and are enabled again if disabled. Returns every breakpoint and watchpoint. {SHARED}"
         ),
         closed_schema(
             json!({
