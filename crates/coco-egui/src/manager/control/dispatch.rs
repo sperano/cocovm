@@ -215,7 +215,65 @@ impl ManagerApp {
                     .map(|idx| Reply::Disassembly(self.vm_ref(idx).disassemble_at(addr, count)));
                 reply.reply(response(result));
             }
+            Action::RunUntilBreak {
+                max_fields,
+                max_instructions,
+                fast_forward,
+            } => self.start_deferred(reply, vm, fast_forward, move |app| {
+                app.start_break_run(max_fields, max_instructions, fast_forward)?;
+                Ok((PendingCondition::DebuggerStop, u64::from(max_fields)))
+            }),
+            Action::SetBreakpoint { addr, enabled } => {
+                reply.reply(self.debugger_action(&vm, |app| {
+                    Ok(Reply::DebugPoints(app.set_breakpoint(addr, enabled)))
+                }));
+            }
+            Action::ClearBreakpoint { addr } => {
+                reply.reply(self.debugger_action(&vm, |app| {
+                    app.clear_breakpoint(addr).map(Reply::DebugPoints)
+                }));
+            }
+            Action::ListBreakpoints => {
+                reply.reply(
+                    self.debugger_action(&vm, |app| Ok(Reply::DebugPoints(app.debug_points()))),
+                );
+            }
+            Action::SetWatchpoint { span, access } => {
+                reply.reply(self.debugger_action(&vm, |app| {
+                    Ok(Reply::DebugPoints(app.set_watchpoint(span, access)))
+                }));
+            }
+            Action::ClearWatchpoint { span } => {
+                reply.reply(self.debugger_action(&vm, |app| {
+                    app.clear_watchpoint(span).map(Reply::DebugPoints)
+                }));
+            }
+            Action::SetTrace { enabled, clear } => {
+                reply.reply(self.debugger_action(&vm, |app| {
+                    app.set_trace(enabled, clear);
+                    Ok(Reply::Done)
+                }));
+            }
+            Action::GetTrace { count } => {
+                reply.reply(
+                    self.debugger_action(&vm, |app| Ok(Reply::Trace(app.trace_dump(count)))),
+                );
+            }
         }
+    }
+
+    /// Run a breakpoint, watchpoint or trace action on `vm`'s debugger.
+    /// They edit the debugger, not the machine, so a suspended VM whose
+    /// window is open accepts them, as its debugger window does.
+    fn debugger_action(
+        &mut self,
+        vm: &Option<String>,
+        action: impl FnOnce(&mut CocoApp) -> Result<Reply, String>,
+    ) -> Response {
+        response(
+            self.resolve_alive(vm)
+                .and_then(|idx| action(self.vm_mut(idx))),
+        )
     }
 
     /// `entries[idx]`'s VM. Panics if absent — every call site resolves
@@ -390,3 +448,7 @@ mod tests;
 #[cfg(test)]
 #[path = "dispatch_debug_test.rs"]
 mod debug_tests;
+
+#[cfg(test)]
+#[path = "dispatch_break_test.rs"]
+mod break_tests;

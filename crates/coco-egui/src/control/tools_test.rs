@@ -110,6 +110,7 @@ fn every_listed_tool_round_trips_through_the_mock() {
         mnemonic: "NOP".into(),
         operand: String::new(),
     };
+    let points = crate::control::DebugPoints::default();
     let cases: Vec<(&str, Value, Vec<Reply>)> = vec![
         ("list_vms", json!({}), vec![Reply::Vms(vec![])]),
         ("start_vm", json!({"vm": "coco3"}), vec![Reply::Done]),
@@ -228,7 +229,50 @@ fn every_listed_tool_round_trips_through_the_mock() {
         (
             "disassemble",
             json!({}),
-            vec![Reply::Disassembly(vec![nop])],
+            vec![Reply::Disassembly(vec![nop.clone()])],
+        ),
+        (
+            "set_breakpoint",
+            json!({"addr": 0xC000}),
+            vec![Reply::DebugPoints(points.clone())],
+        ),
+        (
+            "clear_breakpoint",
+            json!({"all": true}),
+            vec![Reply::DebugPoints(points.clone())],
+        ),
+        (
+            "list_breakpoints",
+            json!({}),
+            vec![Reply::DebugPoints(points.clone())],
+        ),
+        (
+            "set_watchpoint",
+            json!({"addr": 0x0400}),
+            vec![Reply::DebugPoints(points.clone())],
+        ),
+        (
+            "clear_watchpoint",
+            json!({"all": true}),
+            vec![Reply::DebugPoints(points)],
+        ),
+        (
+            "run_until_break",
+            json!({}),
+            vec![Reply::Break(crate::control::BreakOutcome {
+                reason: crate::control::StopCause::FieldLimit,
+                registers,
+                next: nop,
+            })],
+        ),
+        ("set_trace", json!({"enabled": true}), vec![Reply::Done]),
+        (
+            "get_trace",
+            json!({}),
+            vec![Reply::Trace(crate::control::TraceDump {
+                enabled: false,
+                entries: vec![],
+            })],
         ),
     ];
     assert_eq!(

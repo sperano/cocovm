@@ -1,7 +1,8 @@
 //! Internal request/reply types passed between the MCP layer
 //! (`control::tools`) and the manager (`manager::control`). No longer a wire
 //! format — everything crosses in-process on an `mpsc` channel — so only
-//! [`Stick`] keeps a `Deserialize` impl, for parsing a tool call's arguments.
+//! [`Stick`] and [`WatchAccess`] keep a `Deserialize` impl, for parsing a
+//! tool call's arguments.
 
 use std::path::PathBuf;
 
@@ -12,7 +13,12 @@ use serde::Deserialize;
 use crate::UI_DRIVES;
 use crate::machine_def::{CartridgeDTO, SlotDTO};
 
+mod breakpoints;
 mod debug;
+pub use breakpoints::{
+    AddrSpan, BreakOutcome, BreakpointInfo, DebugPoints, StopCause, TraceDump, WatchAccess,
+    WatchRange, watch_kind_id,
+};
 pub use debug::{CC_FLAGS, CpuRegisters, DisasmLine, RegisterWrites, StepOutcome, state_id};
 
 /// A literal or compiled regex used by `wait_for_text`.
@@ -220,6 +226,43 @@ pub enum Action {
         addr: Option<u16>,
         count: u16,
     },
+    /// Add a PC breakpoint, or change whether an existing one is enabled.
+    SetBreakpoint {
+        addr: u16,
+        enabled: bool,
+    },
+    /// Remove the breakpoint at `addr`, or every breakpoint when `None`.
+    ClearBreakpoint {
+        addr: Option<u16>,
+    },
+    /// Every breakpoint and watchpoint.
+    ListBreakpoints,
+    /// Watch every address of `span` for `access`.
+    SetWatchpoint {
+        span: AddrSpan,
+        access: WatchAccess,
+    },
+    /// Remove the watchpoints inside `span`, or every one when `None`.
+    ClearWatchpoint {
+        span: Option<AddrSpan>,
+    },
+    /// Resume the VM and reply once the debugger stops it: a breakpoint, a
+    /// watchpoint, `max_fields` fields, or `max_instructions` CPU steps.
+    /// `fast_forward` as for [`Action::Wait`].
+    RunUntilBreak {
+        max_fields: u32,
+        max_instructions: Option<u64>,
+        fast_forward: bool,
+    },
+    /// Turn instruction tracing on or off; `clear` empties the ring first.
+    SetTrace {
+        enabled: bool,
+        clear: bool,
+    },
+    /// The newest `count` entries of the trace ring.
+    GetTrace {
+        count: u16,
+    },
 }
 
 /// What an [`Action::InsertCartridge`] installs, in a machine definition's
@@ -333,6 +376,9 @@ pub enum Reply {
     Registers(CpuRegisters),
     Stepped(StepOutcome),
     Disassembly(Vec<DisasmLine>),
+    DebugPoints(DebugPoints),
+    Break(BreakOutcome),
+    Trace(TraceDump),
 }
 
 /// Text captured from bytes delivered to a VM's printer port.

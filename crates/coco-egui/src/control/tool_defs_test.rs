@@ -38,6 +38,14 @@ const EXPECTED_NAMES: &[&str] = &[
     "set_registers",
     "step",
     "disassemble",
+    "set_breakpoint",
+    "clear_breakpoint",
+    "list_breakpoints",
+    "set_watchpoint",
+    "clear_watchpoint",
+    "run_until_break",
+    "set_trace",
+    "get_trace",
 ];
 
 #[test]
@@ -159,6 +167,14 @@ fn annotations_classify_read_only_and_mutating_tools() {
         ("set_registers", false, true, true),
         ("step", false, true, false),
         ("disassemble", true, false, true),
+        ("set_breakpoint", false, true, true),
+        ("clear_breakpoint", false, true, true),
+        ("list_breakpoints", true, false, true),
+        ("set_watchpoint", false, true, true),
+        ("clear_watchpoint", false, true, true),
+        ("run_until_break", false, true, false),
+        ("set_trace", false, true, true),
+        ("get_trace", true, false, true),
     ];
     for (name, read_only, destructive, idempotent) in expected {
         let annotations = &defs
@@ -199,7 +215,14 @@ fn only_tools_with_structured_results_declare_an_output_schema() {
             "get_registers",
             "set_registers",
             "step",
-            "disassemble"
+            "disassemble",
+            "set_breakpoint",
+            "clear_breakpoint",
+            "list_breakpoints",
+            "set_watchpoint",
+            "clear_watchpoint",
+            "run_until_break",
+            "get_trace"
         ]
     );
     for def in defs.iter().filter(|d| d.get("outputSchema").is_some()) {

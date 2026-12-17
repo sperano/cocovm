@@ -114,7 +114,7 @@ fn step_units(machine: &mut Machine, count: u32) -> u32 {
     executed
 }
 
-fn disassemble_one(machine: &Machine, addr: u16) -> DisasmLine {
+pub(super) fn disassemble_one(machine: &Machine, addr: u16) -> DisasmLine {
     let insn = disassemble(&mut |a| machine.bus.peek(a), addr);
     let bytes = (0..u16::from(insn.len))
         .map(|offset| machine.bus.peek(addr.wrapping_add(offset)))

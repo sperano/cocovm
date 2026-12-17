@@ -21,7 +21,7 @@ const PAUSE_FIRST: &str = "Refused while the VM is running: pause it with set_ru
     (running: false) first. The VM is not paused for you, so it never stays paused \
     without being asked to.";
 
-fn word_schema() -> Value {
+pub(super) fn word_schema() -> Value {
     json!({"type": "integer", "minimum": 0, "maximum": u16::MAX})
 }
 
@@ -46,7 +46,7 @@ fn flag_names() -> Vec<String> {
         .collect()
 }
 
-fn registers_schema() -> Value {
+pub(super) fn registers_schema() -> Value {
     let flag_names = flag_names();
     let names: Vec<&str> = flag_names.iter().map(String::as_str).collect();
     let mut flags = object_schema(flags_properties(), &names);
@@ -84,13 +84,13 @@ fn registers_schema() -> Value {
 
 /// An input schema that rejects properties it does not name, as the
 /// handlers' argument parsing does.
-fn closed_input_schema(properties: Value) -> Value {
+pub(super) fn closed_input_schema(properties: Value) -> Value {
     let mut schema = object_schema(properties, &[]);
     schema["additionalProperties"] = json!(false);
     schema
 }
 
-fn line_schema() -> Value {
+pub(super) fn line_schema() -> Value {
     object_schema(
         json!({
             "addr": word_schema(),

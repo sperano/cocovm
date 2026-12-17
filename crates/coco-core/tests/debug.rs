@@ -272,3 +272,71 @@ fn trace_entry_format_is_exact() {
         "8C1B:  A=12 B=34 X=5678 Y=9ABC U=DEF0 S=1357 DP=24 CC=68"
     );
 }
+
+/// RAM the step-count tests load [`COUNTED_PROGRAM`] into.
+const COUNTED_CODE: u16 = 0x4000;
+/// The address [`COUNTED_PROGRAM`]'s `STA` writes.
+const COUNTED_STORE: u16 = 0x5000;
+/// `NOP; NOP; STA $5000; NOP`: the store is the third instruction, at
+/// `COUNTED_CODE + 2`.
+const COUNTED_PROGRAM: [u8; 6] = [0x12, 0x12, 0xB7, 0x50, 0x00, 0x12];
+
+/// A fresh machine with [`COUNTED_PROGRAM`] loaded and the PC on it, IRQ and
+/// FIRQ masked so no interrupt runs between its instructions.
+fn machine_at_counted_program() -> Machine {
+    let mut m = boot_machine();
+    for (offset, &byte) in COUNTED_PROGRAM.iter().enumerate() {
+        m.poke(COUNTED_CODE + offset as u16, byte);
+    }
+    m.cpu.pc = COUNTED_CODE;
+    m.cpu.cc |= mc6809::cc::IRQ_MASK | mc6809::cc::FIRQ_MASK;
+    m
+}
+
+/// `run_until_counted` reports the steps a run took: those before the
+/// breakpoint (which does not execute), those up to and including the
+/// instruction that tripped a watchpoint, and the whole budget otherwise.
+#[test]
+fn run_until_counted_reports_steps_taken_for_each_stop() {
+    let mut m = machine_at_counted_program();
+    let mut dbg = Debugger::new();
+    dbg.add_breakpoint(COUNTED_CODE + 2);
+    assert_eq!(
+        dbg.run_until_counted(&mut m, 100),
+        (StopReason::Breakpoint(COUNTED_CODE + 2), 2)
+    );
+
+    let mut m = machine_at_counted_program();
+    let mut dbg = Debugger::new();
+    dbg.add_watchpoint(COUNTED_STORE, false, true);
+    let watch_stop = StopReason::Watchpoint {
+        addr: COUNTED_STORE,
+        kind: WatchKind::Write,
+    };
+    assert_eq!(dbg.run_until_counted(&mut m, 100), (watch_stop, 3));
+
+    let mut m = machine_at_counted_program();
+    assert_eq!(
+        Debugger::new().run_until_counted(&mut m, 2),
+        (StopReason::Step, 2)
+    );
+    assert_eq!(m.cpu.pc, COUNTED_CODE + 2);
+}
+
+/// A run that ends on a field boundary counts every step of the field.
+#[test]
+fn run_until_counted_counts_steps_to_a_field_boundary() {
+    let mut probe = boot_machine();
+    let mut steps_in_field = 0;
+    loop {
+        steps_in_field += 1;
+        if probe.step_instruction().field_complete {
+            break;
+        }
+    }
+    let mut m = boot_machine();
+    assert_eq!(
+        Debugger::new().run_until_counted(&mut m, u64::MAX),
+        (StopReason::FieldComplete, steps_in_field)
+    );
+}

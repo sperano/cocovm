@@ -10,6 +10,7 @@ use super::jsonrpc::{INVALID_PARAMS, RpcError};
 use super::protocol::{Action, ControlError, Reply, Request, ScreenSnapshot, Stick, TextMatcher};
 use super::tool_defs;
 
+mod breakpoints;
 mod debug;
 mod load_binary;
 mod media;
@@ -117,6 +118,14 @@ fn dispatch(backend: &mut dyn Backend, params: Value) -> Result<Value, RpcError>
         "set_registers" => debug::dispatch_set_registers(backend, args),
         "step" => debug::dispatch_step(backend, args),
         "disassemble" => debug::dispatch_disassemble(backend, args),
+        "set_breakpoint" => breakpoints::dispatch_set_breakpoint(backend, args),
+        "clear_breakpoint" => breakpoints::dispatch_clear_breakpoint(backend, args),
+        "list_breakpoints" => breakpoints::dispatch_list_breakpoints(backend, args),
+        "set_watchpoint" => breakpoints::dispatch_set_watchpoint(backend, args),
+        "clear_watchpoint" => breakpoints::dispatch_clear_watchpoint(backend, args),
+        "run_until_break" => breakpoints::dispatch_run_until_break(backend, args),
+        "set_trace" => breakpoints::dispatch_set_trace(backend, args),
+        "get_trace" => breakpoints::dispatch_get_trace(backend, args),
         other => Err(RpcError::new(
             INVALID_PARAMS,
             format!("unknown tool: {other}"),

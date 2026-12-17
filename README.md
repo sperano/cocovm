@@ -189,6 +189,22 @@ so they're refused while the VM runs: pause it first with `set_running`. They
 don't pause the VM for you, so a VM never stays paused unless you ask. `step`
 ignores breakpoints.
 
+Breakpoints and watchpoints are shared with the debugger window: one set over
+MCP shows in the window, and one set in the window also stops
+`run_until_break`. `set_breakpoint`,
+`clear_breakpoint`, and `list_breakpoints` manage breakpoints on program
+counter addresses. `set_watchpoint` watches a range of up to 4,096 addresses
+for reads, writes, or both, and `clear_watchpoint` removes watchpoints from a
+range. Either clear tool takes `all` to remove everything. These tools work
+while the VM runs, and a breakpoint or watchpoint that trips pauses the VM.
+`run_until_break` resumes the VM and replies when it stops: at a breakpoint,
+after an instruction that trips a watchpoint, after a number of video fields
+(600, or 10 seconds, by default), after an optional number of instructions, or
+when something else pauses it. The reply gives the reason, the registers, and
+the next instruction, and leaves the VM paused. Like `wait`, it takes
+`fast_forward`. `set_trace` turns on a trace of the registers before each
+instruction, and `get_trace` returns up to the last 1,024 entries.
+
 The `wait` and `wait_for_text` tools run at real-time speed by default, so a
 3,600-field wait takes a minute. Set `fast_forward` to `true` to run the VM as
 fast as the host allows until the call returns. Audio is dropped during a
@@ -204,8 +220,9 @@ so a long listing can take several minutes.
 
 Clients that negotiate MCP protocol version 2025-06-18 also receive structured
 results: `list_vms`, `screen_text`, `enter_basic`, `wait_for_text`, `peek`,
-and the debugger tools declare an output schema and return JSON alongside their text. Clients on
-earlier protocol versions receive the text only.
+and the debugger tools other than `set_trace` declare an output schema and
+return JSON alongside their text. Clients on earlier protocol versions receive
+the text only.
 
 The server also publishes each VM's screen as MCP resources, so a client can
 attach the screen to a prompt without a tool call. `resources/list` reports two

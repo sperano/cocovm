@@ -12,9 +12,9 @@
 //! responsive: between slices egui still draws every window, and the
 //! other VMs still run their own owed fields.
 //!
-//! A future `run_until_break` tool needs nothing more than
-//! [`CocoApp::start_fast_forward`] with a field budget: a breakpoint clears
-//! `running`, which ends the run the same way it ends a wall-clock one.
+//! `run_until_break` with `fast_forward` starts one with its field budget:
+//! a breakpoint, watchpoint or limit clears `running`, which ends the run
+//! the same way it ends a wall-clock one.
 
 use std::time::{Duration, Instant};
 

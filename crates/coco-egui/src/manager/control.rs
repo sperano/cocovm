@@ -107,6 +107,8 @@ enum PendingCondition {
         matcher: crate::control::TextMatcher,
         terminal_field: u64,
     },
+    /// `run_until_break`: the VM has stopped, by the debugger or otherwise.
+    DebuggerStop,
 }
 
 impl PendingCondition {
@@ -117,6 +119,7 @@ impl PendingCondition {
             PendingCondition::KeysReleased => "held keys to release",
             PendingCondition::WaitUntilField(_) => "the requested fields to elapse",
             PendingCondition::WaitForText { .. } => "screen text",
+            PendingCondition::DebuggerStop => "a debugger stop",
         }
     }
 }
@@ -221,16 +224,23 @@ impl ManagerApp {
     }
 
     /// Undo what a request leaving [`Self::pending`] still holds on its
-    /// target: the fast-forward it started, if any. The target is looked up
-    /// by slug and may already be gone.
+    /// target: the fast-forward it started, if any, and a `run_until_break`'s
+    /// limits, so a VM it leaves running never stops for a call nobody
+    /// waits on. The target is looked up by slug and may already be gone.
     fn release_pending(&mut self, pending: &PendingControl) {
-        if !pending.fast_forward {
+        let break_run = matches!(pending.condition, PendingCondition::DebuggerStop);
+        if !pending.fast_forward && !break_run {
             return;
         }
         if let Some(idx) = self.entry_index(&pending.slug)
             && let Some(vm) = self.entries[idx].vm.as_mut()
         {
-            vm.stop_fast_forward();
+            if pending.fast_forward {
+                vm.stop_fast_forward();
+            }
+            if break_run {
+                vm.debugger.end_break_run();
+            }
         }
     }
 
