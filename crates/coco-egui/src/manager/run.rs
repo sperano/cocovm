@@ -138,6 +138,7 @@ pub fn run(
                 &creation.egui_ctx,
                 app.about_request.clone(),
                 app.update_request.clone(),
+                app.quit_request.clone(),
             );
             if check_for_updates {
                 app.update_check.start(&creation.egui_ctx, false);

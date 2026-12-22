@@ -8,7 +8,7 @@ const DIALOG_WIDTH: f32 = 520.0;
 const MACHINE_LIST_HEIGHT: f32 = 320.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum ExitAction {
+pub(super) enum ExitAction {
     #[default]
     Suspend,
     ShutDown,
@@ -83,14 +83,18 @@ impl ManagerApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return true;
         }
-        if !ctx.input(|input| input.viewport().close_requested()) {
+        let menu_requested = self.quit_request.take();
+        if !menu_requested && !ctx.input(|input| input.viewport().close_requested()) {
             return false;
         }
+        self.vm_close.clear();
         if !self.exit.is_pending() && !self.entries.iter().any(MachineEntry::is_running) {
             self.approve_exit(ctx);
             return true;
         }
-        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        if !menu_requested {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
         self.exit.choices.get_or_insert_with(Vec::new);
         false
     }
@@ -203,7 +207,11 @@ impl ManagerApp {
         }
     }
 
-    fn apply_exit_action(&mut self, index: usize, action: ExitAction) -> Result<(), String> {
+    pub(super) fn apply_exit_action(
+        &mut self,
+        index: usize,
+        action: ExitAction,
+    ) -> Result<(), String> {
         match action {
             ExitAction::Suspend => {
                 self.suspend_vm(index);

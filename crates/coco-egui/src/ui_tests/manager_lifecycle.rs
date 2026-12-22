@@ -360,10 +360,10 @@ fn suspended_vm_window_ignores_input() {
     );
 }
 
-/// The VM window's close box: on Running it's the power switch; on
-/// Suspended it only drops the VM object, keeping frozen state on disk.
+/// The VM window's close box offers to suspend a running machine. Once
+/// suspended, closing the window only drops the VM object and keeps the state.
 #[test]
-fn window_close_powers_off_running_but_preserves_suspended() {
+fn window_close_offers_suspend_and_preserves_suspended_state() {
     let artifacts = TempDir::new("suspend-window-close");
     let entries = vec![sample_entry("dev-coco-3", "Dev CoCo 3")];
     let mut harness =
@@ -376,11 +376,14 @@ fn window_close_powers_off_running_but_preserves_suspended() {
     click(&mut harness, "Dev CoCo 3");
     click(&mut harness, "Start");
     click(&mut harness, "Close window");
+    harness.get_by_label("Close Dev CoCo 3?");
+    click(&mut harness, "Close");
     assert!(
         harness.state().entries[0].vm.is_none(),
-        "closing a running VM's window is the power switch"
+        "the default choice suspends and closes the VM window"
     );
-    assert!(label_exists(&harness, "Powered Off"));
+    assert!(label_exists(&harness, "Suspended"));
+    assert!(state_file.is_file());
 
     click(&mut harness, "Start");
     click(&mut harness, "Suspend");

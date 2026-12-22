@@ -72,6 +72,33 @@ fn close_with_no_running_machines_exits_immediately() {
 }
 
 #[test]
+fn application_menu_quit_opens_confirmation_without_native_close_event() {
+    let root = TempDir::new("exit-menu-request");
+    let mut app = manager(&root, &["running"]);
+    app.quit_request.raise();
+    let ctx = egui::Context::default();
+    let output = crate::test_frame::run_pass(&ctx, egui::RawInput::default(), |ctx| {
+        assert!(!app.handle_exit_request(ctx));
+    });
+    assert!(app.exit.is_pending());
+    assert!(!root_commands(&output).contains(&egui::ViewportCommand::CancelClose));
+}
+
+#[test]
+fn application_quit_supersedes_individual_window_choice() {
+    let root = TempDir::new("exit-supersedes-vm-close");
+    let mut app = manager(&root, &["running"]);
+    app.request_vm_close(0);
+    app.quit_request.raise();
+    let ctx = egui::Context::default();
+    crate::test_frame::run_pass(&ctx, egui::RawInput::default(), |ctx| {
+        assert!(!app.handle_exit_request(ctx));
+    });
+    assert!(!app.vm_close.is_pending());
+    assert!(app.exit.is_pending());
+}
+
+#[test]
 fn only_suspended_machines_exit_without_prompt_and_keep_checkpoint() {
     let root = TempDir::new("exit-only-suspended");
     let mut app = manager(&root, &["saved"]);

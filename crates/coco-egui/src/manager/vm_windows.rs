@@ -38,7 +38,12 @@ fn native_vm_window(
     ctx.show_viewport_immediate(viewport_id, builder, |ui, _class| {
         let repaint_delay = crate::app::scheduling::background_delay(ui.ctx());
         vm.window_ui(ui, repaint_delay);
-        ui.ctx().input(|i| i.viewport().close_requested())
+        let close_requested = ui.ctx().input(|i| i.viewport().close_requested());
+        if close_requested {
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        close_requested
     })
 }
 
@@ -114,10 +119,7 @@ impl ManagerApp {
             let resume_requested = std::mem::take(&mut vm.pending_resume);
             self.entries[i].vm = Some(vm);
             if close_requested {
-                // Close wins over suspend — closing already tears the VM
-                // down, discarding whatever suspend would have frozen
-                // anyway.
-                self.close_vm_window(i);
+                self.request_vm_close(i);
             } else if suspend_requested && !suspended {
                 self.suspend_vm(i);
                 acted.push(i);
