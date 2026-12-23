@@ -1,6 +1,6 @@
 //! macOS application menu: points winit's default "About" item at the app's
-//! own About window instead of AppKit's standard panel, and adds "Check for
-//! Updates…" right after it.
+//! own About window instead of AppKit's standard panel, adds "Check for
+//! Updates…" right after it, and routes Quit through the manager's confirmation.
 
 use eframe::egui;
 use objc2::rc::Retained;
@@ -48,10 +48,15 @@ impl MenuTarget {
     }
 }
 
-/// Retarget the app menu's About item to raise `about`, and insert "Check
-/// for Updates…" after it, raising `update`. Call once, on the main thread,
-/// after winit has built its default menu.
-pub(crate) fn install(ctx: &egui::Context, about: MenuRequest, update: MenuRequest) {
+/// Retarget the app menu's About and Quit items, and insert "Check for
+/// Updates…" after About. Call once, on the main thread, after winit has
+/// built its default menu.
+pub(crate) fn install(
+    ctx: &egui::Context,
+    about: MenuRequest,
+    update: MenuRequest,
+    quit: MenuRequest,
+) {
     let Some(mtm) = MainThreadMarker::new() else {
         tracing::warn!("app menu items not installed: not on the main thread");
         return;
@@ -80,6 +85,12 @@ pub(crate) fn install(ctx: &egui::Context, about: MenuRequest, update: MenuReque
     };
     attach_target(mtm, &update_item, ctx, update);
     app_menu.insertItem_atIndex(&update_item, app_menu.indexOfItem(&about_item) + 1);
+
+    let Some(quit_item) = standard_quit_item(&app_menu) else {
+        tracing::warn!("app menu quit confirmation not installed: no standard Quit item");
+        return;
+    };
+    attach_target(mtm, &quit_item, ctx, quit);
 }
 
 /// Point `item` at a new target that raises `request`.
@@ -120,4 +131,12 @@ fn standard_about_item(app_menu: &NSMenu) -> Option<Retained<NSMenuItem>> {
         .itemArray()
         .into_iter()
         .find(|item| item.action() == Some(sel!(orderFrontStandardAboutPanel:)))
+}
+
+/// The app menu item wired to AppKit's standard termination action.
+fn standard_quit_item(app_menu: &NSMenu) -> Option<Retained<NSMenuItem>> {
+    app_menu
+        .itemArray()
+        .into_iter()
+        .find(|item| item.action() == Some(sel!(terminate:)))
 }

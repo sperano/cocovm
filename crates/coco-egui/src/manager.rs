@@ -56,6 +56,7 @@ pub(crate) mod template_install;
 pub(crate) mod templates;
 mod thumbnails;
 mod toolbar;
+mod vm_close;
 mod vm_windows;
 pub(crate) mod welcome;
 mod welcome_image;
@@ -343,6 +344,8 @@ pub struct ManagerApp {
     delete_error: Option<String>,
     /// Per-machine choices and retryable failures while confirming app exit.
     exit: exit::ExitState,
+    /// A running VM window waiting for a suspend-or-shut-down choice.
+    vm_close: vm_close::VmCloseState,
     /// The app's built-in MCP server (`crate::control`), servicing an AI
     /// driving a VM over HTTP. `None` when disabled (`--control-port 0`) or
     /// its bind failed at startup.
@@ -404,6 +407,8 @@ pub struct ManagerApp {
     pub(crate) about_request: crate::menu_request::MenuRequest,
     /// Starts an update check from the macOS application menu.
     pub(crate) update_request: crate::menu_request::MenuRequest,
+    /// Opens the quit confirmation from the macOS application menu.
+    pub(crate) quit_request: crate::menu_request::MenuRequest,
     /// The session's update check (`update.rs`), shown in the welcome
     /// panel and the About window. `pub(crate)` for `ui_tests`.
     pub(crate) update_check: crate::update::UpdateCheck,
@@ -477,6 +482,7 @@ impl ManagerApp {
             new_dialog: None,
             delete_error: None,
             exit: exit::ExitState::default(),
+            vm_close: vm_close::VmCloseState::default(),
             control,
             pending: Vec::new(),
             pending_rename: None,
@@ -497,6 +503,7 @@ impl ManagerApp {
             about_inventory: String::new(),
             about_request: crate::menu_request::MenuRequest::default(),
             update_request: crate::menu_request::MenuRequest::default(),
+            quit_request: crate::menu_request::MenuRequest::default(),
             update_check: crate::update::UpdateCheck::new(crate::update::LATEST_RELEASE_URL),
             thumbnail_use_clock: 0,
             thumbnail_loads_remaining: thumbnails::THUMBNAIL_LOADS_PER_UPDATE,
@@ -611,7 +618,7 @@ impl eframe::App for ManagerApp {
             }
         });
 
-        if !self.exit.is_pending() {
+        if !self.exit.is_pending() && !self.vm_close.is_pending() {
             self.draw_delete_confirmation(ctx);
             self.draw_new_dialog(ctx);
             self.draw_save_template_dialog(ctx);
@@ -628,6 +635,7 @@ impl eframe::App for ManagerApp {
         self.drain_control();
         self.draw_running_vms(ctx);
         self.resolve_control_pending(ctx);
+        self.draw_vm_close_confirmation(ctx);
         self.draw_exit_confirmation(ctx);
     }
 }
