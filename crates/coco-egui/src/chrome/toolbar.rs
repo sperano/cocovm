@@ -9,7 +9,7 @@ const START_DISABLED_HOVER: &str = "This machine is already running";
 /// Disabled-hover text for the Suspend tile while suspended.
 const SUSPEND_DISABLED_HOVER: &str = "This machine is already suspended";
 /// Hover text for the Stop tile while running.
-const STOP_HOVER: &str = "Shut down this machine — same as closing the window";
+const STOP_HOVER: &str = "Choose whether to suspend or shut down this machine";
 /// Hover text for the Stop tile while suspended: closing only drops the
 /// window, the frozen state stays (the manager's Stop is what discards it).
 const STOP_SUSPENDED_HOVER: &str = "Close this window — the machine stays suspended";
@@ -70,8 +70,8 @@ impl CocoApp {
                         self.pending_suspend = true;
                     }
 
-                    // Same path as the window's close box: routes through `stop_vm`, flushing
-                    // dirty media.
+                    // Route through the window's close request so running machines offer the
+                    // same suspend-or-shut-down choice as the close box.
                     let stop_hover = if controllable {
                         STOP_HOVER
                     } else {

@@ -56,6 +56,23 @@ fn running_window_close_defaults_to_suspend_and_cancel_keeps_it_running() {
 }
 
 #[test]
+fn pending_application_exit_ignores_vm_window_close() {
+    let root = TempDir::new("vm-close-during-exit");
+    let mut app = manager(&root);
+    app.quit_request.raise();
+    let ctx = egui::Context::default();
+    crate::test_frame::run_pass(&ctx, egui::RawInput::default(), |ctx| {
+        assert!(!app.handle_exit_request(ctx));
+    });
+
+    app.request_vm_close(0);
+
+    assert!(app.exit.is_pending());
+    assert!(!app.vm_close.is_pending());
+    assert!(app.entries[0].is_running());
+}
+
+#[test]
 fn suspend_and_close_saves_checkpoint_and_closes_window() {
     let root = TempDir::new("vm-close-suspend");
     let mut app = manager(&root);

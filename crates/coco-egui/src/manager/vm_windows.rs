@@ -133,9 +133,9 @@ impl ManagerApp {
         self.focus_first_failed_row(&acted);
     }
 
-    /// The VM window's close box: the power switch for a Running machine
-    /// ([`Self::stop_vm`]), but for a Suspended one merely drops the VM
-    /// object — the frozen state is already on disk from suspend time.
+    /// Closes a VM window after its requested action is confirmed. A running
+    /// machine shuts down through [`Self::stop_vm`]; a suspended machine only
+    /// drops the VM object because its frozen state is already on disk.
     pub(crate) fn close_vm_window(&mut self, index: usize) {
         if self.entries[index].suspended {
             self.entries[index]
