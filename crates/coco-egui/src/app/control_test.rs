@@ -1,4 +1,4 @@
-use crate::control::{MemAddr, Reply};
+use crate::control::{MemAddr, Reply, ScreenshotOptions};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use coco_core::decb::DecbSegment;
@@ -32,23 +32,46 @@ fn screen_text_reports_lines_mode_and_cursor() {
     assert_eq!(screen.cursor, app.machine.basic_text_cursor());
 }
 
-#[test]
-fn screenshot_encodes_a_decodable_png_at_framebuffer_size() {
-    let app = boot();
+/// `app.screenshot(options)`'s PNG, decoded, with the size the reply claims.
+fn decoded_screenshot(
+    app: &CocoApp,
+    options: ScreenshotOptions,
+) -> (image::DynamicImage, u32, u32) {
     let Reply::Screenshot {
         png_base64,
         width,
         height,
-    } = app.screenshot().expect("screenshot should succeed")
+    } = app.screenshot(options).expect("screenshot should succeed")
     else {
         panic!("expected Reply::Screenshot");
     };
-    assert_eq!(width, app.machine.fb_width);
-    assert_eq!(height, app.machine.fb_height);
     let bytes = BASE64.decode(&png_base64).expect("valid base64");
     let decoded = image::load_from_memory(&bytes).expect("valid PNG");
-    assert_eq!(decoded.width(), width);
-    assert_eq!(decoded.height(), height);
+    (decoded, width, height)
+}
+
+#[test]
+fn raw_screenshot_encodes_a_decodable_png_at_framebuffer_size() {
+    let app = boot();
+    let raw = ScreenshotOptions {
+        aspect_correct: false,
+        max_size: None,
+    };
+    let (decoded, width, height) = decoded_screenshot(&app, raw);
+    assert_eq!(
+        (width, height),
+        (app.machine.fb_width, app.machine.fb_height)
+    );
+    assert_eq!((decoded.width(), decoded.height()), (width, height));
+}
+
+#[test]
+fn default_screenshot_is_stretched_to_four_by_three() {
+    let app = boot();
+    assert_eq!((app.machine.fb_width, app.machine.fb_height), (640, 240));
+    let (decoded, width, height) = decoded_screenshot(&app, ScreenshotOptions::default());
+    assert_eq!((width, height), (640, 480));
+    assert_eq!((decoded.width(), decoded.height()), (640, 480));
 }
 
 #[test]

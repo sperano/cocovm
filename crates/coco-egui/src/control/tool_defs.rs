@@ -10,7 +10,7 @@ use super::enter_basic::BASIC_LINE_MAX_CHARS;
 use super::key_names;
 use super::{
     MAX_ENTER_BASIC_CHARS, MAX_HOLD_FIELDS, MAX_PEEK_LEN, MAX_PHYSICAL_ADDR, MAX_POKE_LEN,
-    MAX_TYPE_TEXT_CHARS, MAX_WAIT_FIELDS, MAX_WAIT_PATTERN_CHARS,
+    MAX_TYPE_TEXT_CHARS, MAX_WAIT_FIELDS, MAX_WAIT_PATTERN_CHARS, MIN_SCREENSHOT_SIZE,
 };
 
 mod breakpoints;
@@ -124,9 +124,27 @@ fn screen_text(include_annotations: bool) -> Value {
 fn screenshot(include_annotations: bool) -> Value {
     tool(
         "screenshot",
-        "Capture the VM's framebuffer as a PNG. GIME graphics modes are 640x240 with \
-         non-square pixels.",
-        object_schema(json!({"vm": vm_property()}), &[]),
+        "Capture the VM's framebuffer as a PNG. The raw frame is 640x240 with 1:2 \
+         pixels; by default it is stretched to the display's 4:3 shape (640x480) so \
+         pixels come out square.",
+        object_schema(
+            json!({
+                "vm": vm_property(),
+                "aspect_correct": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Stretch to the 4:3 display aspect ratio; false returns the \
+                                    raw framebuffer."
+                },
+                "max_size": {
+                    "type": "integer",
+                    "minimum": MIN_SCREENSHOT_SIZE,
+                    "description": "Shrink the image, keeping its shape, so its longer side is \
+                                    at most this many pixels. Never enlarges."
+                }
+            }),
+            &[],
+        ),
         READ_ONLY,
         include_annotations,
     )

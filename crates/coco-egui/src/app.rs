@@ -18,6 +18,7 @@ pub(crate) use frame::SUSPENDED_SCRIM;
 mod input;
 mod presentation;
 pub(crate) mod scheduling;
+mod screenshot;
 pub(crate) use input::has_keyboard_focus;
 
 pub(crate) struct CocoApp {
