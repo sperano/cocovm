@@ -1,6 +1,6 @@
 //! Hand-rolled HTTP/1.1, just enough to carry MCP's "streamable HTTP"
 //! transport (JSON responses only — no SSE, no chunked/streaming bodies).
-//! [`parse_request`]/[`write_response`] are the wire-level primitives;
+//! [`parse_head`]/[`read_body`]/[`write_response`] are the wire-level primitives;
 //! [`serve_connection`] is the per-connection loop: parse a request, route
 //! it, dispatch its body through [`crate::control::jsonrpc::dispatch`], and
 //! reply — repeating until the client closes the connection.
@@ -47,8 +47,26 @@ impl HttpRequest {
 /// Read one HTTP request: the request line, headers up to a blank line, then
 /// exactly `Content-Length` body bytes. `Ok(None)` at a clean EOF between
 /// requests (keep-alive's idle close). A `chunked` body or headers over
-/// [`MAX_HEADER_BYTES`]/a body over [`MAX_BODY_BYTES`] is `Err`.
+/// [`MAX_HEADER_BYTES`]/a body over [`MAX_BODY_BYTES`] is `Err`. The server
+/// itself calls the two halves separately (see [`parse_head`]).
+#[cfg(test)]
 pub(crate) fn parse_request(reader: &mut impl BufRead) -> io::Result<Option<HttpRequest>> {
+    let Some(head) = parse_head(reader)? else {
+        return Ok(None);
+    };
+    read_body(reader, head).map(Some)
+}
+
+/// A request whose head is parsed but whose body is still on the wire.
+struct RequestHead {
+    request: HttpRequest,
+    content_length: usize,
+}
+
+/// Read the request line and headers, and validate the body's framing,
+/// without reading the body (so [`serve_connection`] can refuse an
+/// unauthorized request before accepting up to [`MAX_BODY_BYTES`] from it).
+fn parse_head(reader: &mut impl BufRead) -> io::Result<Option<RequestHead>> {
     let mut budget = (&mut *reader).take(MAX_HEADER_BYTES);
     let mut line = String::new();
     if budget.read_line(&mut line)? == 0 {
@@ -74,14 +92,23 @@ pub(crate) fn parse_request(reader: &mut impl BufRead) -> io::Result<Option<Http
     if content_length > MAX_BODY_BYTES {
         return Err(protocol_error("request body too large"));
     }
-    let mut body = vec![0u8; content_length];
-    reader.read_exact(&mut body)?;
-    Ok(Some(HttpRequest {
+    let request = HttpRequest {
         method,
         path,
         headers,
-        body,
+        body: Vec::new(),
+    };
+    Ok(Some(RequestHead {
+        request,
+        content_length,
     }))
+}
+
+fn read_body(reader: &mut impl BufRead, head: RequestHead) -> io::Result<HttpRequest> {
+    let mut request = head.request;
+    request.body = vec![0u8; head.content_length];
+    reader.read_exact(&mut request.body)?;
+    Ok(request)
 }
 
 fn protocol_error(message: &str) -> io::Error {
@@ -191,7 +218,7 @@ fn reason_phrase(status: u16) -> &'static str {
 /// error, or a `Connection: close` request. `sessions` is shared across every
 /// connection the listener accepts (MCP session IDs aren't per-connection).
 /// With a `token`, a request without its `Authorization: Bearer` header gets
-/// a 401 and nothing else.
+/// a 401 as soon as its headers are read, and the connection is closed.
 pub(super) fn serve_connection(
     stream: TcpStream,
     handler: &mut Mcp,
@@ -204,8 +231,8 @@ pub(super) fn serve_connection(
     let mut reader = BufReader::new(stream);
     let mut writer = BufWriter::new(write_half);
     loop {
-        let request = match parse_request(&mut reader) {
-            Ok(Some(request)) => request,
+        let head = match parse_head(&mut reader) {
+            Ok(Some(head)) => head,
             Ok(None) => return,
             Err(e) if is_timeout(&e) => return,
             Err(_) => {
@@ -213,18 +240,20 @@ pub(super) fn serve_connection(
                 return;
             }
         };
+        // Checked before the body is read, and answered with a close, so an
+        // unauthorized peer neither streams a body in nor keeps a slot.
+        if token.is_some_and(|t| !t.authorizes(head.request.header("authorization"))) {
+            let _ = write_unauthorized(&mut writer);
+            return;
+        }
+        let request = match read_body(&mut reader, head) {
+            Ok(request) => request,
+            Err(_) => return,
+        };
         let close = request
             .header("connection")
             .is_some_and(|v| v.eq_ignore_ascii_case("close"));
-        let handled = if token.is_some_and(|t| !t.authorizes(request.header("authorization"))) {
-            write_unauthorized(&mut writer)
-        } else {
-            handle_request(&request, handler, sessions, &mut writer)
-        };
-        if handled.is_err() {
-            return;
-        }
-        if close {
+        if handle_request(&request, handler, sessions, &mut writer).is_err() || close {
             return;
         }
     }
@@ -232,12 +261,13 @@ pub(super) fn serve_connection(
 
 /// A 401 with the challenge RFC 6750 section 3 requires.
 fn write_unauthorized(writer: &mut impl Write) -> io::Result<()> {
-    write_response(
+    write_response_with_connection(
         writer,
         401,
         "text/plain",
         b"missing or invalid bearer token",
         &[("WWW-Authenticate", BEARER_CHALLENGE)],
+        "close",
     )
 }
 

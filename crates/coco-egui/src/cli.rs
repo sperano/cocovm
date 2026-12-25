@@ -33,7 +33,7 @@ pub(crate) struct Cli {
 
     /// Port the built-in MCP server listens on, at
     /// `http://127.0.0.1:<port>/mcp` (`crate::control`; every interface with
-    /// `--control-bind-all`). `0` disables it entirely.
+    /// `--control-bind-all` and a control token). `0` disables it entirely.
     #[arg(long, env = crate::control::PORT_ENV)]
     pub(crate) control_port: Option<u16>,
 
@@ -46,7 +46,9 @@ pub(crate) struct Cli {
 
     /// Listen on every network interface (`0.0.0.0`) instead of loopback.
     /// Honoured only while a control token is set. Same flag grammar as
-    /// `--toolbar-icons-only`.
+    /// `--toolbar-icons-only`: a bare flag takes the next argument as its
+    /// value, so put the machine's slug first or write
+    /// `--control-bind-all=true`.
     #[arg(
         long,
         env = crate::control::BIND_ALL_ENV,

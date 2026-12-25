@@ -761,3 +761,22 @@ fn save_file_with_no_existing_file_starts_from_the_template() {
         "untouched field must stay unset: {saved}"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn save_file_with_a_token_makes_the_file_owner_only() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = TempDir::new("config-save-token-mode");
+    let path = dir.path().join("config.toml");
+    std::fs::write(&path, "").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let file = FileConfig {
+        control_token: Some("secret".to_string()),
+        ..FileConfig::default()
+    };
+
+    save_file(&path, &file).expect("save must succeed");
+
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, PRIVATE_FILE_MODE);
+}

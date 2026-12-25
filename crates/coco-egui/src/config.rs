@@ -515,8 +515,32 @@ pub(crate) fn save_file(path: &Path, file: &FileConfig) -> Result<(), String> {
         fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
     }
     let tmp_path = path.with_extension("toml.tmp");
-    fs::write(&tmp_path, doc.to_string()).map_err(|e| format!("{}: {e}", tmp_path.display()))?;
+    write_new(&tmp_path, &doc.to_string(), file.control_token.is_some())
+        .map_err(|e| format!("{}: {e}", tmp_path.display()))?;
     fs::rename(&tmp_path, path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Owner-only permissions for a config file that holds the MCP token.
+#[cfg(unix)]
+const PRIVATE_FILE_MODE: u32 = 0o600;
+
+/// Writes `text` to `path`, replacing it. With `private` (the text holds a
+/// secret), a Unix file is created owner-only, [`PRIVATE_FILE_MODE`], and an
+/// existing one is narrowed to it, so the token isn't world-readable.
+fn write_new(path: &Path, text: &str, private: bool) -> std::io::Result<()> {
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+        options.mode(PRIVATE_FILE_MODE);
+        let mut file = options.open(path)?;
+        file.set_permissions(fs::Permissions::from_mode(PRIVATE_FILE_MODE))?;
+        return file.write_all(text.as_bytes());
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+    options.open(path)?.write_all(text.as_bytes())
 }
 
 /// Updates only the manager sort preference while preserving every other

@@ -106,11 +106,18 @@ impl Drop for ControlServer {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .shutdown_all();
-        let _ = TcpStream::connect((Ipv4Addr::LOCALHOST, self.addr.port()));
+        let _ = TcpStream::connect(shutdown_wake_addr(self.addr));
         if let Some(thread) = self.accept_thread.take() {
             let _ = thread.join();
         }
     }
+}
+
+/// Where [`ControlServer`]'s drop connects to unblock its `accept`: loopback
+/// on the bound port, since `0.0.0.0` is a bind address, not a destination
+/// (Windows refuses a connect to it).
+fn shutdown_wake_addr(bound: SocketAddr) -> SocketAddr {
+    SocketAddr::from((Ipv4Addr::LOCALHOST, bound.port()))
 }
 
 fn spawn_accept_thread(

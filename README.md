@@ -151,7 +151,9 @@ the `hotkey_*` keys, and the template describes their syntax.
 ## Control a VM with MCP
 
 CoCoVM serves an MCP endpoint at `http://127.0.0.1:6809/mcp` by default. The
-listener accepts local connections only, and it runs inside the application.
+listener runs inside the application and accepts local connections only,
+unless you set a token and `control_bind_all` (see
+[Require a token](#require-a-token)).
 
 To register the endpoint with Claude Code, run:
 

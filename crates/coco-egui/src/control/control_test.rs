@@ -178,6 +178,10 @@ fn untokened_server_needs_no_authorization_header() {
     );
 }
 
+/// Upper bound on a `ControlServer` drop in the shutdown tests; a stuck
+/// accept thread fails the test instead of hanging it.
+const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(5);
+
 #[test]
 fn bind_all_with_a_token_listens_on_every_interface_and_still_shuts_down() {
     let server = bind_with_token(true);
@@ -187,7 +191,54 @@ fn bind_all_with_a_token_listens_on_every_interface_and_still_shuts_down() {
         send(server.port(), "POST", MCP_PATH, &auth, INITIALIZE).0,
         200
     );
-    drop(server);
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        drop(server);
+        done_tx.send(()).unwrap();
+    });
+    done_rx
+        .recv_timeout(SHUTDOWN_DEADLINE)
+        .expect("dropping a 0.0.0.0 server must stop its accept thread");
+}
+
+#[test]
+fn shutdown_wakes_the_listener_through_loopback() {
+    let bound = std::net::SocketAddr::from((Ipv4Addr::UNSPECIFIED, 6809));
+    assert_eq!(
+        shutdown_wake_addr(bound),
+        std::net::SocketAddr::from((Ipv4Addr::LOCALHOST, 6809))
+    );
+}
+
+#[test]
+fn bind_all_without_a_token_stays_on_loopback() {
+    let access = ControlAccess {
+        token: None,
+        bind_all: true,
+    };
+    let server = ControlServer::bind_with(0, &access, Arc::new(|| {})).expect("bind");
+    assert_eq!(server.local_addr().ip(), Ipv4Addr::LOCALHOST);
+}
+
+#[test]
+fn unauthorized_request_is_refused_before_its_body_and_closes_the_connection() {
+    let server = bind_with_token(false);
+    let mut stream = connect(server.port());
+    // Announces a body it never sends: the 401 must not wait for it.
+    let head =
+        format!("POST {MCP_PATH} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 100\r\n\r\n");
+    stream.write_all(head.as_bytes()).unwrap();
+    let mut reader = BufReader::new(stream);
+    let (status, headers, _) = read_response(&mut reader);
+    assert_eq!(status, 401);
+    assert_eq!(headers.get("connection").map(String::as_str), Some("close"));
+    let mut rest = Vec::new();
+    assert_eq!(
+        reader
+            .read_to_end(&mut rest)
+            .expect("server closes, not times out"),
+        0
+    );
 }
 
 #[test]

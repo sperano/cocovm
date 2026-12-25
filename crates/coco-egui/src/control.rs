@@ -1,7 +1,7 @@
 //! The app's built-in MCP server: `cocovm` itself answers MCP over HTTP
-//! ("streamable HTTP" transport, JSON responses only) on `127.0.0.1:<port>`
-//! (every interface, behind a bearer token, with `control::auth`),
-//! rather than a separate proxy process. An accept thread ([`ControlServer`])
+//! ("streamable HTTP" transport, JSON responses only) on `127.0.0.1:<port>`,
+//! or on every interface when both a bearer token and `control_bind_all` are
+//! set (`control::auth`), rather than a separate proxy process. An accept thread ([`ControlServer`])
 //! hands each connection to its own thread, which parses HTTP and JSON-RPC
 //! and answers `initialize`/`ping`/`tools/list`/notifications itself
 //! (`control::http`, `control::jsonrpc`, `control::mcp`); a `tools/call` or
