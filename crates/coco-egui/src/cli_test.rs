@@ -216,3 +216,26 @@ fn check_for_updates_bare_flag_means_true_and_takes_an_explicit_value() {
         Some(Some(false))
     );
 }
+
+#[test]
+fn bare_control_bind_all_leaves_a_following_slug_positional() {
+    use clap::Parser as _;
+
+    let parse = |args: &[&str]| {
+        Cli::try_parse_from(args)
+            .map(|cli| (cli.control_bind_all, cli.machine))
+            .ok()
+    };
+    assert_eq!(
+        parse(&["cocovm", "--control-bind-all", "my-coco"]),
+        Some((Some(true), Some("my-coco".to_string())))
+    );
+    assert_eq!(
+        parse(&["cocovm", "--control-bind-all", "yes"]),
+        Some((Some(true), Some("yes".to_string())))
+    );
+    assert_eq!(
+        parse(&["cocovm", "--control-bind-all=false", "my-coco"]),
+        Some((Some(false), Some("my-coco".to_string())))
+    );
+}

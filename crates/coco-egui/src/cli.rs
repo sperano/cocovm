@@ -45,14 +45,15 @@ pub(crate) struct Cli {
     pub(crate) control_token: Option<String>,
 
     /// Listen on every network interface (`0.0.0.0`) instead of loopback.
-    /// Honoured only while a control token is set. Same flag grammar as
-    /// `--toolbar-icons-only`: a bare flag takes the next argument as its
-    /// value, so put the machine's slug first or write
-    /// `--control-bind-all=true`.
+    /// Honoured only while a control token is set. Bare
+    /// `--control-bind-all` means `true`; a value needs `=`
+    /// (`--control-bind-all=false`), so a machine slug after the bare flag
+    /// stays the slug.
     #[arg(
         long,
         env = crate::control::BIND_ALL_ENV,
         num_args = 0..=1,
+        require_equals = true,
         default_missing_value = "true",
         value_parser = clap::builder::BoolishValueParser::new()
     )]

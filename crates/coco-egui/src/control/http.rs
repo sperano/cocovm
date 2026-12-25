@@ -248,7 +248,11 @@ pub(super) fn serve_connection(
         }
         let request = match read_body(&mut reader, head) {
             Ok(request) => request,
-            Err(_) => return,
+            Err(e) if is_timeout(&e) => return,
+            Err(_) => {
+                let _ = write_response(&mut writer, 400, "text/plain", b"bad request", &[]);
+                return;
+            }
         };
         let close = request
             .header("connection")

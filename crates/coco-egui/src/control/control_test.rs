@@ -242,6 +242,22 @@ fn unauthorized_request_is_refused_before_its_body_and_closes_the_connection() {
 }
 
 #[test]
+fn authorized_request_with_a_truncated_body_gets_bad_request() {
+    let server = bind_with_token(false);
+    let mut stream = connect(server.port());
+    let request = format!(
+        "POST {MCP_PATH} HTTP/1.1\r\nHost: 127.0.0.1\r\n\
+         Authorization: Bearer {TEST_TOKEN}\r\nContent-Length: 100\r\n\r\n{{\"jsonrpc\""
+    );
+    stream.write_all(request.as_bytes()).unwrap();
+    stream.shutdown(std::net::Shutdown::Write).unwrap();
+    let mut reader = BufReader::new(stream);
+    let (status, _, body) = read_response(&mut reader);
+    assert_eq!(status, 400);
+    assert_eq!(body, "bad request");
+}
+
+#[test]
 fn batch_rules_follow_the_session_protocol_across_connections() {
     let server = bind();
     let batch = r#"[{"jsonrpc":"2.0","id":3,"method":"ping"},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"ping"}]"#;

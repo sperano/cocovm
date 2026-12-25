@@ -780,3 +780,25 @@ fn save_file_with_a_token_makes_the_file_owner_only() {
     let mode = std::fs::metadata(&path).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, PRIVATE_FILE_MODE);
 }
+
+#[cfg(unix)]
+#[test]
+fn save_file_with_a_token_narrows_a_stale_world_readable_temp_file() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = TempDir::new("config-save-token-stale-tmp");
+    let path = dir.path().join("config.toml");
+    // `save_file` writes `config.toml.tmp` and renames it: an existing temp
+    // file keeps its mode through the open, so only the narrowing fixes it.
+    let tmp_path = path.with_extension("toml.tmp");
+    std::fs::write(&tmp_path, "").unwrap();
+    std::fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let file = FileConfig {
+        control_token: Some("secret".to_string()),
+        ..FileConfig::default()
+    };
+
+    save_file(&path, &file).expect("save must succeed");
+
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, PRIVATE_FILE_MODE);
+}
