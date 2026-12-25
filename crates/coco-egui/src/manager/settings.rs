@@ -34,6 +34,9 @@ pub(crate) struct SettingsDialog {
     /// Effective port as opened; Save only moves the listener when the user
     /// changed it here, so an unrelated save never retries a failed bind.
     opened_control_port: u16,
+    /// Preserved unchanged: file-only keys the dialog has no field for.
+    control_token: Option<String>,
+    control_bind_all: Option<bool>,
     assets_url: String,
     eou_url: String,
     toolbar_icons_only: bool,
@@ -94,6 +97,8 @@ impl SettingsDialog {
                 control_port
             },
             opened_control_port: control_port,
+            control_token: file.control_token,
+            control_bind_all: file.control_bind_all,
             assets_url: file
                 .assets_url
                 .unwrap_or_else(|| crate::startup::DEFAULT_ASSETS_URL.to_string()),
@@ -152,6 +157,8 @@ impl SettingsDialog {
         let mut file = FileConfig {
             log_level: (self.log_level != config::DEFAULT_LOG_LEVEL).then_some(self.log_level),
             control_port: (control_port != DEFAULT_PORT).then_some(control_port),
+            control_token: self.control_token.clone(),
+            control_bind_all: self.control_bind_all,
             assets_url: url_override(&self.assets_url, crate::startup::DEFAULT_ASSETS_URL),
             eou_url: url_override(&self.eou_url, crate::nitros9::EOU_URL),
             toolbar_icons_only: (self.toolbar_icons_only != config::DEFAULT_TOOLBAR_ICONS_ONLY)

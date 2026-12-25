@@ -39,6 +39,9 @@ pub(crate) const DEFAULT_WELCOME_IMAGE_CYCLE_SECS: NonZeroU32 = NonZeroU32::new(
 /// Built-in default for `welcome_image_shuffle`: cycle in file-name order.
 pub(crate) const DEFAULT_WELCOME_IMAGE_SHUFFLE: bool = false;
 
+/// Built-in default for `control_bind_all`: loopback only.
+pub(crate) const DEFAULT_CONTROL_BIND_ALL: bool = false;
+
 /// Built-in default for `check_for_updates`: one request to GitHub per
 /// launch (`update.rs`).
 pub(crate) const DEFAULT_CHECK_FOR_UPDATES: bool = true;
@@ -64,6 +67,9 @@ pub(crate) const DEFAULT_MANAGER_SORT: ManagerSort = ManagerSort::CreatedDesc;
 pub(crate) struct FileConfig {
     pub(crate) log_level: Option<LogLevel>,
     pub(crate) control_port: Option<u16>,
+    /// Blank means no token, like an unset key.
+    pub(crate) control_token: Option<String>,
+    pub(crate) control_bind_all: Option<bool>,
     pub(crate) assets_url: Option<String>,
     pub(crate) eou_url: Option<String>,
     pub(crate) toolbar_icons_only: Option<bool>,
@@ -195,6 +201,8 @@ pub(crate) struct Config {
     /// True when a CLI flag or env var supplied `control_port`; the Settings
     /// dialog then leaves the live listener alone on save.
     pub(crate) control_port_overridden: bool,
+    /// The MCP token and bind address, read once at startup.
+    pub(crate) control_access: crate::control::ControlAccess,
     pub(crate) assets_url: String,
     pub(crate) eou_url: String,
     /// True when a CLI flag or env var supplied `eou_url`; the Settings
@@ -274,6 +282,15 @@ pub(crate) fn resolve(cli: Cli, file: FileConfig) -> Config {
             .or(file.control_port)
             .unwrap_or(crate::control::DEFAULT_PORT),
         control_port_overridden,
+        control_access: crate::control::ControlAccess {
+            token: non_blank(cli.control_token)
+                .or_else(|| non_blank(file.control_token))
+                .and_then(|token| crate::control::BearerToken::new(&token)),
+            bind_all: cli
+                .control_bind_all
+                .or(file.control_bind_all)
+                .unwrap_or(DEFAULT_CONTROL_BIND_ALL),
+        },
         assets_url: cli
             .assets_url
             .or(file.assets_url)
@@ -347,6 +364,12 @@ fn default_config_template() -> String {
 # MCP control-server port; 0 disables it
 # control_port = {control_port}
 
+# bearer token every MCP request must carry (Authorization: Bearer <token>); blank requires none
+# control_token = \"\"
+
+# listen on every network interface instead of 127.0.0.1; only honoured with a control_token
+# control_bind_all = {control_bind_all}
+
 # first-run asset bundle URL
 # assets_url = \"{assets_url}\"
 
@@ -380,6 +403,7 @@ fn default_config_template() -> String {
 # manager_sort = \"{manager_sort}\"
 ",
         control_port = crate::control::DEFAULT_PORT,
+        control_bind_all = DEFAULT_CONTROL_BIND_ALL,
         assets_url = crate::startup::DEFAULT_ASSETS_URL,
         eou_url = crate::nitros9::EOU_URL,
         toolbar_icons_only = DEFAULT_TOOLBAR_ICONS_ONLY,
@@ -455,6 +479,8 @@ pub(crate) fn save_file(path: &Path, file: &FileConfig) -> Result<(), String> {
 
     set_or_remove(&mut doc, "log_level", file.log_level.map(log_level_name));
     set_or_remove(&mut doc, "control_port", file.control_port.map(i64::from));
+    set_or_remove(&mut doc, "control_token", file.control_token.clone());
+    set_or_remove(&mut doc, "control_bind_all", file.control_bind_all);
     set_or_remove(&mut doc, "assets_url", file.assets_url.clone());
     set_or_remove(&mut doc, "eou_url", file.eou_url.clone());
     set_or_remove(&mut doc, "toolbar_icons_only", file.toolbar_icons_only);

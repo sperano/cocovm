@@ -22,6 +22,8 @@ fn no_relevant_env_vars_set() -> bool {
     [
         "COCOVM_LOG_LEVEL",
         "COCOVM_CONTROL_PORT",
+        "COCOVM_CONTROL_TOKEN",
+        "COCOVM_CONTROL_BIND_ALL",
         "COCOVM_ASSETS_URL",
         "COCOVM_EOU_URL",
         "COCOVM_TOOLBAR_ICONS_ONLY",
@@ -185,6 +187,64 @@ fn built_in_defaults_apply_when_nothing_else_is_set() {
     assert!(config.check_for_updates);
     assert_eq!(config.hotkeys, DEFAULT_HOTKEYS);
     assert_eq!(config.manager_sort, ManagerSort::CreatedDesc);
+    assert_eq!(
+        config.control_access,
+        crate::control::ControlAccess::default()
+    );
+}
+
+fn control_file(token: &str, bind_all: bool) -> FileConfig {
+    FileConfig {
+        control_token: Some(token.to_string()),
+        control_bind_all: Some(bind_all),
+        ..FileConfig::default()
+    }
+}
+
+#[test]
+fn control_token_flag_beats_the_file() {
+    let cli = Cli::try_parse_from([
+        "cocovm",
+        "--control-token",
+        "cli-token",
+        "--control-bind-all=false",
+    ])
+    .expect("flags parse");
+    let access = resolve(cli, control_file("file-token", true)).control_access;
+    assert_eq!(access.token, crate::control::BearerToken::new("cli-token"));
+    assert!(!access.bind_all);
+}
+
+#[test]
+fn a_blank_control_token_flag_falls_through_to_the_file() {
+    let cli = Cli::try_parse_from(["cocovm", "--control-token", "  "]).expect("flag parses");
+    let access = resolve(cli, control_file("file-token", false)).control_access;
+    assert_eq!(access.token, crate::control::BearerToken::new("file-token"));
+}
+
+#[test]
+fn control_token_and_bind_all_come_from_the_file() {
+    if !no_relevant_env_vars_set() {
+        return;
+    }
+    let access = resolve(bare_cli(), control_file("file-token", true)).control_access;
+    assert_eq!(access.token, crate::control::BearerToken::new("file-token"));
+    assert!(access.bind_all);
+}
+
+#[test]
+fn a_blank_file_control_token_requires_none() {
+    if !no_relevant_env_vars_set() {
+        return;
+    }
+    let access = resolve(bare_cli(), control_file("", false)).control_access;
+    assert_eq!(access.token, None);
+}
+
+#[test]
+fn bare_control_bind_all_flag_means_true() {
+    let cli = Cli::try_parse_from(["cocovm", "--control-bind-all"]).expect("flag parses");
+    assert!(resolve(cli, FileConfig::default()).control_access.bind_all);
 }
 
 #[test]
@@ -315,6 +375,8 @@ fn default_template_uncommented_resolves_to_true_defaults() {
     let FileConfig {
         log_level,
         control_port,
+        control_token,
+        control_bind_all,
         assets_url,
         eou_url,
         toolbar_icons_only,
@@ -345,6 +407,14 @@ fn default_template_uncommented_resolves_to_true_defaults() {
     );
     assert!(
         control_port.is_some(),
+        "every FileConfig parameter needs a commented line in the template"
+    );
+    assert!(
+        control_token.is_some(),
+        "every FileConfig parameter needs a commented line in the template"
+    );
+    assert!(
+        control_bind_all.is_some(),
         "every FileConfig parameter needs a commented line in the template"
     );
     assert!(
@@ -570,6 +640,8 @@ fn save_file_round_trips_through_load() {
     let file = FileConfig {
         log_level: Some(LogLevel::Debug),
         control_port: Some(7001),
+        control_token: Some("saved-token".to_string()),
+        control_bind_all: Some(true),
         assets_url: Some("https://example.test/bundle.tgz".to_string()),
         eou_url: Some("https://example.test/eou.zip".to_string()),
         toolbar_icons_only: Some(true),

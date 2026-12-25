@@ -370,6 +370,9 @@ pub struct ManagerApp {
     /// (`Config::control_port_overridden`); Settings then leaves the live
     /// listener alone on save so the override keeps winning until restart.
     pub(crate) control_port_overridden: bool,
+    /// Token and bind address every listener (startup and each Settings
+    /// rebind) uses (`Config::control_access`).
+    pub(crate) control_access: crate::control::ControlAccess,
     /// Re-levels the global log subscriber on a Settings save
     /// (`startup::setup_logging`); `None` outside the app unless a test seeds one.
     pub(crate) log_reload: Option<crate::startup::LogReload>,
@@ -490,6 +493,7 @@ impl ManagerApp {
             toolbar_icons_only: false,
             toolbar_icons_only_overridden: false,
             control_port_overridden: false,
+            control_access: crate::control::ControlAccess::default(),
             log_reload: None,
             log_level_overridden: false,
             status_bar_icons_only: false,

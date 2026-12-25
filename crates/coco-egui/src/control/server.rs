@@ -12,9 +12,9 @@ use std::time::{Duration, Instant};
 #[cfg(test)]
 use super::{Action, MCP_PATH, tool_defs};
 use super::{
-    CONTROL_IO_TIMEOUT, CONTROL_REPLY_TIMEOUT, ControlError, Incoming, MAX_CONTROL_CONNECTIONS,
-    MAX_INCOMING_CONTROL_REQUESTS, Reply, ReplyHandle, Request, Response, Wake, http, mcp, session,
-    tools,
+    BearerToken, CONTROL_IO_TIMEOUT, CONTROL_REPLY_TIMEOUT, ControlAccess, ControlError, Incoming,
+    MAX_CONTROL_CONNECTIONS, MAX_INCOMING_CONTROL_REQUESTS, Reply, ReplyHandle, Request, Response,
+    Wake, http, mcp, session, tools,
 };
 
 /// How often a waiting connection checks for server shutdown.
@@ -40,9 +40,17 @@ pub struct ControlServer {
 }
 
 impl ControlServer {
-    /// Bind `127.0.0.1:port` (`0` picks a free port, see [`Self::port`]).
+    /// Bind `127.0.0.1:port` (`0` picks a free port, see [`Self::port`])
+    /// with no token required.
+    #[cfg(test)]
     pub fn bind(port: u16, wake: Wake) -> io::Result<Self> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
+        Self::bind_with(port, &ControlAccess::default(), wake)
+    }
+
+    /// Bind `port` on [`ControlAccess::listen_ip`], requiring its token (if
+    /// any) on every request.
+    pub fn bind_with(port: u16, access: &ControlAccess, wake: Wake) -> io::Result<Self> {
+        let listener = TcpListener::bind((access.listen_ip(), port))?;
         let addr = listener.local_addr()?;
         let (tx, incoming) = mpsc::sync_channel(MAX_INCOMING_CONTROL_REQUESTS);
         let shutdown = Arc::new(AtomicBool::new(false));
@@ -54,6 +62,7 @@ impl ControlServer {
             Arc::clone(&wake),
             Arc::clone(&shutdown),
             Arc::clone(&active),
+            access.token.clone().map(Arc::new),
         )?;
         Ok(Self {
             addr,
@@ -67,6 +76,11 @@ impl ControlServer {
 
     pub fn port(&self) -> u16 {
         self.addr.port()
+    }
+
+    /// The bound address (`0.0.0.0:<port>` when every interface listens).
+    pub fn local_addr(&self) -> SocketAddr {
+        self.addr
     }
 
     /// The next queued request, if any. Never blocks.
@@ -92,7 +106,7 @@ impl Drop for ControlServer {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .shutdown_all();
-        let _ = TcpStream::connect(self.addr);
+        let _ = TcpStream::connect((Ipv4Addr::LOCALHOST, self.addr.port()));
         if let Some(thread) = self.accept_thread.take() {
             let _ = thread.join();
         }
@@ -105,10 +119,11 @@ fn spawn_accept_thread(
     wake: Arc<WakeGate>,
     stop: Arc<AtomicBool>,
     active: Arc<Mutex<ActiveConnections>>,
+    token: Option<Arc<BearerToken>>,
 ) -> io::Result<JoinHandle<()>> {
     thread::Builder::new()
         .name("cocovm-mcp-accept".into())
-        .spawn(move || accept_loop(listener, tx, wake, stop, active))
+        .spawn(move || accept_loop(listener, tx, wake, stop, active, token))
 }
 
 fn accept_loop(
@@ -117,6 +132,7 @@ fn accept_loop(
     wake: Arc<WakeGate>,
     stop: Arc<AtomicBool>,
     active: Arc<Mutex<ActiveConnections>>,
+    token: Option<Arc<BearerToken>>,
 ) {
     let sessions = Arc::new(Mutex::new(session::SessionStore::default()));
     let mut workers = Vec::new();
@@ -139,6 +155,7 @@ fn accept_loop(
             Arc::clone(&wake),
             Arc::clone(&sessions),
             Arc::clone(&stop),
+            token.clone(),
             ConnectionGuard::new(connection_id, Arc::clone(&active)),
         ) {
             workers.push(worker);
@@ -159,13 +176,14 @@ fn spawn_connection(
     wake: Arc<WakeGate>,
     sessions: Arc<Mutex<session::SessionStore>>,
     stop: Arc<AtomicBool>,
+    token: Option<Arc<BearerToken>>,
     guard: ConnectionGuard,
 ) -> io::Result<JoinHandle<()>> {
     thread::Builder::new()
         .name("cocovm-mcp-conn".into())
         .spawn(move || {
             let _guard = guard;
-            serve_connection(stream, tx, wake, sessions, stop);
+            serve_connection(stream, tx, wake, sessions, stop, token.as_deref());
         })
 }
 
@@ -252,6 +270,7 @@ fn serve_connection(
     wake: Arc<WakeGate>,
     sessions: Arc<Mutex<session::SessionStore>>,
     stop: Arc<AtomicBool>,
+    token: Option<&BearerToken>,
 ) {
     if stream.set_read_timeout(Some(CONTROL_IO_TIMEOUT)).is_err()
         || stream.set_write_timeout(Some(CONTROL_IO_TIMEOUT)).is_err()
@@ -268,7 +287,7 @@ fn serve_connection(
         disconnect_probe: Some(disconnect_probe),
     };
     let mut mcp = mcp::Mcp::new(Box::new(backend));
-    http::serve_connection(stream, &mut mcp, &sessions);
+    http::serve_connection(stream, &mut mcp, &sessions, token);
 }
 
 struct ReplyWait {

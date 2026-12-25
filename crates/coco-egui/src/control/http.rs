@@ -14,6 +14,7 @@ use std::time::Instant;
 use serde_json::Value;
 
 use super::MCP_PATH;
+use super::auth::BearerToken;
 use super::jsonrpc;
 use super::mcp::{Mcp, ProtocolVersion};
 use super::session::{ActiveSession, SessionStore};
@@ -24,6 +25,8 @@ const MAX_HEADER_BYTES: u64 = 16 * 1024;
 /// Longest request body accepted (a `poke`'s bytes are the largest
 /// legitimate `tools/call` body and sit far below this).
 const MAX_BODY_BYTES: usize = 1024 * 1024;
+/// `WWW-Authenticate` value on a 401.
+const BEARER_CHALLENGE: &str = "Bearer realm=\"cocovm\"";
 
 /// One parsed HTTP request. Header names are lower-cased so callers don't
 /// have to case-fold themselves.
@@ -175,6 +178,7 @@ fn reason_phrase(status: u16) -> &'static str {
         200 => "OK",
         202 => "Accepted",
         400 => "Bad Request",
+        401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
@@ -186,10 +190,13 @@ fn reason_phrase(status: u16) -> &'static str {
 /// Serve one connection: parse-route-reply in a loop until EOF, a protocol
 /// error, or a `Connection: close` request. `sessions` is shared across every
 /// connection the listener accepts (MCP session IDs aren't per-connection).
+/// With a `token`, a request without its `Authorization: Bearer` header gets
+/// a 401 and nothing else.
 pub(super) fn serve_connection(
     stream: TcpStream,
     handler: &mut Mcp,
     sessions: &Arc<Mutex<SessionStore>>,
+    token: Option<&BearerToken>,
 ) {
     let Ok(write_half) = stream.try_clone() else {
         return;
@@ -209,13 +216,29 @@ pub(super) fn serve_connection(
         let close = request
             .header("connection")
             .is_some_and(|v| v.eq_ignore_ascii_case("close"));
-        if handle_request(&request, handler, sessions, &mut writer).is_err() {
+        let handled = if token.is_some_and(|t| !t.authorizes(request.header("authorization"))) {
+            write_unauthorized(&mut writer)
+        } else {
+            handle_request(&request, handler, sessions, &mut writer)
+        };
+        if handled.is_err() {
             return;
         }
         if close {
             return;
         }
     }
+}
+
+/// A 401 with the challenge RFC 6750 section 3 requires.
+fn write_unauthorized(writer: &mut impl Write) -> io::Result<()> {
+    write_response(
+        writer,
+        401,
+        "text/plain",
+        b"missing or invalid bearer token",
+        &[("WWW-Authenticate", BEARER_CHALLENGE)],
+    )
 }
 
 fn is_timeout(error: &io::Error) -> bool {

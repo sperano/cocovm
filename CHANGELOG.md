@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   share breakpoints and watchpoints with the debugger window.
   `run_until_break` resumes the VM and replies with why it stopped, the
   registers, and the next instruction.
+- An optional MCP bearer token (`control_token`, `COCOVM_CONTROL_TOKEN`, or
+  `--control-token`). With it set, every request needs an
+  `Authorization: Bearer` header, and `control_bind_all` can make the server
+  listen on every network interface instead of `127.0.0.1` only.
 
 ## [0.9.0] - 2026-10-24
 

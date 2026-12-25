@@ -34,6 +34,8 @@ fn non_default_values_round_trip() {
     let file = FileConfig {
         log_level: Some(LogLevel::Trace),
         control_port: Some(7002),
+        control_token: Some("file-token".to_string()),
+        control_bind_all: Some(true),
         assets_url: Some("https://example.test/bundle.tgz".to_string()),
         eou_url: Some("https://example.test/eou.zip".to_string()),
         toolbar_icons_only: Some(true),
@@ -55,6 +57,8 @@ fn non_default_values_round_trip() {
         FileConfig {
             log_level: file.log_level,
             control_port: file.control_port,
+            control_token: file.control_token.clone(),
+            control_bind_all: file.control_bind_all,
             assets_url: file.assets_url.clone(),
             eou_url: file.eou_url.clone(),
             toolbar_icons_only: file.toolbar_icons_only,
