@@ -53,21 +53,69 @@ fn screen_reply(text: &str) -> Reply {
     })
 }
 
-#[test]
-fn screenshot_returns_an_image_block() {
-    let mut mock = MockBackend::new(vec![Ok(Reply::Screenshot {
+fn screenshot_reply(width: u32, height: u32) -> Reply {
+    Reply::Screenshot {
         png_base64: "cGljdHVyZQ==".into(),
-        width: 640,
-        height: 240,
-    })]);
+        width,
+        height,
+    }
+}
+
+#[test]
+fn screenshot_defaults_to_an_aspect_corrected_image_block() {
+    let mut mock = MockBackend::new(vec![Ok(screenshot_reply(640, 480))]);
     let result = call(&mut mock, call_params("screenshot", json!({})), STRUCTURED).unwrap();
+    assert_eq!(
+        mock.calls,
+        vec![Request {
+            vm: None,
+            action: Action::Screenshot(ScreenshotOptions {
+                aspect_correct: true,
+                max_size: None,
+            }),
+        }]
+    );
     assert_eq!(result["isError"], json!(false));
     let content = result["content"].as_array().unwrap();
     assert_eq!(content[0]["type"], json!("image"));
     assert_eq!(content[0]["mimeType"], json!("image/png"));
     assert_eq!(content[0]["data"], json!("cGljdHVyZQ=="));
     assert_eq!(content[1]["type"], json!("text"));
-    assert_eq!(content[1]["text"], json!("640×240 framebuffer"));
+    assert_eq!(
+        content[1]["text"],
+        json!("640×480 aspect-corrected framebuffer")
+    );
+}
+
+#[test]
+fn screenshot_passes_raw_and_max_size_options_through() {
+    let mut mock = MockBackend::new(vec![Ok(screenshot_reply(320, 120))]);
+    let args = json!({"vm": "coco3", "aspect_correct": false, "max_size": 320});
+    let result = call(&mut mock, call_params("screenshot", args), STRUCTURED).unwrap();
+    assert_eq!(
+        mock.calls,
+        vec![Request {
+            vm: Some("coco3".into()),
+            action: Action::Screenshot(ScreenshotOptions {
+                aspect_correct: false,
+                max_size: Some(320),
+            }),
+        }]
+    );
+    assert_eq!(
+        result["content"][1]["text"],
+        json!("320×120 raw framebuffer")
+    );
+}
+
+#[test]
+fn screenshot_rejects_a_zero_max_size() {
+    let mut mock = MockBackend::new(vec![]);
+    let args = json!({"max_size": 0});
+    let err = call(&mut mock, call_params("screenshot", args), STRUCTURED).unwrap_err();
+    assert_eq!(err.code, INVALID_PARAMS);
+    assert_eq!(err.message, "max_size must be at least 1");
+    assert!(mock.calls.is_empty());
 }
 
 #[test]

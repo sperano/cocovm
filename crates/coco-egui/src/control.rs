@@ -28,8 +28,8 @@ pub mod tools;
 pub use protocol::{
     Action, AddrSpan, BreakOutcome, BreakpointInfo, CartridgeTarget, ControlError, Cpu,
     CpuRegisters, DebugPoints, DisasmLine, MemAddr, PrinterOutput, RegisterWrites, Reply, Request,
-    Response, ScreenSnapshot, StateTarget, StepOutcome, Stick, StopCause, TextMatcher, TraceDump,
-    VmInfo, VmMedia, VmStatus, WatchAccess, WatchRange,
+    Response, ScreenSnapshot, ScreenshotOptions, StateTarget, StepOutcome, Stick, StopCause,
+    TextMatcher, TraceDump, VmInfo, VmMedia, VmStatus, WatchAccess, WatchRange,
 };
 pub use server::ControlServer;
 
@@ -78,6 +78,8 @@ pub const MAX_RUN_INSTRUCTIONS: u64 = 100_000_000;
 pub const DEFAULT_TRACE_COUNT: u16 = 64;
 /// Most entries one `get_trace` returns: the whole trace ring.
 pub const MAX_TRACE_COUNT: u16 = coco_core::debug::DEFAULT_TRACE_CAP as u16;
+/// Smallest `max_size` a `screenshot` accepts: an image needs a pixel.
+pub const MIN_SCREENSHOT_SIZE: u32 = 1;
 /// Most characters a single `type_text` may queue — about a minute of typing
 /// at the nominal tap pace, so the deferred reply stays bounded.
 pub const MAX_TYPE_TEXT_CHARS: usize = 600;

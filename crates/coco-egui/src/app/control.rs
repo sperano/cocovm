@@ -3,11 +3,8 @@
 //! bookkeeping live in `manager::control` — this module only knows how to
 //! apply one action to the `CocoApp` it's given.
 
-use std::io::Cursor;
 use std::ops::Range;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD as BASE64;
 use coco_core::decb::DecbSegment;
 use coco_core::keyboard::Pos;
 
@@ -59,28 +56,6 @@ impl CocoApp {
             mode: self.machine.video_mode_summary(),
             cursor: screen.cursor,
         }
-    }
-
-    /// `screenshot`: the raw machine framebuffer (not the TV-processed
-    /// display texture), PNG-encoded and base64'd.
-    pub(crate) fn screenshot(&self) -> Result<crate::control::Reply, String> {
-        let width = self.machine.fb_width;
-        let height = self.machine.fb_height;
-        let mut png_bytes = Vec::new();
-        image::write_buffer_with_format(
-            &mut Cursor::new(&mut png_bytes),
-            &self.machine.framebuffer,
-            width,
-            height,
-            image::ExtendedColorType::Rgba8,
-            image::ImageFormat::Png,
-        )
-        .map_err(|e| format!("could not encode screenshot: {e}"))?;
-        Ok(crate::control::Reply::Screenshot {
-            png_base64: BASE64.encode(png_bytes),
-            width,
-            height,
-        })
     }
 
     /// `read_printer`: captured printer-port text and its truncation state,
