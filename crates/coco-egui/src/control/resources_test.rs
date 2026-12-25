@@ -185,7 +185,7 @@ fn read_png_returns_the_screenshot_as_a_blob() {
         mock.calls,
         vec![Request {
             vm: Some("vm0".into()),
-            action: Action::Screenshot
+            action: Action::Screenshot(ScreenshotOptions::default())
         }]
     );
     assert_eq!(

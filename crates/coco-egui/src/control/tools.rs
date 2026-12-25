@@ -6,8 +6,11 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use super::MIN_SCREENSHOT_SIZE;
 use super::jsonrpc::{INVALID_PARAMS, RpcError};
-use super::protocol::{Action, ControlError, Reply, Request, ScreenSnapshot, Stick, TextMatcher};
+use super::protocol::{
+    Action, ControlError, Reply, Request, ScreenSnapshot, ScreenshotOptions, Stick, TextMatcher,
+};
 use super::tool_defs;
 
 mod breakpoints;
@@ -224,11 +227,43 @@ fn dispatch_screen_text(backend: &mut dyn Backend, args: Value) -> Result<Value,
     }))
 }
 
+#[derive(Deserialize)]
+struct ScreenshotArgs {
+    #[serde(default)]
+    vm: Option<String>,
+    #[serde(default = "default_aspect_correct")]
+    aspect_correct: bool,
+    #[serde(default)]
+    max_size: Option<u32>,
+}
+
+fn default_aspect_correct() -> bool {
+    ScreenshotOptions::default().aspect_correct
+}
+
 fn dispatch_screenshot(backend: &mut dyn Backend, args: Value) -> Result<Value, RpcError> {
-    let VmOnly { vm } = parse_args(args)?;
+    let ScreenshotArgs {
+        vm,
+        aspect_correct,
+        max_size,
+    } = parse_args(args)?;
+    if max_size.is_some_and(|size| size < MIN_SCREENSHOT_SIZE) {
+        return Err(RpcError::new(
+            INVALID_PARAMS,
+            format!("max_size must be at least {MIN_SCREENSHOT_SIZE}"),
+        ));
+    }
     let req = Request {
         vm,
-        action: Action::Screenshot,
+        action: Action::Screenshot(ScreenshotOptions {
+            aspect_correct,
+            max_size,
+        }),
+    };
+    let shape = if aspect_correct {
+        "aspect-corrected framebuffer"
+    } else {
+        "raw framebuffer"
     };
     Ok(finish(backend, req, |reply| match reply {
         Reply::Screenshot {
@@ -238,7 +273,7 @@ fn dispatch_screenshot(backend: &mut dyn Backend, args: Value) -> Result<Value, 
         } => Some(json!({
             "content": [
                 {"type": "image", "data": png_base64, "mimeType": "image/png"},
-                {"type": "text", "text": format!("{width}×{height} framebuffer")}
+                {"type": "text", "text": format!("{width}×{height} {shape}")}
             ],
             "isError": false
         })),

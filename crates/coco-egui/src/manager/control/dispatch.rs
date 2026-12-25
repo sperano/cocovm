@@ -63,10 +63,10 @@ impl ManagerApp {
                     .map(|idx| self.vm_mut(idx).screen_text());
                 reply.reply(response(result));
             }
-            Action::Screenshot => {
+            Action::Screenshot(options) => {
                 let result = self
                     .resolve_alive(&vm)
-                    .and_then(|idx| self.vm_ref(idx).screenshot());
+                    .and_then(|idx| self.vm_ref(idx).screenshot(options));
                 reply.reply(response(result));
             }
             Action::ReadPrinter { clear } => {

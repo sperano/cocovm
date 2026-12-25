@@ -78,6 +78,27 @@ pub struct Request {
     pub action: Action,
 }
 
+/// How a `screenshot` scales the raw framebuffer before encoding it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScreenshotOptions {
+    /// Stretch the frame to the display's 4:3 shape (`crate::TARGET_ASPECT`),
+    /// as the emulator window shows it, so pixels come out square.
+    pub aspect_correct: bool,
+    /// Upper bound on the image's longer side, in pixels; the image shrinks
+    /// to fit, keeping its shape. `None` leaves the size alone.
+    pub max_size: Option<u32>,
+}
+
+impl Default for ScreenshotOptions {
+    /// What a client that passes no options gets: aspect-corrected, unbounded.
+    fn default() -> Self {
+        Self {
+            aspect_correct: true,
+            max_size: None,
+        }
+    }
+}
+
 /// What a request asks the app to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -94,8 +115,8 @@ pub enum Action {
     SuspendVm,
     /// The text screen decoded as lines, plus the video-mode summary.
     ScreenText,
-    /// The current framebuffer as a PNG.
-    Screenshot,
+    /// The current framebuffer as a PNG, scaled as the options say.
+    Screenshot(ScreenshotOptions),
     /// Captured printer-port text, optionally cleared after this snapshot.
     ReadPrinter {
         clear: bool,

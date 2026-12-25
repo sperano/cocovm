@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::jsonrpc::{INTERNAL_ERROR, INVALID_PARAMS, RpcError};
-use super::protocol::{Action, ControlError, Reply, Request, VmInfo, VmStatus};
+use super::protocol::{Action, ControlError, Reply, Request, ScreenshotOptions, VmInfo, VmStatus};
 use super::tools::{Backend, UNEXPECTED_REPLY};
 
 /// MCP's error code for a `resources/read` of a URI the server does not
@@ -94,7 +94,7 @@ impl ScreenResource {
                  modes); a graphics mode yields a one-line note instead"
             }
             ScreenResource::Png => {
-                "The framebuffer as a PNG (GIME graphics modes are 640x240 with non-square pixels)"
+                "The framebuffer as a PNG, stretched to the display's 4:3 aspect ratio"
             }
         }
     }
@@ -102,7 +102,7 @@ impl ScreenResource {
     fn action(self) -> Action {
         match self {
             ScreenResource::Text => Action::ScreenText,
-            ScreenResource::Png => Action::Screenshot,
+            ScreenResource::Png => Action::Screenshot(ScreenshotOptions::default()),
         }
     }
 
