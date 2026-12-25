@@ -8,7 +8,7 @@
 
 use std::sync::mpsc;
 
-use crate::control::{Action, Incoming, Reply, ReplyHandle, Request, Response};
+use crate::control::{Action, Incoming, Reply, ReplyHandle, Request, Response, ScreenshotOptions};
 use coco_core::decb::DecbSegment;
 
 use super::*;
@@ -195,6 +195,29 @@ pub(super) fn dispatch(
     };
     manager.dispatch_control(Incoming::new(request, ReplyHandle::new(tx)));
     rx
+}
+
+/// The options `screenshot` parses reach the VM: a raw 640×240 frame bounded
+/// to 320 comes back 320×120, not the 640×480 default.
+#[test]
+fn screenshot_dispatches_its_options_to_the_vm() {
+    const MAX_SIZE: u32 = 320;
+    let mut app = manager(vec![running_entry("live")]);
+    let rx = dispatch(
+        &mut app,
+        "live",
+        Action::Screenshot(ScreenshotOptions {
+            aspect_correct: false,
+            max_size: Some(MAX_SIZE),
+        }),
+    );
+
+    let Response::Ok(Reply::Screenshot { width, height, .. }) =
+        rx.try_recv().expect("immediate reply")
+    else {
+        panic!("expected Ok(Reply::Screenshot)");
+    };
+    assert_eq!((width, height), (MAX_SIZE, 120));
 }
 
 #[test]

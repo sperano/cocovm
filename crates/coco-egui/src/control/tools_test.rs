@@ -118,6 +118,28 @@ fn screenshot_rejects_a_zero_max_size() {
     assert!(mock.calls.is_empty());
 }
 
+/// `max_size` 1 is the smallest accepted bound, so it reaches the backend.
+#[test]
+fn screenshot_accepts_the_minimum_max_size() {
+    let mut mock = MockBackend::new(vec![Ok(screenshot_reply(1, 1))]);
+    let args = json!({"max_size": 1});
+    let result = call(&mut mock, call_params("screenshot", args), STRUCTURED).unwrap();
+    assert_eq!(
+        mock.calls,
+        vec![Request {
+            vm: None,
+            action: Action::Screenshot(ScreenshotOptions {
+                aspect_correct: true,
+                max_size: Some(1),
+            }),
+        }]
+    );
+    assert_eq!(
+        result["content"][1]["text"],
+        json!("1×1 aspect-corrected framebuffer")
+    );
+}
+
 #[test]
 fn screen_text_reports_the_cursor_after_the_mode() {
     let mut mock = MockBackend::new(vec![Ok(Reply::Screen(ScreenSnapshot {
