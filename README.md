@@ -128,6 +128,8 @@ The most important settings are:
 |---|---|---|---|
 | Log level | `--log-level` | `COCOVM_LOG_LEVEL` | `warn` |
 | MCP server port | `--control-port` | `COCOVM_CONTROL_PORT` | `6809` |
+| MCP bearer token | `--control-token` | `COCOVM_CONTROL_TOKEN` | None |
+| MCP on every network interface | `--control-bind-all` | `COCOVM_CONTROL_BIND_ALL` | `false` |
 | Asset bundle URL | `--assets-url` | `COCOVM_ASSETS_URL` | Built-in bundle |
 | NitrOS-9 Ease of Use archive URL | `--eou-url` | `COCOVM_EOU_URL` | lcurtisboyle.com |
 | Icon-only toolbars | `--toolbar-icons-only` | `COCOVM_TOOLBAR_ICONS_ONLY` | `false` |
@@ -149,13 +151,57 @@ the `hotkey_*` keys, and the template describes their syntax.
 ## Control a VM with MCP
 
 CoCoVM serves an MCP endpoint at `http://127.0.0.1:6809/mcp` by default. The
-listener accepts local connections only, and it runs inside the application.
+listener runs inside the application and accepts local connections only,
+unless you set a token and `control_bind_all` (see
+[Require a token](#require-a-token)).
 
 To register the endpoint with Claude Code, run:
 
 ```sh
 claude mcp add --transport http cocovm http://127.0.0.1:6809/mcp
 ```
+
+### Require a token
+
+Without a token, any program on this computer can use the endpoint, for
+example to write memory or mount host files. To require a bearer token, set
+`control_token` in `config.toml` or the `COCOVM_CONTROL_TOKEN` environment
+variable. The `--control-token` flag also works, but other users of the
+computer can read a flag in the process list. Every request must then carry
+an `Authorization: Bearer <token>` header; any other request gets a
+`401 Unauthorized` response.
+
+For example, generate a token, set it, and then register the endpoint with the
+header:
+
+```sh
+export COCOVM_CONTROL_TOKEN="$(openssl rand -hex 32)"
+claude mcp add --transport http cocovm http://127.0.0.1:6809/mcp \
+  --header "Authorization: Bearer $COCOVM_CONTROL_TOKEN"
+```
+
+Other MCP clients that use the streamable HTTP transport take the same header
+in their server entry, usually under `headers`:
+
+```json
+{
+  "mcpServers": {
+    "cocovm": {
+      "type": "http",
+      "url": "http://127.0.0.1:6809/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+With a token set, `control_bind_all = true` (or `--control-bind-all`) makes the
+server listen on every network interface, so MCP clients on other computers
+can reach it at `http://<host>:6809/mcp`. Without a token, CoCoVM ignores
+`control_bind_all`, logs a warning, and keeps listening on `127.0.0.1` only.
+The token travels in plain text over HTTP, so use it only on networks you
+trust, or tunnel the port over SSH. The settings dialog doesn't show either
+setting, and it keeps both when it saves `config.toml`.
 
 The server provides tools to list, start, stop, and suspend virtual machines,
 read text or a PNG from the display, type text, enter a BASIC listing, press

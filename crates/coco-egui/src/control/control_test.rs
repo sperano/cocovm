@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
+use std::net::{Ipv4Addr, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 use std::thread;
@@ -110,6 +110,151 @@ fn initialize_session(server: &ControlServer, protocol_version: &str) -> String 
         json!(protocol_version)
     );
     headers["mcp-session-id"].clone()
+}
+
+const TEST_TOKEN: &str = "test-token";
+
+fn bind_with_token(bind_all: bool) -> ControlServer {
+    let access = ControlAccess {
+        token: BearerToken::new(TEST_TOKEN),
+        bind_all,
+    };
+    ControlServer::bind_with(0, &access, Arc::new(|| {})).expect("bind ephemeral port")
+}
+
+#[test]
+fn tokened_server_refuses_a_request_without_the_token() {
+    let server = bind_with_token(false);
+    for headers in [
+        &[][..],
+        &[("Authorization", "Bearer wrong-token")][..],
+        &[("Authorization", "Basic test-token")][..],
+    ] {
+        let (status, response_headers, body) =
+            send(server.port(), "POST", MCP_PATH, headers, INITIALIZE);
+        assert_eq!(status, 401, "{headers:?}");
+        assert_eq!(
+            response_headers.get("www-authenticate").map(String::as_str),
+            Some("Bearer realm=\"cocovm\"")
+        );
+        assert_eq!(body, "missing or invalid bearer token");
+    }
+}
+
+#[test]
+fn tokened_server_refuses_every_path_and_method_without_the_token() {
+    let server = bind_with_token(false);
+    assert_eq!(send(server.port(), "GET", "/elsewhere", &[], "").0, 401);
+    assert_eq!(send(server.port(), "DELETE", MCP_PATH, &[], "").0, 401);
+}
+
+#[test]
+fn tokened_server_serves_a_request_carrying_the_token() {
+    let server = bind_with_token(false);
+    let auth = [("Authorization", "Bearer test-token")];
+    let (status, headers, _) = send(server.port(), "POST", MCP_PATH, &auth, INITIALIZE);
+    assert_eq!(status, 200);
+    let session_id = headers["mcp-session-id"].clone();
+    let ping = r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#;
+    let without_token = [("Mcp-Session-Id", session_id.as_str())];
+    assert_eq!(
+        send(server.port(), "POST", MCP_PATH, &without_token, ping).0,
+        401,
+        "a session id is no substitute for the token"
+    );
+    let with_token = [auth[0], ("Mcp-Session-Id", session_id.as_str())];
+    assert_eq!(
+        send(server.port(), "POST", MCP_PATH, &with_token, ping).0,
+        200
+    );
+}
+
+#[test]
+fn untokened_server_needs_no_authorization_header() {
+    let server = bind();
+    assert_eq!(
+        send(server.port(), "POST", MCP_PATH, &[], INITIALIZE).0,
+        200
+    );
+}
+
+/// Upper bound on a `ControlServer` drop in the shutdown tests; a stuck
+/// accept thread fails the test instead of hanging it.
+const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(5);
+
+#[test]
+fn bind_all_with_a_token_listens_on_every_interface_and_still_shuts_down() {
+    let server = bind_with_token(true);
+    assert_eq!(server.local_addr().ip(), Ipv4Addr::UNSPECIFIED);
+    let auth = [("Authorization", "Bearer test-token")];
+    assert_eq!(
+        send(server.port(), "POST", MCP_PATH, &auth, INITIALIZE).0,
+        200
+    );
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        drop(server);
+        done_tx.send(()).unwrap();
+    });
+    done_rx
+        .recv_timeout(SHUTDOWN_DEADLINE)
+        .expect("dropping a 0.0.0.0 server must stop its accept thread");
+}
+
+#[test]
+fn shutdown_wakes_the_listener_through_loopback() {
+    let bound = std::net::SocketAddr::from((Ipv4Addr::UNSPECIFIED, 6809));
+    assert_eq!(
+        shutdown_wake_addr(bound),
+        std::net::SocketAddr::from((Ipv4Addr::LOCALHOST, 6809))
+    );
+}
+
+#[test]
+fn bind_all_without_a_token_stays_on_loopback() {
+    let access = ControlAccess {
+        token: None,
+        bind_all: true,
+    };
+    let server = ControlServer::bind_with(0, &access, Arc::new(|| {})).expect("bind");
+    assert_eq!(server.local_addr().ip(), Ipv4Addr::LOCALHOST);
+}
+
+#[test]
+fn unauthorized_request_is_refused_before_its_body_and_closes_the_connection() {
+    let server = bind_with_token(false);
+    let mut stream = connect(server.port());
+    // Announces a body it never sends: the 401 must not wait for it.
+    let head =
+        format!("POST {MCP_PATH} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 100\r\n\r\n");
+    stream.write_all(head.as_bytes()).unwrap();
+    let mut reader = BufReader::new(stream);
+    let (status, headers, _) = read_response(&mut reader);
+    assert_eq!(status, 401);
+    assert_eq!(headers.get("connection").map(String::as_str), Some("close"));
+    let mut rest = Vec::new();
+    assert_eq!(
+        reader
+            .read_to_end(&mut rest)
+            .expect("server closes, not times out"),
+        0
+    );
+}
+
+#[test]
+fn authorized_request_with_a_truncated_body_gets_bad_request() {
+    let server = bind_with_token(false);
+    let mut stream = connect(server.port());
+    let request = format!(
+        "POST {MCP_PATH} HTTP/1.1\r\nHost: 127.0.0.1\r\n\
+         Authorization: Bearer {TEST_TOKEN}\r\nContent-Length: 100\r\n\r\n{{\"jsonrpc\""
+    );
+    stream.write_all(request.as_bytes()).unwrap();
+    stream.shutdown(std::net::Shutdown::Write).unwrap();
+    let mut reader = BufReader::new(stream);
+    let (status, _, body) = read_response(&mut reader);
+    assert_eq!(status, 400);
+    assert_eq!(body, "bad request");
 }
 
 #[test]

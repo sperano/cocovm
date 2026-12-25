@@ -1,6 +1,7 @@
 //! The app's built-in MCP server: `cocovm` itself answers MCP over HTTP
 //! ("streamable HTTP" transport, JSON responses only) on `127.0.0.1:<port>`,
-//! rather than a separate proxy process. An accept thread ([`ControlServer`])
+//! or on every interface when both a bearer token and `control_bind_all` are
+//! set (`control::auth`), rather than a separate proxy process. An accept thread ([`ControlServer`])
 //! hands each connection to its own thread, which parses HTTP and JSON-RPC
 //! and answers `initialize`/`ping`/`tools/list`/notifications itself
 //! (`control::http`, `control::jsonrpc`, `control::mcp`); a `tools/call` or
@@ -13,6 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
+pub mod auth;
 pub mod enter_basic;
 pub mod http;
 pub mod jsonrpc;
@@ -25,6 +27,7 @@ mod session;
 pub mod tool_defs;
 pub mod tools;
 
+pub use auth::{BearerToken, ControlAccess};
 pub use protocol::{
     Action, AddrSpan, BreakOutcome, BreakpointInfo, CartridgeTarget, ControlError, Cpu,
     CpuRegisters, DebugPoints, DisasmLine, MemAddr, PrinterOutput, RegisterWrites, Reply, Request,
@@ -37,6 +40,10 @@ pub use server::ControlServer;
 pub const DEFAULT_PORT: u16 = 6809;
 /// Environment variable naming the control port, read by `cli.rs`.
 pub const PORT_ENV: &str = "COCOVM_CONTROL_PORT";
+/// Environment variable carrying the MCP bearer token (`--control-token`).
+pub const TOKEN_ENV: &str = "COCOVM_CONTROL_TOKEN";
+/// Environment variable for `--control-bind-all`.
+pub const BIND_ALL_ENV: &str = "COCOVM_CONTROL_BIND_ALL";
 /// Path the MCP endpoint answers on; anything else is a 404.
 pub(crate) const MCP_PATH: &str = "/mcp";
 /// Upper bound on a single `wait` request, in fields (one minute at 60 Hz).

@@ -143,5 +143,56 @@ fn vm_infos_reports_each_entrys_wire_status() {
 #[test]
 fn bind_control_returns_none_when_the_port_is_zero() {
     let ctx = egui::Context::default();
-    assert!(bind_control(0, &ctx).is_none());
+    let access = crate::control::ControlAccess::default();
+    assert!(bind_control(0, &access, &ctx).is_none());
+}
+
+/// Status of one bare `POST /mcp` (no `Authorization`) to `port`.
+fn post_without_token(port: u16) -> u16 {
+    use std::io::{BufRead, BufReader, Write};
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    stream
+        .write_all(b"POST /mcp HTTP/1.1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+        .expect("write request");
+    let mut status_line = String::new();
+    BufReader::new(stream)
+        .read_line(&mut status_line)
+        .expect("read status");
+    status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .expect("status code")
+}
+
+fn tokened_access() -> crate::control::ControlAccess {
+    crate::control::ControlAccess {
+        token: crate::control::BearerToken::new("rebind-token"),
+        bind_all: false,
+    }
+}
+
+#[test]
+fn bind_control_requires_the_configured_token() {
+    let ctx = egui::Context::default();
+    let port = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .and_then(|l| l.local_addr())
+        .expect("free port")
+        .port();
+    let server = bind_control(port, &tokened_access(), &ctx).expect("listener binds");
+    assert_eq!(post_without_token(server.port()), 401);
+}
+
+#[test]
+fn rebind_control_keeps_requiring_the_token() {
+    let ctx = egui::Context::default();
+    let mut app = ManagerApp::new(None, None, None, Vec::new(), None);
+    app.control_access = tokened_access();
+    let port = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .and_then(|l| l.local_addr())
+        .expect("free port")
+        .port();
+    app.rebind_control(port, &ctx).expect("rebind succeeds");
+    assert_eq!(app.control_port(), port);
+    assert_eq!(post_without_token(port), 401);
 }

@@ -22,6 +22,7 @@ pub fn run(
         log_level_overridden,
         control_port,
         control_port_overridden,
+        control_access,
         assets_url,
         eou_url,
         eou_url_overridden,
@@ -108,7 +109,7 @@ pub fn run(
                 machines: machine_count,
                 renderer: crate::renderer_info(creation),
             });
-            let control = control::bind_control(control_port, &creation.egui_ctx);
+            let control = control::bind_control(control_port, &control_access, &creation.egui_ctx);
             let mut app = ManagerApp::new_with_sort(
                 None,
                 machines_dir,
@@ -120,6 +121,7 @@ pub fn run(
             app.toolbar_icons_only = toolbar_icons_only;
             app.toolbar_icons_only_overridden = toolbar_icons_only_overridden;
             app.control_port_overridden = control_port_overridden;
+            app.control_access = control_access;
             app.status_bar_icons_only = status_bar_icons_only;
             app.status_bar_icons_only_overridden = status_bar_icons_only_overridden;
             app.hotkeys = hotkeys;

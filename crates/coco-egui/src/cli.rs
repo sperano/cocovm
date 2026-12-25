@@ -6,7 +6,8 @@ use tracing_subscriber::filter::LevelFilter;
 /// The app's whole CLI surface. The manager window is what runs (see
 /// `main.rs`); naming a machine's slug starts that machine's VM as the
 /// manager opens, so a saved machine can be launched without finding its row
-/// in the list. The rest are the log level, the control listener's port, the
+/// in the list. The rest are the log level, the control listener's port,
+/// token and bind address, the
 /// asset bundle's and the NitrOS-9 EOU archive's URLs, the toolbar and
 /// status-bar caption toggles, the welcome-image cycle, and the startup
 /// update check.
@@ -30,11 +31,33 @@ pub(crate) struct Cli {
     #[arg(short = 'L', long, value_enum, env = "COCOVM_LOG_LEVEL")]
     pub(crate) log_level: Option<LogLevel>,
 
-    /// Loopback port the built-in MCP server listens on, at
-    /// `http://127.0.0.1:<port>/mcp` (`crate::control`). `0` disables it
-    /// entirely.
+    /// Port the built-in MCP server listens on, at
+    /// `http://127.0.0.1:<port>/mcp` (`crate::control`; every interface with
+    /// `--control-bind-all` and a control token). `0` disables it entirely.
     #[arg(long, env = crate::control::PORT_ENV)]
     pub(crate) control_port: Option<u16>,
+
+    /// Bearer token every MCP request must carry, as
+    /// `Authorization: Bearer <token>` (`control::auth`). Unset or blank,
+    /// no token is required. Prefer the environment variable or
+    /// `config.toml`: a flag's value shows in the process list.
+    #[arg(long, env = crate::control::TOKEN_ENV, hide_env_values = true)]
+    pub(crate) control_token: Option<String>,
+
+    /// Listen on every network interface (`0.0.0.0`) instead of loopback.
+    /// Honoured only while a control token is set. Bare
+    /// `--control-bind-all` means `true`; a value needs `=`
+    /// (`--control-bind-all=false`), so a machine slug after the bare flag
+    /// stays the slug.
+    #[arg(
+        long,
+        env = crate::control::BIND_ALL_ENV,
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    pub(crate) control_bind_all: Option<bool>,
 
     /// URL of the first-run asset bundle (a gzipped tar of the ROM and
     /// image directories — `manager/assets.rs`).

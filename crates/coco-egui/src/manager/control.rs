@@ -141,28 +141,42 @@ fn control_status(entry: &MachineEntry) -> crate::control::VmStatus {
 /// is logged and also disables it — neither is fatal to the app.
 pub(super) fn bind_control(
     port: u16,
+    access: &crate::control::ControlAccess,
     ctx: &egui::Context,
 ) -> Option<crate::control::ControlServer> {
-    try_bind_control(port, ctx).unwrap_or_else(|e| {
+    try_bind_control(port, access, ctx).unwrap_or_else(|e| {
         tracing::warn!("{e}");
         None
     })
 }
 
 /// [`bind_control`]'s fallible core: `Ok(None)` for `port == 0`, `Err` naming
-/// the port a bind failed on.
+/// the address a bind failed on. Warns when `access` asks for every
+/// interface without a token, which keeps the listener on loopback.
 fn try_bind_control(
     port: u16,
+    access: &crate::control::ControlAccess,
     ctx: &egui::Context,
 ) -> Result<Option<crate::control::ControlServer>, String> {
     if port == 0 {
         return Ok(None);
     }
+    if access.bind_all_refused() {
+        tracing::warn!(
+            "control: control_bind_all needs a control_token; listening on loopback only"
+        );
+    }
     let ctx = ctx.clone();
     let wake: crate::control::Wake = std::sync::Arc::new(move || ctx.request_repaint());
-    let server = crate::control::ControlServer::bind(port, wake)
-        .map_err(|e| format!("control: could not bind 127.0.0.1:{port}: {e}"))?;
-    tracing::info!("control: listening on 127.0.0.1:{}", server.port());
+    let ip = access.listen_ip();
+    let server = crate::control::ControlServer::bind_with(port, access, wake)
+        .map_err(|e| format!("control: could not bind {ip}:{port}: {e}"))?;
+    let auth = if access.token.is_some() {
+        "bearer token required"
+    } else {
+        "no token required"
+    };
+    tracing::info!("control: listening on {} ({auth})", server.local_addr());
     Ok(Some(server))
 }
 
@@ -182,7 +196,7 @@ impl ManagerApp {
         if port == self.control_port() {
             return Ok(());
         }
-        self.control = try_bind_control(port, ctx)?;
+        self.control = try_bind_control(port, &self.control_access, ctx)?;
         Ok(())
     }
 
