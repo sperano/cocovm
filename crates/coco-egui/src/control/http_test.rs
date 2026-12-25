@@ -147,3 +147,40 @@ fn close_response_advertises_connection_close() {
     assert!(text.starts_with("HTTP/1.1 503 Service Unavailable\r\n"));
     assert!(text.contains("Connection: close\r\n"));
 }
+
+/// Server-side read timeout for the stalled-body test: short, so the test
+/// waits well under a second instead of the production `CONTROL_IO_TIMEOUT`.
+const STALL_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(200);
+/// Client-side bound on waiting for the server to close; a server that never
+/// closes fails the test instead of hanging it.
+const STALL_CLIENT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+#[test]
+fn authorized_body_that_stalls_past_the_read_timeout_closes_without_a_response() {
+    use crate::control::tools::MockBackend;
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let mut client = TcpStream::connect(listener.local_addr().unwrap()).expect("connect");
+    client.set_read_timeout(Some(STALL_CLIENT_TIMEOUT)).unwrap();
+    let (stream, _) = listener.accept().expect("accept");
+    stream.set_read_timeout(Some(STALL_READ_TIMEOUT)).unwrap();
+    let server = std::thread::spawn(move || {
+        let token = BearerToken::new("t").unwrap();
+        let mut mcp = Mcp::new(Box::new(MockBackend::new(Vec::new())));
+        let sessions = Arc::new(Mutex::new(SessionStore::default()));
+        serve_connection(stream, &mut mcp, &sessions, Some(&token));
+    });
+    // Announces 100 bytes, sends a few, and keeps the socket open.
+    let request = format!(
+        "POST {MCP_PATH} HTTP/1.1\r\nHost: 127.0.0.1\r\n\
+         Authorization: Bearer t\r\nContent-Length: 100\r\n\r\n{{\"jsonrpc\""
+    );
+    client.write_all(request.as_bytes()).unwrap();
+    let mut response = Vec::new();
+    client
+        .read_to_end(&mut response)
+        .expect("server closes, not the client timeout");
+    assert_eq!(String::from_utf8_lossy(&response), "", "no status line");
+    server.join().unwrap();
+}
