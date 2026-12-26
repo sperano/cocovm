@@ -105,7 +105,7 @@ perf = []
 debug-ui = []
 
 [dev-dependencies]
-egui_kittest = { version = "0.37", features = ["eframe"] }
+egui_kittest = { version = "0.38", features = ["eframe"] }
 test-assets = { package = "cocovm-test-assets", path = "../test-assets" }
 tms7000 = { path = "../tms7000" }
 
