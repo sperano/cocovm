@@ -217,15 +217,16 @@ impl OrbitControls {
     /// stays within the scene's box, so the camera keeps looking at the
     /// machine. Ignored at the glass, on the way back from it (the
     /// camera drawn is then nearer than the orbit, so the grabbed point
-    /// would slip off the pointer) and before the scene is framed.
+    /// would slip off the pointer) and before the scene is framed. Off
+    /// the glass, it stops a reset even while the dolly holds the pan.
     pub fn pan(&mut self, delta: Vec2, geometry: &SceneGeometry, height: f32, aspect: f32) {
         let Some((min, max)) = geometry.bounds else {
             return;
         };
         if delta == Vec2::ZERO
             || !(height.is_finite() && height > 0.0)
-            || self.orbit.dolly > 0.0
             || !self.steerable()
+            || self.orbit.dolly > 0.0
         {
             return;
         }

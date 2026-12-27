@@ -485,6 +485,30 @@ fn turning_zooming_or_panning_stops_a_reset_where_it_is() {
 }
 
 #[test]
+fn panning_on_the_way_back_from_the_glass_stops_the_reset() {
+    let mut controls = OrbitControls::default();
+    controls.drag(Vec2::new(50.0, 0.0));
+    controls.double_click(glass_center(controls.orbit()), &geometry(), ASPECT, SHUT);
+    settle(&mut controls);
+    controls.reset();
+    assert!(controls.resetting());
+    assert!(controls.advance(MAX_STEP_SECONDS));
+    assert!(controls.orbit().dolly > 0.0);
+    let before = controls.orbit();
+    controls.pan(Vec2::new(40.0, 40.0), &geometry(), HEIGHT, ASPECT);
+    assert!(!controls.resetting());
+    assert_eq!(controls.orbit().pan, before.pan);
+    settle(&mut controls);
+    assert_eq!(
+        controls.orbit(),
+        Orbit {
+            dolly: 0.0,
+            ..before
+        }
+    );
+}
+
+#[test]
 fn no_scroll_or_pinch_leaves_a_reset_going() {
     let mut controls = moved();
     controls.reset();
