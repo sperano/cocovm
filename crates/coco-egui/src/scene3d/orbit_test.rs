@@ -373,6 +373,20 @@ fn at_the_glass_panning_does_nothing() {
 }
 
 #[test]
+fn leaving_the_glass_panning_waits_for_the_dolly_to_end() {
+    let mut controls = at_screen();
+    controls.double_click(ROOM, &geometry(), ASPECT, SHUT);
+    assert!(controls.advance(MAX_STEP_SECONDS));
+    let before = controls.orbit();
+    controls.pan(Vec2::new(40.0, 40.0), &geometry(), HEIGHT, ASPECT);
+    assert_eq!(controls.orbit(), before);
+    settle(&mut controls);
+    assert_eq!(controls.orbit().dolly, 0.0);
+    controls.pan(Vec2::new(40.0, 40.0), &geometry(), HEIGHT, ASPECT);
+    assert_ne!(controls.orbit().pan, before.pan);
+}
+
+#[test]
 fn a_reset_eases_back_to_the_framing_in_the_dolly_time() {
     let mut controls = moved();
     let from = controls.orbit();

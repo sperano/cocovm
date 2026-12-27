@@ -142,8 +142,8 @@ if it doesn't match.
 To change a hotkey, open the settings dialog, click the hotkey's current key,
 and then press the new key. The rebindable hotkeys are the key layout window
 (F10), the keyboard mode toggle (F12), New machine (Cmd+N on macOS, Ctrl+N
-elsewhere), and, in builds with the `debug-ui` feature, the debugger (Cmd+D or
-Ctrl+D). Hotkeys have no flag or environment variable. In `config.toml`, they're
+elsewhere), Reset 3D view (Cmd+0 or Ctrl+0), and, in builds with the
+`debug-ui` feature, the debugger (Cmd+D or Ctrl+D). Hotkeys have no flag or environment variable. In `config.toml`, they're
 the `hotkey_*` keys, and the template describes their syntax.
 
 ## Control a VM with MCP
