@@ -1,5 +1,5 @@
-//! Pointer input on the 3D view: orbiting, zooming and the dolly, and
-//! the keyboard staying with the machine.
+//! Pointer input on the 3D view: orbiting, zooming, panning, the dolly
+//! and the reset, and the keyboard staying with the machine.
 
 use std::path::Path;
 
@@ -9,6 +9,7 @@ use super::View3D;
 use super::tests::{MACHINE, SETTLE_PASSES, Shown, coco3, no_models, open, show_machine};
 use super::{MachineDef, MachineState};
 use crate::scene3d::callback::GpuHost;
+use crate::scene3d::camera::DEFAULT_YAW;
 use crate::scene3d::interact::Action;
 use crate::scene3d::orbit::{MIN_ZOOM, Orbit, RADIANS_PER_POINT, SceneGeometry, ZOOM_PER_POINT};
 use crate::scene3d::pick::Part;
@@ -77,12 +78,44 @@ impl Pointer {
     }
 
     pub(super) fn button(&mut self, x: f32, y: f32, pressed: bool) -> Shown {
+        self.button_of(egui::PointerButton::Primary, x, y, pressed)
+    }
+
+    fn button_of(&mut self, button: egui::PointerButton, x: f32, y: f32, pressed: bool) -> Shown {
         self.frame(vec![egui::Event::PointerButton {
             pos: egui::pos2(x, y),
-            button: egui::PointerButton::Primary,
+            button,
             pressed,
             modifiers: egui::Modifiers::NONE,
         }])
+    }
+
+    /// Drags `button` from `from` by `by` points, past egui's click
+    /// distance first; the orbit once the drag started.
+    fn drag(&mut self, button: egui::PointerButton, from: (f32, f32), by: (f32, f32)) -> Orbit {
+        self.moved(from.0, from.1);
+        self.button_of(button, from.0, from.1, true);
+        self.moved(from.0 + 20.0, from.1);
+        let started = self.orbit();
+        let to = (from.0 + 20.0 + by.0, from.1 + by.1);
+        self.moved(to.0, to.1);
+        self.button_of(button, to.0, to.1, false);
+        started
+    }
+
+    /// Two clicks within egui's double-click time, after any earlier.
+    fn double_click(&mut self, x: f32, y: f32) {
+        self.time += 1.0;
+        self.moved(x, y);
+        self.click(x, y);
+        self.click(x, y);
+    }
+
+    /// Frames with no input until the camera stops.
+    fn settle(&mut self) {
+        while self.view.controls().resetting() || self.orbit().dolly % 1.0 != 0.0 {
+            assert!(self.frame(Vec::new()).repaint, "asks for each frame");
+        }
     }
 
     fn click(&mut self, x: f32, y: f32) -> Shown {
@@ -391,4 +424,92 @@ fn while_the_camera_turns_no_part_is_hovered() {
     assert_ne!(pointer.orbit(), Orbit::default(), "the camera turns");
     assert_eq!(pointer.view.hovered(), None);
     assert_eq!(over.cursor, egui::CursorIcon::Default);
+}
+
+/// The buttons that pan.
+const PANNING: [egui::PointerButton; 2] =
+    [egui::PointerButton::Secondary, egui::PointerButton::Middle];
+
+#[test]
+fn a_secondary_or_middle_drag_pans_and_turns_nothing() {
+    for button in PANNING {
+        let mut pointer = Pointer::new(all_glass());
+        let started = pointer.drag(button, MIDDLE, (30.0, 0.0));
+        let orbit = pointer.orbit();
+        assert_eq!(
+            (orbit.yaw, orbit.pitch, orbit.zoom),
+            (started.yaw, started.pitch, started.zoom)
+        );
+        // Dragged right: the target goes left of the camera's right.
+        let right = glam::Vec3::new(DEFAULT_YAW.cos(), 0.0, -DEFAULT_YAW.sin());
+        assert!(orbit.pan.dot(right) < 0.0, "{button:?}: {}", orbit.pan);
+        assert!(pointer.view.highlight().is_none(), "{button:?}");
+    }
+}
+
+#[test]
+fn a_pan_stays_within_the_scene_box() {
+    let mut pointer = Pointer::new(all_glass());
+    pointer.drag(egui::PointerButton::Secondary, CORNER, (1.0e4, 1.0e4));
+    let pan = pointer.orbit().pan;
+    // all_glass's box: half a meter each way.
+    assert!(
+        pan.abs().cmple(glam::Vec3::splat(0.5 + 1e-5)).all(),
+        "{pan}"
+    );
+    assert_ne!(pan, glam::Vec3::ZERO);
+}
+
+#[test]
+fn in_the_close_up_a_pan_does_nothing() {
+    let mut pointer = Pointer::new(all_glass());
+    pointer.double_click(MIDDLE.0, MIDDLE.1);
+    pointer.settle();
+    let at_glass = pointer.orbit();
+    for button in PANNING {
+        pointer.drag(button, MIDDLE, (40.0, 30.0));
+    }
+    assert_eq!(pointer.orbit(), at_glass);
+    assert!(pointer.view.controls().toward_screen());
+}
+
+#[test]
+fn double_clicking_the_empty_room_eases_the_camera_back_to_the_framing() {
+    let mut pointer = Pointer::new(key_wall_geometry(KEY_POS));
+    pointer.drag(egui::PointerButton::Primary, CORNER, (60.0, 20.0));
+    pointer.drag(egui::PointerButton::Secondary, CORNER, (10.0, 10.0));
+    let moved = pointer.orbit();
+    assert_ne!(moved, Orbit::default());
+    pointer.double_click(CORNER.0, CORNER.1);
+    assert!(pointer.view.controls().resetting());
+    assert_ne!(pointer.orbit(), Orbit::default(), "eased, not cut");
+    pointer.settle();
+    assert_eq!(pointer.orbit(), Orbit::default());
+}
+
+#[test]
+fn double_clicking_a_part_presses_it_and_keeps_the_camera() {
+    let mut pointer = Pointer::new(key_wall_geometry(KEY_POS));
+    pointer.drag(egui::PointerButton::Secondary, CORNER, (5.0, 5.0));
+    let moved = pointer.orbit();
+    pointer.time += 1.0;
+    pointer.moved(MIDDLE.0, MIDDLE.1);
+    pointer.click(MIDDLE.0, MIDDLE.1);
+    let second = pointer.button(MIDDLE.0, MIDDLE.1, true);
+    assert_eq!(second.actions, [Action::Press(KEY)]);
+    pointer.button(MIDDLE.0, MIDDLE.1, false);
+    assert!(!pointer.view.controls().resetting());
+    assert_eq!(pointer.orbit(), moved);
+}
+
+#[test]
+fn reset_camera_eases_out_of_the_close_up_to_the_framing() {
+    let mut pointer = Pointer::new(all_glass());
+    pointer.drag(egui::PointerButton::Primary, CORNER, (50.0, 0.0));
+    pointer.double_click(MIDDLE.0, MIDDLE.1);
+    pointer.settle();
+    pointer.view.reset_camera();
+    assert!(!pointer.view.controls().toward_screen());
+    pointer.settle();
+    assert_eq!(pointer.orbit(), Orbit::default());
 }

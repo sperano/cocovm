@@ -110,6 +110,7 @@ fn prepare_renders_the_window_of_its_key_at_the_viewport_size_in_its_room_orbit_
         pitch: 0.5,
         zoom: 2.0,
         dolly: 0.25,
+        pan: glam::Vec3::new(0.1, -0.05, 0.2),
     };
     let crt = CrtParams {
         scanlines: Effect {

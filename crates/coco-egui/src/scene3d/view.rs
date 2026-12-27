@@ -2,7 +2,8 @@
 //! to 3D, it starts decoding the scene's models and registers the window
 //! with the [`GpuHost`]; dropping it (the window closes or goes flat)
 //! frees the window's GPU resources. Each frame, [`View3D::show`] steers
-//! the camera with the pointer (`orbit.rs`), picks the part under it
+//! the camera with the pointer (`orbit.rs`: a primary drag turns it, a
+//! secondary or middle drag pans it), picks the part under it
 //! (`interact.rs`), fills the display area with the scene, the machine's
 //! picture on the display glass, and writes what it waits for, or why
 //! nothing is drawn, over it. Pressing and releasing a part become
@@ -189,11 +190,11 @@ impl View3D {
         let rect = ui.available_rect_before_wrap();
         // Not focusable: a click must not take the keys from the machine.
         let response = ui.allocate_rect(rect, egui::Sense::CLICK | egui::Sense::DRAG);
-        // Before the presses: the frame that releases a held part does
-        // not turn the camera either.
-        self.steer(ui, &response);
         // Before the presses: a click meets each door where it is drawn.
         let drives = self.swing_doors(ui, machine.drives);
+        // Before the presses: the frame that releases a held part does
+        // not turn the camera either.
+        self.steer(ui, &response, drives.open);
         let transport = self.run_tape(ui, machine.tape);
         let mut actions = self.interact(ui, &response, machine.port, drives.open);
         actions.extend(self.slide_on(ui));
@@ -243,12 +244,23 @@ impl View3D {
         Shown3D { rect, actions }
     }
 
-    /// Applies this frame's pointer input over `response` to the camera.
-    /// A drag that started on a part turns nothing.
-    fn steer(&mut self, ui: &egui::Ui, response: &egui::Response) {
+    /// Applies this frame's pointer input over `response` to the camera,
+    /// each drive door as far open as `doors` draws it: a primary drag
+    /// turns it, a secondary or middle one pans it. A drag that started on
+    /// a part turns nothing.
+    fn steer(&mut self, ui: &egui::Ui, response: &egui::Response, doors: [f32; DRIVES]) {
+        let delta = response.drag_delta();
+        let delta = glam::Vec2::new(delta.x, delta.y);
         if response.dragged_by(egui::PointerButton::Primary) && !self.interaction.holding() {
-            let delta = response.drag_delta();
-            self.controls.drag(glam::Vec2::new(delta.x, delta.y));
+            self.controls.drag(delta);
+        }
+        if response.dragged_by(egui::PointerButton::Secondary)
+            || response.dragged_by(egui::PointerButton::Middle)
+        {
+            let rect = response.rect;
+            let geometry = self.geometry();
+            self.controls
+                .pan(delta, &geometry, rect.height(), rect.aspect_ratio());
         }
         if response.hovered() {
             let (points, ratio) =
@@ -263,7 +275,7 @@ impl View3D {
             let geometry = self.geometry();
             let ndc = to_ndc(rect, pos);
             self.controls
-                .double_click(ndc, &geometry, rect.aspect_ratio());
+                .double_click(ndc, &geometry, rect.aspect_ratio(), doors);
         }
         if self.controls.advance(ui.input(|input| input.stable_dt)) {
             ui.ctx().request_repaint();
@@ -404,6 +416,12 @@ impl View3D {
             Action::Release(Part::Cartridge) => None,
             other => Some(other),
         }
+    }
+
+    /// Eases the camera back to its opening framing, out of the glass's
+    /// close-up too (the Reset 3D view hotkey).
+    pub fn reset_camera(&mut self) {
+        self.controls.reset();
     }
 
     /// Forgets the held part without an action, after the app let go of

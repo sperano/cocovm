@@ -164,7 +164,7 @@ fn state_chords_default_to_the_digit_row() {
 #[test]
 fn all_lists_every_action_once() {
     let all: Vec<HotkeyAction> = HotkeyAction::all().collect();
-    assert_eq!(all.len(), 4 + 2 * crate::save_state::QUICK_SLOTS);
+    assert_eq!(all.len(), 5 + 2 * crate::save_state::QUICK_SLOTS);
     for (i, action) in all.iter().enumerate() {
         assert!(!all[..i].contains(action), "{action:?} listed twice");
     }

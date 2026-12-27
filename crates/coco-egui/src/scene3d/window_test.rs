@@ -254,6 +254,7 @@ fn the_camera_follows_the_orbit_around_the_published_geometry() {
         pitch: 0.4,
         zoom: 1.5,
         dolly: 0.0,
+        pan: glam::Vec3::ZERO,
     };
     blocked.window.set_orbit(orbit);
     gpu.prepare(&mut blocked.window, SIZE);

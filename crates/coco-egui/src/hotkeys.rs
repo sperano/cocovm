@@ -1,5 +1,6 @@
 //! Rebindable UI hotkeys: the key-layout window (F10), the keyboard-mode
-//! toggle (F12), New machine (⌘N), the debugger (⌘D), and the quick-load
+//! toggle (F12), New machine (⌘N), the debugger (⌘D), Reset 3D view (⌘0:
+//! the camera back to its opening framing), and the quick-load
 //! (⌘1 to ⌘5) and quick-save (⇧⌘1 to ⇧⌘5) chords of the five quick states
 //! (`save_state/quick.rs`). Each one is a `hotkey_*` key in `config.toml`
 //! (`config.rs`), edited in the Settings dialog
@@ -291,6 +292,9 @@ pub(crate) enum HotkeyAction {
     NewMachine,
     /// Open/close the debugger (`debugger.rs`, `debug-ui` builds only).
     Debugger,
+    /// Ease the 3D view's camera back to its opening framing
+    /// (`scene3d/orbit.rs`); a no-op in the flat view.
+    ResetView,
     /// Quick-load the quick state with this 0-based slot
     /// (`save_state/quick.rs`).
     LoadState(usize),
@@ -301,11 +305,12 @@ pub(crate) enum HotkeyAction {
 impl HotkeyAction {
     /// The single actions, in Settings-dialog order; the quick-state
     /// chords follow them in [`Self::all`].
-    const SINGLE: [Self; 4] = [
+    const SINGLE: [Self; 5] = [
         Self::KeyLayout,
         Self::KeyboardMode,
         Self::NewMachine,
         Self::Debugger,
+        Self::ResetView,
     ];
 
     /// Every action, in Settings-dialog and `config.toml` order: the
@@ -332,6 +337,7 @@ impl HotkeyAction {
             Self::KeyboardMode => "Keyboard mode".to_string(),
             Self::NewMachine => "New machine".to_string(),
             Self::Debugger => "Debugger".to_string(),
+            Self::ResetView => "Reset 3D view".to_string(),
             Self::LoadState(slot) => format!("Load {}", state_name(slot)),
             Self::SaveState(slot) => format!("Save {}", state_name(slot)),
         }
@@ -345,6 +351,7 @@ impl HotkeyAction {
             Self::KeyboardMode => "keyboard_mode".to_string(),
             Self::NewMachine => "new_machine".to_string(),
             Self::Debugger => "debugger".to_string(),
+            Self::ResetView => "reset_view".to_string(),
             Self::LoadState(slot) => format!("load_state_{}", slot + 1),
             Self::SaveState(slot) => format!("save_state_{}", slot + 1),
         };
@@ -358,6 +365,7 @@ impl HotkeyAction {
             Self::KeyboardMode => "switch positional/symbolic keyboard mode".to_string(),
             Self::NewMachine => "create a new machine (manager window)".to_string(),
             Self::Debugger => "open/close the debugger (debug-ui builds)".to_string(),
+            Self::ResetView => "reset the 3D view's camera to its opening framing".to_string(),
             Self::LoadState(slot) => format!("quick-load {}", state_name(slot)),
             Self::SaveState(slot) => format!("quick-save to {}", state_name(slot)),
         }
@@ -371,6 +379,7 @@ pub(crate) struct Hotkeys {
     pub(crate) keyboard_mode: Hotkey,
     pub(crate) new_machine: Hotkey,
     pub(crate) debugger: Hotkey,
+    pub(crate) reset_view: Hotkey,
     /// Quick-load chords, indexed by 0-based state slot.
     pub(crate) load_state: [Hotkey; QUICK_SLOTS],
     /// Quick-save chords, indexed by 0-based state slot.
@@ -388,13 +397,15 @@ const fn state_hotkeys(modifiers: egui::Modifiers) -> [Hotkey; QUICK_SLOTS] {
     hotkeys
 }
 
-/// The built-in bindings: F10, F12, ⌘N, ⌘D, ⌘1 to ⌘5 to load a state and
+/// The built-in bindings: F10, F12, ⌘N, ⌘D, ⌘0, ⌘1 to ⌘5 to load a state and
 /// ⇧⌘1 to ⇧⌘5 to save one.
 pub(crate) const DEFAULT_HOTKEYS: Hotkeys = Hotkeys {
     key_layout: Hotkey::new(egui::Modifiers::NONE, egui::Key::F10),
     keyboard_mode: Hotkey::new(egui::Modifiers::NONE, egui::Key::F12),
     new_machine: Hotkey::new(egui::Modifiers::COMMAND, egui::Key::N),
     debugger: Hotkey::new(egui::Modifiers::COMMAND, egui::Key::D),
+    // Free: the UI never zooms, so egui's own ⌘0 is off (`ui_zoom.rs`).
+    reset_view: Hotkey::new(egui::Modifiers::COMMAND, egui::Key::Num0),
     load_state: state_hotkeys(egui::Modifiers::COMMAND),
     save_state: state_hotkeys(egui::Modifiers::COMMAND.plus(egui::Modifiers::SHIFT)),
 };
@@ -420,6 +431,7 @@ impl Hotkeys {
             HotkeyAction::KeyboardMode => &self.keyboard_mode,
             HotkeyAction::NewMachine => &self.new_machine,
             HotkeyAction::Debugger => &self.debugger,
+            HotkeyAction::ResetView => &self.reset_view,
             HotkeyAction::LoadState(slot) => &self.load_state[slot],
             HotkeyAction::SaveState(slot) => &self.save_state[slot],
         }
@@ -431,6 +443,7 @@ impl Hotkeys {
             HotkeyAction::KeyboardMode => &mut self.keyboard_mode,
             HotkeyAction::NewMachine => &mut self.new_machine,
             HotkeyAction::Debugger => &mut self.debugger,
+            HotkeyAction::ResetView => &mut self.reset_view,
             HotkeyAction::LoadState(slot) => &mut self.load_state[slot],
             HotkeyAction::SaveState(slot) => &mut self.save_state[slot],
         }
