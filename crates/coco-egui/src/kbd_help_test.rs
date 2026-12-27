@@ -212,6 +212,7 @@ fn footer_names_the_configured_hotkeys() {
     let mut hotkeys = crate::hotkeys::DEFAULT_HOTKEYS;
     hotkeys.key_layout = "F9".parse().expect("valid hotkey");
     hotkeys.keyboard_mode = "Shift+F11".parse().expect("valid hotkey");
+    hotkeys.reset_view = "F8".parse().expect("valid hotkey");
     let mut harness = Harness::new_ui_state(
         move |ui, modifiers: &mut KeyModifiers| {
             let mut open = true;
@@ -234,4 +235,5 @@ fn footer_names_the_configured_hotkeys() {
         .format_shortcut(&hotkeys.keyboard_mode.shortcut());
     harness.get_by_label_contains(&format!("{mode}: positional / symbolic"));
     harness.get_by_label_contains("F9: show/hide this help");
+    harness.get_by_label_contains("F8: reset 3D view");
 }

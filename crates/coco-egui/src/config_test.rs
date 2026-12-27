@@ -359,6 +359,7 @@ fn default_template_uncommented_resolves_to_true_defaults() {
         hotkey_keyboard_mode: _,
         hotkey_new_machine: _,
         hotkey_debugger: _,
+        hotkey_reset_view: _,
         hotkey_load_state_1: _,
         hotkey_load_state_2: _,
         hotkey_load_state_3: _,

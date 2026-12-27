@@ -139,6 +139,7 @@ fn footer(ui: &mut egui::Ui, ctx: &egui::Context, variant: MachineVariant, hotke
     let mut hotkey_hints = vec![
         format!("{}: positional / symbolic", name(hotkeys.keyboard_mode)),
         format!("{}: show/hide this help", name(hotkeys.key_layout)),
+        format!("{}: reset 3D view", name(hotkeys.reset_view)),
     ];
     if cfg!(feature = "debug-ui") {
         hotkey_hints.push(format!("{}: debugger", name(hotkeys.debugger)));

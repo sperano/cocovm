@@ -112,6 +112,13 @@ impl CocoApp {
                 KbMode::Symbolic => KbMode::Positional,
             });
         }
+        // Consumed in the flat view too, as a no-op like New machine.
+        if ctx.input_mut(|i| hotkeys.reset_view.consume(i))
+            && let Some(view) = self.scene_3d.as_mut()
+        {
+            view.reset_camera();
+            ctx.request_repaint();
+        }
         // The quick-state chords: COMMAND+SHIFT+<n> saves State n and COMMAND+<n>
         // loads it by default, both rebindable.
         for slot in 0..save_state::QUICK_SLOTS {

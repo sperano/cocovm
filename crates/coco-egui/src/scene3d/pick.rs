@@ -150,6 +150,24 @@ impl PickScene {
         direction: Vec3,
         open: [f32; DRIVES],
     ) -> Option<Part> {
+        self.nearest(origin, direction, open)
+            .and_then(|(_, part)| part)
+    }
+
+    /// Whether the ray from `origin` along `direction` meets any surface,
+    /// a part's or not, with each drive's door as far `open` as it is
+    /// drawn.
+    pub fn hits(&self, origin: Vec3, direction: Vec3, open: [f32; DRIVES]) -> bool {
+        self.nearest(origin, direction, open).is_some()
+    }
+
+    /// The distance to the first surface the ray meets and its part.
+    fn nearest(
+        &self,
+        origin: Vec3,
+        direction: Vec3,
+        open: [f32; DRIVES],
+    ) -> Option<(f32, Option<Part>)> {
         let mut nearest: Option<(f32, Option<Part>)> = None;
         for node in &self.nodes {
             // The ray in the shut door's frame. An affine map keeps the
@@ -180,7 +198,7 @@ impl PickScene {
                 nearest = Some((distance, node.part));
             }
         }
-        nearest.and_then(|(_, part)| part)
+        nearest
     }
 
     /// Makes the nodes at the `doors`' slots turn with their door.

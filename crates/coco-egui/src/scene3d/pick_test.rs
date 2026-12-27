@@ -169,6 +169,17 @@ fn a_ray_past_every_surface_picks_nothing() {
 }
 
 #[test]
+fn a_ray_hits_the_scene_on_any_surface_a_part_or_not() {
+    let scene = scene(&body_and_key(-0.5));
+    let shut = [0.0; DRIVES];
+    // The body, in front of the key: no part, still a hit.
+    let on_body = Vec3::new(0.2, 0.3, 5.0);
+    assert_eq!(scene.pick(on_body, Vec3::NEG_Z), None);
+    assert!(scene.hits(on_body, Vec3::NEG_Z, shut));
+    assert!(!scene.hits(Vec3::new(3.0, 0.0, 5.0), Vec3::NEG_Z, shut));
+}
+
+#[test]
 fn the_pick_follows_the_draw_node_s_world_transform() {
     let model = body_and_key(0.5);
     let mut draws = modeled_draws(&model);
@@ -288,6 +299,15 @@ fn an_open_door_is_picked_where_it_is_drawn_not_where_it_was_shut() {
     assert_eq!(swung_out, Some(Part::Drive(0)));
     let where_shut = scene.pick_with_doors(Vec3::new(0.2, 0.5, 5.0), Vec3::NEG_Z, open);
     assert_eq!(where_shut, None);
+}
+
+#[test]
+fn an_open_door_is_hit_where_it_is_drawn() {
+    let scene = door_pick();
+    let mut open = [0.0; DRIVES];
+    open[0] = 1.0;
+    assert!(scene.hits(Vec3::new(0.2, 5.0, 0.5), Vec3::NEG_Y, open));
+    assert!(!scene.hits(Vec3::new(0.2, 0.5, 5.0), Vec3::NEG_Z, open));
 }
 
 #[test]

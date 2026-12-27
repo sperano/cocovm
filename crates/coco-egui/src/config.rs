@@ -82,6 +82,7 @@ pub(crate) struct FileConfig {
     pub(crate) hotkey_keyboard_mode: Option<Hotkey>,
     pub(crate) hotkey_new_machine: Option<Hotkey>,
     pub(crate) hotkey_debugger: Option<Hotkey>,
+    pub(crate) hotkey_reset_view: Option<Hotkey>,
     pub(crate) hotkey_load_state_1: Option<Hotkey>,
     pub(crate) hotkey_load_state_2: Option<Hotkey>,
     pub(crate) hotkey_load_state_3: Option<Hotkey>,
@@ -117,6 +118,7 @@ impl FileConfig {
             HotkeyAction::KeyboardMode => self.hotkey_keyboard_mode,
             HotkeyAction::NewMachine => self.hotkey_new_machine,
             HotkeyAction::Debugger => self.hotkey_debugger,
+            HotkeyAction::ResetView => self.hotkey_reset_view,
             HotkeyAction::LoadState(slot) => self.load_state_hotkeys()[slot],
             HotkeyAction::SaveState(slot) => self.save_state_hotkeys()[slot],
         }
@@ -129,6 +131,7 @@ impl FileConfig {
             HotkeyAction::KeyboardMode => &mut self.hotkey_keyboard_mode,
             HotkeyAction::NewMachine => &mut self.hotkey_new_machine,
             HotkeyAction::Debugger => &mut self.hotkey_debugger,
+            HotkeyAction::ResetView => &mut self.hotkey_reset_view,
             HotkeyAction::LoadState(slot) => nth_field(self.load_state_hotkeys_mut(), slot),
             HotkeyAction::SaveState(slot) => nth_field(self.save_state_hotkeys_mut(), slot),
         };

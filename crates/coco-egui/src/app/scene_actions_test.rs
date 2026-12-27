@@ -125,6 +125,54 @@ fn a_host_key_tapped_in_the_same_frame_does_not_lift_the_held_key() {
     assert!(down(&app, kbd::ENTER));
 }
 
+/// One frame pressing the Reset 3D view hotkey's default, ⌘0.
+fn reset_view_pressed() -> egui::RawInput {
+    egui::RawInput {
+        events: vec![egui::Event::Key {
+            key: egui::Key::Num0,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        }],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_reset_view_hotkey_resets_the_3d_camera_and_not_the_machine() {
+    let ctx = egui::Context::default();
+    let mut app = test_app();
+    let mut pointer = TestPointer::holding_a_key();
+    // Let go, the drag turns the camera off the framing.
+    pointer.view.let_go();
+    let framed = pointer.orbit();
+    pointer.drag_on();
+    assert_ne!(pointer.orbit(), framed);
+    app.scene_3d = Some(pointer.view);
+    let output =
+        crate::test_frame::run_pass(&ctx, reset_view_pressed(), |ctx| app.handle_input(ctx));
+    pointer.view = app.scene_3d.take().expect("the view stays open");
+    assert!(pointer.view.controls().resetting());
+    assert!(
+        output.viewport_output[&egui::ViewportId::ROOT]
+            .repaint_delay
+            .is_zero()
+    );
+    let zero = kbd::char_key('0').unwrap().0;
+    assert!(!down(&app, zero), "consumed before the matrix");
+}
+
+#[test]
+fn the_reset_view_hotkey_in_the_flat_view_does_not_reach_the_machine() {
+    let ctx = egui::Context::default();
+    let mut app = test_app();
+    app.scene_3d = None;
+    let _ = crate::test_frame::run_pass(&ctx, reset_view_pressed(), |ctx| app.handle_input(ctx));
+    let zero = kbd::char_key('0').unwrap().0;
+    assert!(!down(&app, zero));
+}
+
 /// A RAM byte the ROM leaves alone before the switch is flipped.
 const MARK_ADDR: u16 = 0x0600;
 const MARK: u8 = 0xA5;
