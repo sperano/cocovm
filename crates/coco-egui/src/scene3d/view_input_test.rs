@@ -14,6 +14,7 @@ use crate::scene3d::interact::Action;
 use crate::scene3d::orbit::{MIN_ZOOM, Orbit, RADIANS_PER_POINT, SceneGeometry, ZOOM_PER_POINT};
 use crate::scene3d::pick::Part;
 use crate::scene3d::test_scene::{host, key_wall_geometry};
+use crate::scene3d::window::Status;
 
 /// Seconds between the frames of [`Pointer`]: within a double-click.
 const FRAME_SECONDS: f64 = 0.05;
@@ -141,6 +142,11 @@ impl Pointer {
         pointer.moved(CORNER.0, CORNER.1);
         assert_eq!(pointer.view.highlight(), Some(KEY));
         pointer
+    }
+
+    /// Marks the scene drawn, as the renderer does once its models load.
+    pub(crate) fn ready(&mut self) {
+        *self.view.status.lock().unwrap() = Status::Ready;
     }
 
     /// Drags on from [`CORNER`], the button still down.

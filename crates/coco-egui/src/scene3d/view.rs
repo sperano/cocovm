@@ -258,8 +258,8 @@ impl View3D {
     /// Applies this frame's pointer input over `response` to the camera,
     /// each drive door as far open as `doors` draws it: a primary drag
     /// turns it, a secondary or middle one pans it. A drag that started on
-    /// a part turns nothing. Any turn, zoom, pan or focus dismisses the
-    /// hint.
+    /// a part turns nothing. Any turn, zoom, pan or focus on a ready view
+    /// dismisses the hint: one while it loads moves a camera not yet shown.
     fn steer(&mut self, ui: &egui::Ui, response: &egui::Response, doors: [f32; DRIVES]) {
         let before = self.controls.course();
         let delta = response.drag_delta();
@@ -290,7 +290,7 @@ impl View3D {
             self.controls
                 .double_click(ndc, &geometry, rect.aspect_ratio(), doors);
         }
-        if self.controls.course() != before {
+        if self.controls.course() != before && self.ready() {
             self.hint.dismiss();
         }
         if self.controls.advance(ui.input(|input| input.stable_dt)) {
@@ -435,10 +435,13 @@ impl View3D {
     }
 
     /// Eases the camera back to its opening framing, out of the glass's
-    /// close-up too (the Reset 3D view hotkey).
+    /// close-up too (the Reset 3D view hotkey); dismisses the hint on a
+    /// ready view.
     pub fn reset_camera(&mut self) {
         self.controls.reset();
-        self.hint.dismiss();
+        if self.ready() {
+            self.hint.dismiss();
+        }
     }
 
     /// Forgets the held part without an action, after the app let go of
@@ -482,6 +485,11 @@ impl View3D {
     /// What the view waits for, or why it draws nothing.
     pub fn status(&self) -> std::sync::MutexGuard<'_, Status> {
         self.status.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the scene is drawn, the hint with it.
+    fn ready(&self) -> bool {
+        matches!(*self.status(), Status::Ready)
     }
 }
 

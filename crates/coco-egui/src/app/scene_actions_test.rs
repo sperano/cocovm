@@ -149,11 +149,14 @@ fn the_reset_view_hotkey_resets_the_3d_camera_and_not_the_machine() {
     let framed = pointer.orbit();
     pointer.drag_on();
     assert_ne!(pointer.orbit(), framed);
+    pointer.ready();
+    assert!(!pointer.view.hint().dismissed(), "turned while loading");
     app.scene_3d = Some(pointer.view);
     let output =
         crate::test_frame::run_pass(&ctx, reset_view_pressed(), |ctx| app.handle_input(ctx));
     pointer.view = app.scene_3d.take().expect("the view stays open");
     assert!(pointer.view.controls().resetting());
+    assert!(pointer.view.hint().dismissed());
     assert!(
         output.viewport_output[&egui::ViewportId::ROOT]
             .repaint_delay

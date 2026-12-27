@@ -13,6 +13,14 @@ fn the_hint_names_each_control_and_the_reset_hotkey() {
 }
 
 #[test]
+fn the_hint_spells_the_reset_hotkey_as_bound() {
+    assert!(
+        hint_text("Ctrl+Shift+R")
+            .ends_with(" · Double-click the room or press Ctrl+Shift+R to reset")
+    );
+}
+
+#[test]
 fn an_undismissed_hint_stays_opaque_however_long_it_shows() {
     let mut hint = CameraHint::default();
     assert!(!hint.advance(FADE_SECONDS * 10.0), "nothing fades");

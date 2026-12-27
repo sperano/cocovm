@@ -26,12 +26,13 @@ const SEPARATOR: &str = " · ";
 
 /// The hint, the Reset 3D view hotkey spelled `reset_shortcut`.
 pub fn hint_text(reset_shortcut: &str) -> String {
+    let reset = format!("Double-click the room or press {reset_shortcut} to reset");
     [
-        "Drag to rotate".to_string(),
-        "Right-drag to pan".to_string(),
-        "Scroll or pinch to zoom".to_string(),
-        "Double-click the screen to focus".to_string(),
-        format!("Double-click the room or press {reset_shortcut} to reset"),
+        "Drag to rotate",
+        "Right-drag to pan",
+        "Scroll or pinch to zoom",
+        "Double-click the screen to focus",
+        &reset,
     ]
     .join(SEPARATOR)
 }
@@ -58,6 +59,12 @@ impl CameraHint {
         };
         *left = (*left - seconds).max(0.0);
         *left > 0.0
+    }
+
+    /// Whether the camera moved since the hint first showed.
+    #[cfg(test)]
+    pub fn dismissed(&self) -> bool {
+        self.fading.is_some()
     }
 
     /// How opaque the hint is drawn: 1 until dismissed, down to 0 once

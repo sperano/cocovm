@@ -3,10 +3,9 @@
 
 use eframe::egui;
 
-use super::input_tests::{Pointer, all_glass};
+use super::input_tests::{CORNER, Pointer, all_glass};
 use super::tests::{RESET_SHORTCUT, coco3};
 use crate::scene3d::hints::{BADGE_TEXT, FADE_SECONDS, hint_text};
-use crate::scene3d::window::Status;
 
 /// The middle of [`Pointer`]'s 400×300 window: on [`all_glass`]'s glass.
 const MIDDLE: (f32, f32) = (200.0, 150.0);
@@ -18,7 +17,7 @@ const TOOLTIP_WAIT: f64 = 2.0;
 /// A ready view on [`all_glass`], the pointer over its middle.
 fn ready() -> Pointer {
     let mut pointer = Pointer::opened(&coco3(), all_glass());
-    *pointer.view.status.lock().unwrap() = Status::Ready;
+    pointer.ready();
     pointer.moved(MIDDLE.0, MIDDLE.1);
     pointer
 }
@@ -96,9 +95,40 @@ fn focusing_the_screen_dismisses_the_hint() {
 }
 
 #[test]
-fn the_reset_hotkey_dismisses_the_hint() {
+fn resetting_the_camera_dismisses_the_hint() {
     let mut pointer = ready();
     pointer.view.reset_camera();
+    assert_eq!(fade_out(&mut pointer), [BADGE_TEXT]);
+}
+
+#[test]
+fn moves_while_the_view_loads_leave_the_hint_for_when_it_shows() {
+    let mut pointer = Pointer::opened(&coco3(), all_glass());
+    pointer.drag(egui::PointerButton::Primary, MIDDLE, (30.0, 0.0));
+    pointer.view.reset_camera();
+    assert!(!pointer.view.hint().dismissed());
+    pointer.ready();
+    let shown = pointer.frame_after(f64::from(FADE_SECONDS) * 2.0, Vec::new());
+    assert_eq!(shown.texts(), [hint(), BADGE_TEXT.to_string()]);
+}
+
+#[test]
+fn double_clicking_the_room_dismisses_the_hint() {
+    // Turned while loading, so the hint is still up and the reset moves.
+    let mut pointer = Pointer::opened(&coco3(), all_glass());
+    pointer.drag(egui::PointerButton::Primary, CORNER, (30.0, 0.0));
+    pointer.ready();
+    pointer.double_click(CORNER.0, CORNER.1);
+    assert!(pointer.view.controls().resetting(), "the room's reset");
+    assert_eq!(fade_out(&mut pointer), [BADGE_TEXT]);
+}
+
+#[test]
+fn a_drag_from_the_badge_turns_the_camera_and_dismisses_the_hint() {
+    let mut pointer = ready();
+    let before = pointer.orbit();
+    pointer.drag(egui::PointerButton::Primary, BADGE, (-30.0, 0.0));
+    assert_ne!(pointer.orbit(), before);
     assert_eq!(fade_out(&mut pointer), [BADGE_TEXT]);
 }
 
