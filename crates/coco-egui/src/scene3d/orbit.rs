@@ -157,6 +157,12 @@ impl OrbitControls {
         self.reset.is_some()
     }
 
+    /// Where the camera is, whether it heads for the glass and whether it
+    /// resets: what any turn, zoom, pan, focus or reset changes.
+    pub fn course(&self) -> (Orbit, bool, bool) {
+        (self.orbit, self.toward_screen, self.resetting())
+    }
+
     /// Whether the camera takes the pointer's turns, zooms and pans: not
     /// at the glass. Taking one stops a reset where it is.
     fn steerable(&mut self) -> bool {

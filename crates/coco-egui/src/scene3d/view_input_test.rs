@@ -14,6 +14,7 @@ use crate::scene3d::interact::Action;
 use crate::scene3d::orbit::{MIN_ZOOM, Orbit, RADIANS_PER_POINT, SceneGeometry, ZOOM_PER_POINT};
 use crate::scene3d::pick::Part;
 use crate::scene3d::test_scene::{host, key_wall_geometry};
+use crate::scene3d::window::Status;
 
 /// Seconds between the frames of [`Pointer`]: within a double-click.
 const FRAME_SECONDS: f64 = 0.05;
@@ -92,7 +93,12 @@ impl Pointer {
 
     /// Drags `button` from `from` by `by` points, past egui's click
     /// distance first; the orbit once the drag started.
-    fn drag(&mut self, button: egui::PointerButton, from: (f32, f32), by: (f32, f32)) -> Orbit {
+    pub(super) fn drag(
+        &mut self,
+        button: egui::PointerButton,
+        from: (f32, f32),
+        by: (f32, f32),
+    ) -> Orbit {
         self.moved(from.0, from.1);
         self.button_of(button, from.0, from.1, true);
         self.moved(from.0 + 20.0, from.1);
@@ -104,7 +110,7 @@ impl Pointer {
     }
 
     /// Two clicks within egui's double-click time, after any earlier.
-    fn double_click(&mut self, x: f32, y: f32) {
+    pub(super) fn double_click(&mut self, x: f32, y: f32) {
         self.time += 1.0;
         self.moved(x, y);
         self.click(x, y);
@@ -138,6 +144,11 @@ impl Pointer {
         pointer
     }
 
+    /// Marks the scene drawn, as the renderer does once its models load.
+    pub(crate) fn ready(&mut self) {
+        *self.view.status.lock().unwrap() = Status::Ready;
+    }
+
     /// Drags on from [`CORNER`], the button still down.
     pub(crate) fn drag_on(&mut self) {
         self.moved(CORNER.0 + 40.0, CORNER.1 + 30.0);
@@ -159,7 +170,7 @@ fn publish(host: &GpuHost, view: &View3D, geometry: SceneGeometry) {
 
 /// A scene whose glass is the whole scene, so the window's middle is on
 /// it.
-fn all_glass() -> SceneGeometry {
+pub(super) fn all_glass() -> SceneGeometry {
     let bounds = (glam::Vec3::splat(-0.5), glam::Vec3::splat(0.5));
     SceneGeometry {
         bounds: Some(bounds),

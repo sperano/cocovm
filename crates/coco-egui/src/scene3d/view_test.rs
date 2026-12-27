@@ -34,6 +34,9 @@ fn failed(view: &View3D) -> String {
     }
 }
 
+/// How the view tests spell the Reset 3D view hotkey.
+pub(super) const RESET_SHORTCUT: &str = "Cmd+0";
+
 /// What one frame of `view.show` gave egui.
 pub(super) struct Shown {
     shapes: Vec<ClippedShape>,
@@ -110,6 +113,7 @@ pub(super) fn show_machine(
                     crate::scene3d::CrtParams::default(),
                     screen,
                     machine,
+                    RESET_SHORTCUT,
                 ))
             });
     });
@@ -135,6 +139,13 @@ pub(super) fn show_machine(
 fn shown(view: &mut View3D) -> (Vec<ClippedShape>, egui::Rect) {
     let shown = show_on(&egui::Context::default(), view, None);
     (shown.shapes, shown.rect)
+}
+
+impl Shown {
+    /// The texts the frame painted, in order.
+    pub(super) fn texts(&self) -> Vec<String> {
+        texts(&self.shapes)
+    }
 }
 
 fn texts(shapes: &[ClippedShape]) -> Vec<String> {
@@ -208,13 +219,17 @@ fn a_loading_scene_fills_the_area_and_says_it_loads() {
 }
 
 #[test]
-fn a_ready_scene_draws_no_text() {
+fn a_ready_scene_draws_only_the_camera_hint() {
     let (host, _, _) = host();
     let mut view = open(&coco3(), Some(no_models()), Some(&host));
     *view.status.lock().unwrap() = Status::Ready;
     let (shapes, rect) = shown(&mut view);
     assert_eq!(callbacks(&shapes), [rect]);
-    assert_eq!(texts(&shapes), Vec::<String>::new());
+    let hint = crate::scene3d::hints::hint_text(RESET_SHORTCUT);
+    assert_eq!(
+        texts(&shapes),
+        [hint, crate::scene3d::hints::BADGE_TEXT.to_string()]
+    );
 }
 
 #[test]
