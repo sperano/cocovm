@@ -296,7 +296,17 @@ impl CocoApp {
                     tape,
                     joysticks,
                 };
-                let shown = scene.show(ui, self.room_style, self.crt_params, screen, machine);
+                let reset = ui
+                    .ctx()
+                    .format_shortcut(&self.hotkeys.reset_view.shortcut());
+                let shown = scene.show(
+                    ui,
+                    self.room_style,
+                    self.crt_params,
+                    screen,
+                    machine,
+                    &reset,
+                );
                 self.apply_scene_actions(&shown.actions);
                 shown.rect
             }

@@ -43,6 +43,7 @@ mod gltf_anim;
 mod gltf_decode;
 mod gpu_model;
 mod gpu_scene;
+mod hints;
 mod interact;
 mod joystick;
 mod keys;

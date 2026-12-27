@@ -6,7 +6,8 @@
 //! secondary or middle drag pans it), picks the part under it
 //! (`interact.rs`), fills the display area with the scene, the machine's
 //! picture on the display glass, and writes what it waits for, or why
-//! nothing is drawn, over it. Pressing and releasing a part become
+//! nothing is drawn, over it; once ready, the camera controls' hint
+//! (`hints.rs`). Pressing and releasing a part become
 //! [`Action`]s the app applies; the ROM pak in the computer's slot slides
 //! out and in first (`cartridge.rs`). The FD-502's doors swing after
 //! its drives' disks (`doors.rs`) and its LEDs follow the drives'
@@ -27,6 +28,7 @@ use super::cartridge::{PortState, Slide};
 use super::crt::CrtParams;
 use super::doors::Doors;
 use super::drives::{DRIVES, DrivePose, DriveStates};
+use super::hints::CameraHint;
 use super::interact::{Action, Interaction};
 use super::joystick::JoystickStates;
 use super::keys::KeyMatrix;
@@ -93,6 +95,8 @@ pub struct View3D {
     /// picking.
     geometry: SharedGeometry,
     controls: OrbitControls,
+    /// The camera controls' hint, until the camera first moves.
+    hint: CameraHint,
     interaction: Interaction,
     /// The slides of the ROM pak in the computer's slot; `None` when the
     /// scene has none there (none at all, or one inert in a Multi-Pak).
@@ -123,6 +127,7 @@ impl View3D {
             status: Arc::new(Mutex::new(Status::Failed(message))),
             geometry: SharedGeometry::default(),
             controls: OrbitControls::default(),
+            hint: CameraHint::default(),
             interaction: Interaction::default(),
             slide: None,
             doors: Doors::default(),
@@ -163,6 +168,7 @@ impl View3D {
             status,
             geometry,
             controls: OrbitControls::default(),
+            hint: CameraHint::default(),
             interaction: Interaction::default(),
             slide,
             doors: Doors::default(),
@@ -178,7 +184,8 @@ impl View3D {
     /// renderer has yet to upload the image last set on `screen` (it is
     /// new, resized or set with other options), the camera dollies, the
     /// cartridge slides, a drive door swings or the recorder's transport
-    /// moves, it asks for another frame.
+    /// moves, it asks for another frame. The hint spells the Reset 3D
+    /// view hotkey `reset_shortcut`.
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
@@ -186,6 +193,7 @@ impl View3D {
         crt: CrtParams,
         screen: Option<ScreenImage<'_>>,
         machine: MachineState,
+        reset_shortcut: &str,
     ) -> Shown3D {
         let rect = ui.available_rect_before_wrap();
         // Not focusable: a click must not take the keys from the machine.
@@ -230,7 +238,10 @@ impl View3D {
         }
         let status = self.status().clone();
         let (text, color) = match &status {
-            Status::Ready => return Shown3D { rect, actions },
+            Status::Ready => {
+                self.hint.show(ui, rect, reset_shortcut);
+                return Shown3D { rect, actions };
+            }
             Status::Loading => (LOADING_TEXT, STATUS_COLOR),
             Status::Failed(message) => (message.as_str(), ERROR_COLOR),
         };
@@ -247,8 +258,10 @@ impl View3D {
     /// Applies this frame's pointer input over `response` to the camera,
     /// each drive door as far open as `doors` draws it: a primary drag
     /// turns it, a secondary or middle one pans it. A drag that started on
-    /// a part turns nothing.
+    /// a part turns nothing. Any turn, zoom, pan or focus dismisses the
+    /// hint.
     fn steer(&mut self, ui: &egui::Ui, response: &egui::Response, doors: [f32; DRIVES]) {
+        let before = self.controls.course();
         let delta = response.drag_delta();
         let delta = glam::Vec2::new(delta.x, delta.y);
         if response.dragged_by(egui::PointerButton::Primary) && !self.interaction.holding() {
@@ -276,6 +289,9 @@ impl View3D {
             let ndc = to_ndc(rect, pos);
             self.controls
                 .double_click(ndc, &geometry, rect.aspect_ratio(), doors);
+        }
+        if self.controls.course() != before {
+            self.hint.dismiss();
         }
         if self.controls.advance(ui.input(|input| input.stable_dt)) {
             ui.ctx().request_repaint();
@@ -422,6 +438,7 @@ impl View3D {
     /// close-up too (the Reset 3D view hotkey).
     pub fn reset_camera(&mut self) {
         self.controls.reset();
+        self.hint.dismiss();
     }
 
     /// Forgets the held part without an action, after the app let go of
@@ -448,6 +465,12 @@ impl View3D {
     #[cfg(test)]
     pub fn highlight(&self) -> Option<Part> {
         self.interaction.highlight()
+    }
+
+    /// The camera controls' hint.
+    #[cfg(test)]
+    pub fn hint(&self) -> CameraHint {
+        self.hint
     }
 
     /// Where the camera is and where it heads.
@@ -499,3 +522,7 @@ mod drives_tests;
 #[cfg(test)]
 #[path = "view_tape_test.rs"]
 mod tape_tests;
+
+#[cfg(test)]
+#[path = "view_hint_test.rs"]
+mod hint_tests;
